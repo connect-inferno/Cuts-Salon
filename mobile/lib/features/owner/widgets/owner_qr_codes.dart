@@ -154,8 +154,8 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
           padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
             'Upload a photo or screenshot of each QR. It is shrunk to a small file and shown '
-            'from the buttons at the top of Home, ready to show a client.',
-            style: TextStyle(fontSize: 11.5, height: 1.4, color: AppTheme.slateLight),
+            'from the QR button at the top of Home, ready to show a client.',
+            style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.slateLight),
           ),
         ),
       ],
@@ -371,7 +371,7 @@ class _QrDisplayViewState extends ConsumerState<QrDisplayView> {
           ),
           const SizedBox(height: 8),
           const Text('You can also manage both QR codes in your Profile.',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ],
       ),
     );

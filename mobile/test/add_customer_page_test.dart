@@ -54,6 +54,7 @@ final _priya = Customer(
   visitCount: 7,
   birthday: '03-14',
   whatsappOptIn: true,
+  notes: 'Allergic to ammonia',
 );
 
 /// Records what Edit client saves instead of writing to Firestore.
@@ -83,8 +84,9 @@ class _EditStub extends AppDataNotifier {
       String? email,
       String? gender,
       String? birthday,
-      required bool whatsappOptIn}) async {
-    saved.add({'id': id, 'name': name, 'phone': phone, 'email': email, 'gender': gender, 'birthday': birthday, 'whatsappOptIn': whatsappOptIn});
+      required bool whatsappOptIn,
+      String? notes}) async {
+    saved.add({'id': id, 'name': name, 'phone': phone, 'email': email, 'gender': gender, 'birthday': birthday, 'whatsappOptIn': whatsappOptIn, 'notes': notes});
     return _priya;
   }
 }
@@ -112,6 +114,7 @@ void main() {
       expect(find.widgetWithText(TextField, 'Sharma'), findsOneWidget);
       expect(find.widgetWithText(TextField, '9876543210'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'priya@example.com'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Allergic to ammonia'), findsOneWidget);
       expect(find.text('Save changes'), findsOneWidget);
       expect(find.textContaining('Past bills keep the name'), findsOneWidget);
     });
@@ -131,6 +134,7 @@ void main() {
           'gender': 'FEMALE',
           'birthday': '03-14',
           'whatsappOptIn': true,
+          'notes': 'Allergic to ammonia',
         },
       ]);
     });
@@ -141,6 +145,8 @@ void main() {
         Customer(id: 'c2', name: 'Ravi', phone: '9000000001', isVip: false, branchId: 'b1'),
       );
       expect(find.text('Last Name'), findsOneWidget);
+      // The notice is for when details are first taken.
+      expect(find.byKey(const Key('privacyNotice')), findsNothing);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Save changes'));
       await tester.pumpAndSettle();
       expect(stub.saved.single['name'], 'Ravi');
@@ -152,7 +158,7 @@ void main() {
 
     expect(find.text('First Name *'), findsOneWidget);
     expect(find.text('Middle Name'), findsOneWidget);
-    expect(find.text('Last Name *'), findsOneWidget);
+    expect(find.text('Last Name'), findsOneWidget);
     expect(find.text('Phone Number *'), findsOneWidget);
     expect(find.text('Email Address'), findsOneWidget);
   });
@@ -161,6 +167,9 @@ void main() {
     await _pump(tester);
 
     expect(find.text('Gender'), findsOneWidget);
+    // Below the phone and name fields now - bring it into view to tap.
+    await tester.ensureVisible(find.byKey(const Key('genderMale')));
+    await tester.pumpAndSettle();
     Color textColor(String label) => tester.widget<Text>(find.text(label)).style!.color!;
     final unpicked = textColor('Female');
 
@@ -197,7 +206,7 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add client'));
     await tester.pump(); // let the SnackBar in
 
-    expect(find.text('Please add the first name, last name and phone number.'), findsOneWidget);
+    expect(find.text('Please add the first name and phone number.'), findsOneWidget);
     // Still on the page - reaching the provider would have thrown here,
     // since nothing is overridden.
     expect(find.text('First Name *'), findsOneWidget);
@@ -206,35 +215,51 @@ void main() {
   testWidgets('a name without a phone is still rejected', (tester) async {
     await _pump(tester);
 
-    await tester.enterText(find.byType(TextField).first, 'Priya');
-    await tester.enterText(find.byType(TextField).at(2), 'Sharma');
+    await tester.enterText(find.byType(TextField).at(1), 'Priya');
+    await tester.enterText(find.byType(TextField).at(3), 'Sharma');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add client'));
     await tester.pump();
 
     expect(find.text('Please add the phone number.'), findsOneWidget);
   });
 
-  testWidgets('the last name is required, the middle name is not', (tester) async {
+  testWidgets('the last and middle names are optional', (tester) async {
     await _pump(tester);
 
-    await tester.enterText(find.byType(TextField).first, 'Priya');
-    await tester.enterText(find.byType(TextField).at(1), 'Kumari');
-    await tester.enterText(find.byType(TextField).at(3), '9876543210');
+    await tester.enterText(find.byType(TextField).at(1), 'Priya');
+    await tester.enterText(find.byType(TextField).first, '9876543210');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add client'));
     await tester.pump();
 
-    expect(find.text('Please add the last name.'), findsOneWidget);
+    expect(find.textContaining('Please add'), findsNothing);
+  });
+
+  testWidgets('a new client is told what is kept, and can get it on WhatsApp', (tester) async {
+    await _pump(tester);
+    expect(find.byKey(const Key('privacyNotice')), findsOneWidget);
+    expect(find.textContaining("We don't sell or share them"), findsOneWidget);
+    TextButton send() => tester.widget<TextButton>(find.byKey(const Key('sendPrivacyNotice')));
+    expect(send().onPressed, isNull);
+    await tester.enterText(find.byType(TextField).first, '9876543210');
+    await tester.pump();
+    expect(send().onPressed, isNotNull);
+  });
+
+  testWidgets('the phone number comes first', (tester) async {
+    await _pump(tester);
+    final phoneY = tester.getTopLeft(find.text('Phone Number *')).dy;
+    expect(phoneY, lessThan(tester.getTopLeft(find.text('First Name *')).dy));
   });
 
   testWidgets('whitespace is not accepted as a name', (tester) async {
     await _pump(tester);
 
-    await tester.enterText(find.byType(TextField).first, '   ');
-    await tester.enterText(find.byType(TextField).at(3), '9876543210');
+    await tester.enterText(find.byType(TextField).at(1), '   ');
+    await tester.enterText(find.byType(TextField).first, '9876543210');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Add client'));
     await tester.pump();
 
-    expect(find.text('Please add the first name and last name.'), findsOneWidget);
+    expect(find.text('Please add the first name.'), findsOneWidget);
   });
 
   testWidgets('Cancel closes the page', (tester) async {
@@ -287,8 +312,8 @@ void main() {
     // Before anything is typed it is a placeholder, not a blank avatar.
     expect(find.text('New client'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'priya');
-    await tester.enterText(find.byType(TextField).at(2), 'sharma');
+    await tester.enterText(find.byType(TextField).at(1), 'priya');
+    await tester.enterText(find.byType(TextField).at(3), 'sharma');
     await tester.pump();
 
     expect(find.text('New client'), findsNothing);
@@ -301,9 +326,9 @@ void main() {
   testWidgets('a middle name goes between first and last', (tester) async {
     await _pump(tester);
 
-    await tester.enterText(find.byType(TextField).first, 'Priya');
-    await tester.enterText(find.byType(TextField).at(1), '  kumari ');
-    await tester.enterText(find.byType(TextField).at(2), 'Sharma');
+    await tester.enterText(find.byType(TextField).at(1), 'Priya');
+    await tester.enterText(find.byType(TextField).at(2), '  kumari ');
+    await tester.enterText(find.byType(TextField).at(3), 'Sharma');
     await tester.pump();
 
     expect(_inPreview('Priya Kumari Sharma'), findsOneWidget);
@@ -312,7 +337,7 @@ void main() {
   testWidgets('a single-word name yields one initial', (tester) async {
     await _pump(tester);
 
-    await tester.enterText(find.byType(TextField).first, 'madonna');
+    await tester.enterText(find.byType(TextField).at(1), 'madonna');
     await tester.pump();
 
     expect(_inPreview('M'), findsOneWidget);
@@ -326,7 +351,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.enterText(find.byType(TextField).at(3), '9876543210');
+    await tester.enterText(find.byType(TextField).first, '9876543210');
     await tester.pump();
 
     expect(_inPreview('9876543210'), findsOneWidget);
@@ -342,9 +367,9 @@ void main() {
       // A long name is the realistic worst case for the preview row and for
       // the gradient button beside Cancel.
       await _pump(tester, branches: [_branch('b1', 'Main'), _branch('b2', 'Two')]);
-      await tester.enterText(find.byType(TextField).first, 'Bhuvaneshwari');
-      await tester.enterText(find.byType(TextField).at(1), 'Ramachandran');
-      await tester.enterText(find.byType(TextField).at(2), 'Venkataraman');
+      await tester.enterText(find.byType(TextField).at(1), 'Bhuvaneshwari');
+      await tester.enterText(find.byType(TextField).at(2), 'Ramachandran');
+      await tester.enterText(find.byType(TextField).at(3), 'Venkataraman');
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(ElevatedButton, 'Add client'), findsOneWidget);

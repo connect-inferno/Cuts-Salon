@@ -167,7 +167,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.primaryBlue : const Color(0xFFF1F5F9),
+          color: selected ? AppTheme.primaryBlue : AppTheme.bgMuted,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -199,7 +199,7 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
                   '${section.badgeCount}',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 9.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

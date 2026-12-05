@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../firebase/salon_firestore.dart' show SalonFirestore;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/app_data_provider.dart';
@@ -60,6 +61,34 @@ class _LoadOlderAttendanceState extends ConsumerState<LoadOlderAttendance> {
                       OutlinedButton(onPressed: _load, child: const Text('Load older days')),
                     ],
                   ),
+      ),
+    );
+  }
+}
+
+/// What an attendance list says when nothing is loaded. Sign-in loads only
+/// from the 1st of last month, so "no records" would be false for a salon
+/// with older history: it says how far back it looked, and offers more.
+class NoRecentAttendance extends StatelessWidget {
+  const NoRecentAttendance({super.key});
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  @override
+  Widget build(BuildContext context) {
+    final from = SalonFirestore.attendanceWindowStart(DateTime.now());
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'No attendance since ${from.day} ${_months[from.month - 1]}.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
+          ),
+          const LoadOlderAttendance(),
+        ],
       ),
     );
   }

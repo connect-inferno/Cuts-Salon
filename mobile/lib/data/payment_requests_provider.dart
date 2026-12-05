@@ -116,7 +116,7 @@ class PaymentRequestsNotifier extends AutoDisposeAsyncNotifier<List<PaymentReque
             billId: req.billId,
             amount: req.amount,
             method: req.method,
-            note: 'Approved settlement request from ${req.requestedByName ?? 'staff'}',
+            note: 'Collected by ${req.requestedByName ?? 'staff'}, confirmed by the owner',
           );
     }
     final resolved = await fs.resolvePaymentRequest(id, approve: approve);

@@ -218,6 +218,14 @@ void main() {
     final saved = await _pump(tester, const OwnerWhatsAppPage());
     await tester.tap(find.byKey(const Key('whatsappTaskSwitch_birthday')));
     await tester.pumpAndSettle();
+    // Turning off asks first; "Keep on" changes nothing.
+    await tester.tap(find.text('Keep on'));
+    await tester.pumpAndSettle();
+    expect(saved, isEmpty);
+    await tester.tap(find.byKey(const Key('whatsappTaskSwitch_birthday')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn off'));
+    await tester.pumpAndSettle();
     expect(saved, [
       {'whatsappBirthdayOn': false},
     ]);

@@ -1598,9 +1598,16 @@ class SalonFirestore {
     );
   }
 
-  /// How many attendance records sign-in loads. Older ones come a page at
-  /// a time when someone asks for them ([listAttendance] with `after`).
+  /// The most attendance records sign-in loads - a cap only; sign-in asks
+  /// for just [attendanceWindowStart] onwards. Older ones come a page at a
+  /// time when someone asks for them ([listAttendance] with `after`).
   static const attendanceFirstPage = 500;
+
+  /// Sign-in loads attendance from the 1st of last month: today, the open
+  /// shift, this month and last month (payroll, Reports' default
+  /// comparison) are all inside it. It used to be the newest 500 records -
+  /// up to 500 reads on every open, mostly history nobody was looking at.
+  static DateTime attendanceWindowStart(DateTime now) => DateTime(now.year, now.month - 1, 1);
 
   /// Attendance, newest day first. [after] continues from a record already
   /// loaded - its date and id, the same two fields the query is ordered by,
@@ -1610,9 +1617,13 @@ class SalonFirestore {
     String? employeeId,
     int limit = attendanceFirstPage,
     ({DateTime date, String id})? after,
+    DateTime? since,
+    DateTime? before,
   }) async {
     Query<Map<String, dynamic>> q = db.collection('attendanceRecords');
     if (employeeId != null) q = q.where('employeeId', isEqualTo: employeeId);
+    if (since != null) q = q.where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(since));
+    if (before != null) q = q.where('date', isLessThan: Timestamp.fromDate(before));
     q = q.orderBy('date', descending: true).orderBy(FieldPath.documentId, descending: true);
     if (after != null) q = q.startAfter([Timestamp.fromDate(after.date), after.id]);
     try {
@@ -1626,6 +1637,8 @@ class SalonFirestore {
       debugPrint('[Stylux] attendance id ordering unavailable, using date only: $e');
       Query<Map<String, dynamic>> plain = db.collection('attendanceRecords');
       if (employeeId != null) plain = plain.where('employeeId', isEqualTo: employeeId);
+      if (since != null) plain = plain.where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(since));
+      if (before != null) plain = plain.where('date', isLessThan: Timestamp.fromDate(before));
       final snap = await plain.orderBy('date', descending: true).limit(limit).get();
       return snap.docs.map(FSAttendanceRecord.fromFirestore).toList();
     }
@@ -2144,11 +2157,31 @@ class SalonFirestore {
 
   /// Month rollups from [from] on - one doc per month, so a year is ~13
   /// reads. Docs without a `month` (the `_meta` doc) drop out of the order.
-  Future<Map<String, Map<String, dynamic>>> listMonthlyStats(DateTime from) async {
-    final snap = await db
-        .collection('monthlyStats')
-        .where('month', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
-        .get();
+  /// Month rollups from [from] on. Months up to [cachedThrough] (a
+  /// 'YYYY-MM' key) come from the device's cache when every one of
+  /// [mustHave] is there - see [monthCachePlan] for when that is safe -
+  /// and only the months after it are read from the server. Anything
+  /// missing from the cache means one full server read instead.
+  Future<Map<String, Map<String, dynamic>>> listMonthlyStats(
+    DateTime from, {
+    String? cachedThrough,
+    Set<String> mustHave = const {},
+  }) async {
+    final all = db.collection('monthlyStats').where('month', isGreaterThanOrEqualTo: Timestamp.fromDate(from));
+    if (cachedThrough != null) {
+      final after = monthAfterKey(cachedThrough);
+      final cached = {
+        for (final d in await _cachedDocs(all.where('month', isLessThan: Timestamp.fromDate(after)))) d.id: d.data(),
+      };
+      if (mustHave.every(cached.containsKey)) {
+        final fresh = await db
+            .collection('monthlyStats')
+            .where('month', isGreaterThanOrEqualTo: Timestamp.fromDate(after.isAfter(from) ? after : from))
+            .get(const GetOptions(source: Source.server));
+        return {...cached, for (final d in fresh.docs) d.id: d.data()};
+      }
+    }
+    final snap = await all.get(const GetOptions(source: Source.server));
     return {for (final d in snap.docs) d.id: d.data()};
   }
 
@@ -2326,4 +2359,31 @@ class BillItemDraft {
     this.unitCost = 0,
     this.categoryId,
   });
+}
+
+/// The first day of the month after a 'YYYY-MM' key.
+DateTime monthAfterKey(String key) {
+  final parts = key.split('-');
+  return DateTime(int.parse(parts[0]), int.parse(parts[1]) + 1, 1);
+}
+
+/// Which Reports months can come from the device's cache. A month only
+/// stops changing once it is over, and a copy cached while it was still
+/// running is out of date - so a month is trusted only if this device last
+/// read it from the server *after* it ended. [settledThrough] is the newest
+/// such month and [settledKeys] the months (up to it) that had a doc then;
+/// both are saved on the device after each server read. Months inside
+/// [from] are what has to be in the cache for the shortcut to be used.
+({String? cachedThrough, Set<String> mustHave}) monthCachePlan({
+  required String? settledThrough,
+  required Set<String> settledKeys,
+  required String fromKey,
+}) {
+  if (settledThrough == null || settledThrough.compareTo(fromKey) < 0) {
+    return (cachedThrough: null, mustHave: const {});
+  }
+  return (
+    cachedThrough: settledThrough,
+    mustHave: {for (final k in settledKeys) if (k.compareTo(fromKey) >= 0 && k.compareTo(settledThrough) <= 0) k},
+  );
 }

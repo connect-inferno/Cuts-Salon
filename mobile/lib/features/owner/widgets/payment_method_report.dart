@@ -125,7 +125,7 @@ class PaymentMethodReport extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
       padding: const EdgeInsets.all(18),
@@ -146,7 +146,7 @@ class PaymentMethodReport extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                     SizedBox(height: 2),
@@ -155,9 +155,9 @@ class PaymentMethodReport extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.slateLight,
                       ),
                     ),
                   ],
@@ -173,16 +173,16 @@ class PaymentMethodReport extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                       letterSpacing: -0.5,
                     ),
                   ),
                   const Text(
                     'collected',
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF94A3B8),
+                      color: AppTheme.textMuted,
                     ),
                   ),
                 ],
@@ -258,7 +258,7 @@ class PaymentMethodReport extends StatelessWidget {
                       '${formatCurrency(mix.outstanding)} still outstanding on these bills',
                       maxLines: 2,
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF92400E),
                         height: 1.3,
@@ -289,7 +289,7 @@ class PaymentMethodReport extends StatelessWidget {
         child: segments.isEmpty
             // Nothing collected in this window - an empty bar still has to
             // draw something, or the card looks broken rather than quiet.
-            ? const ColoredBox(color: Color(0xFFE2E8F0))
+            ? const ColoredBox(color: AppTheme.borderSubtle)
             : Row(
                 children: [
                   for (final s in segments)
@@ -323,13 +323,13 @@ class PaymentMethodReport extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: muted ? const Color(0xFFF1F5F9) : color.withValues(alpha: 0.12),
+            color: muted ? AppTheme.bgMuted : color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
             icon,
             size: 16,
-            color: muted ? const Color(0xFF94A3B8) : color,
+            color: muted ? AppTheme.slateLight : color,
           ),
         ),
         const SizedBox(width: 11),
@@ -344,7 +344,7 @@ class PaymentMethodReport extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: muted ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
+                  color: muted ? AppTheme.textMuted : AppTheme.slateDark,
                 ),
               ),
               const SizedBox(height: 2),
@@ -354,9 +354,9 @@ class PaymentMethodReport extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF94A3B8),
+                  color: AppTheme.textMuted,
                 ),
               ),
             ],
@@ -372,16 +372,16 @@ class PaymentMethodReport extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: muted ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
+                color: muted ? AppTheme.textMuted : AppTheme.slateDark,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '$pct%',
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: muted ? const Color(0xFFCBD5E1) : color,
+                color: muted ? AppTheme.textMuted : color,
               ),
             ),
           ],

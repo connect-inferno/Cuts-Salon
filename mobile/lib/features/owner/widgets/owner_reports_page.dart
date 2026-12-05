@@ -5,12 +5,14 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data.dart';
 import '../../../data/app_data_provider.dart';
+import '../../../firebase/salon_firestore.dart' show SalonFirestore;
 import '../../../data/expenses_provider.dart';
 import '../../../data/insights.dart';
 import '../../../data/insights_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
+import '../../../data/report_insights.dart';
 import '../../../data/report_summary.dart';
 import '../../../data/salary_provider.dart';
 import '../../../router.dart';
@@ -23,9 +25,10 @@ import 'insight_charts.dart';
 import 'owner_customers_employees_tab.dart' show OwnerCustomerDetailPage;
 import 'owner_insights.dart';
 
-/// Reports: one month at a time, in five sections - Takings, Profit, Team &
-/// services, Clients, Stock. Each section opens with its answer in one
-/// sentence, then the chart and the list behind it.
+/// Reports: one month at a time, in six sections - Overview, Takings,
+/// Profit, Team & services, Clients, Stock. Overview is the scorecard and
+/// the "what to work on" list; each other section opens with its answer in
+/// one sentence, then the charts and lists behind it.
 ///
 /// Every figure for a month comes from that month's monthlyStats rollup
 /// (data/insights.dart), never from the loaded bills, which are capped at
@@ -45,6 +48,7 @@ class OwnerReportsTab extends ConsumerStatefulWidget {
 }
 
 enum ReportSection {
+  overview('Overview', PhosphorIconsRegular.squaresFour),
   takings('Takings', PhosphorIconsRegular.currencyInr),
   profit('Profit', PhosphorIconsRegular.scales),
   team('Team & services', PhosphorIconsRegular.usersThree),
@@ -62,7 +66,7 @@ const _kMonthsBack = 11;
 
 class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
   late DateTime _month;
-  ReportSection _section = ReportSection.takings;
+  ReportSection _section = ReportSection.overview;
 
   @override
   void initState() {
@@ -79,7 +83,14 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
   DateTime get _oldestMonth => DateTime(_thisMonth.year, _thisMonth.month - _kMonthsBack, 1);
   DateTime get _prevMonth => DateTime(_month.year, _month.month - 1, 1);
 
-  void _stepMonth(int by) => setState(() => _month = DateTime(_month.year, _month.month + by, 1));
+  void _stepMonth(int by) {
+    setState(() => _month = DateTime(_month.year, _month.month + by, 1));
+    // Sign-in loads attendance only from the 1st of last month; an older
+    // month needs its own records for Team's hours.
+    if (_month.isBefore(SalonFirestore.attendanceWindowStart(DateTime.now()))) {
+      ref.read(appDataProvider.notifier).loadAttendanceSince(_month);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +178,13 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
   }
 
   Widget _monthStepper() {
+    if (_section == ReportSection.stock) {
+      return const DsCard(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Text('Stock is as of today - months don\'t apply here',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
+      );
+    }
     final canBack = _month.isAfter(_oldestMonth);
     final canForward = _month.isBefore(_thisMonth);
     final isThis = !_month.isBefore(_thisMonth);
@@ -186,11 +204,11 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
                 Text(
                   '${reportMonthName(_month)} ${_month.year}',
                   key: const Key('reportsMonth'),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                 ),
                 Text(
                   isThis ? 'This month, so far' : 'Compared with ${reportMonthName(_prevMonth)}',
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.slateLight),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                 ),
               ],
             ),
@@ -212,11 +230,13 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
           OwnerCustomerDetailPage(customerId: c.id, onStartBill: widget.onStartBill),
         );
     return switch (_section) {
+      ReportSection.overview => _OverviewSection(s: s, month: _month,
+          onOpen: (section) => setState(() => _section = section)),
       ReportSection.takings => _TakingsSection(s: s, state: state, insights: insights, month: _month,
           onExport: () => _exportMonth(context, state)),
       ReportSection.profit => _ProfitSection(s: s, insights: insights, month: _month),
       ReportSection.team => _TeamSection(s: s, state: state, month: _month),
-      ReportSection.clients => _ClientsSection(s: s, state: state, onOpenClient: openClient),
+      ReportSection.clients => _ClientsSection(s: s, state: state, insights: insights, month: _month, onOpenClient: openClient),
       ReportSection.stock => _StockSection(s: s),
     };
   }
@@ -302,6 +322,9 @@ class _Summary {
   final MonthPnl? pnl;
   final MonthPnl? prevPnl;
   final bool pnlLoading;
+  final List<ReportKpi> scorecard;
+  final List<ReportAdvice> advice;
+  final DuesAging dues;
 
   _Summary({
     required this.cur,
@@ -316,6 +339,9 @@ class _Summary {
     required this.pnl,
     required this.prevPnl,
     required this.pnlLoading,
+    required this.scorecard,
+    required this.advice,
+    required this.dues,
   });
 
   static _Summary of(AppData state, InsightsData insights, DateTime month, DateTime prevMonth, WidgetRef ref) {
@@ -333,36 +359,76 @@ class _Summary {
         salaries: salaries.valueOrNull ?? const [],
       );
     }
+    final prev = insights.month(prevMonth);
+    final staff = computeStaffMonth(
+      employees: state.employees,
+      attendance: state.attendance,
+      month: cur,
+      monthStartDate: month,
+    );
+    final services = topServices(cur, {for (final s in state.services) s.id: billLineName(s, state.services)});
+    final retention = computeRetention(state.customers, now);
+    final owed = state.customers.fold<double>(0, (s, c) => s + c.outstandingBalance);
+    final stock = computeStockInsights(state.inventory, state.bills, now);
+    final dues = computeDuesAging(state.bills, state.customers, now);
+    final details = computeClientDetails(state.customers);
+    final idle = stock.notSelling;
     return _Summary(
       cur: cur,
-      prev: insights.month(prevMonth),
+      prev: prev,
       month: month,
       prevMonth: prevMonth,
-      staff: computeStaffMonth(
-        employees: state.employees,
-        attendance: state.attendance,
-        month: cur,
-        monthStartDate: month,
-      ),
-      services: topServices(cur, {for (final s in state.services) s.id: billLineName(s, state.services)}),
-      retention: computeRetention(state.customers, now),
-      owed: state.customers.fold<double>(0, (s, c) => s + c.outstandingBalance),
-      stock: computeStockInsights(state.inventory, state.bills, now),
+      staff: staff,
+      services: services,
+      retention: retention,
+      owed: owed,
+      stock: stock,
       pnl: pnl?.last,
       prevPnl: pnl?.first,
       pnlLoading: pnlLoading,
+      dues: dues,
+      scorecard: monthScorecard(
+        cur: cur, prev: prev, month: month, prevMonth: prevMonth, now: now, pnl: pnl?.last, prevPnl: pnl?.first),
+      advice: monthAdvice(AdviceInput(
+        cur: cur,
+        prev: prev,
+        month: month,
+        prevMonth: prevMonth,
+        now: now,
+        pnl: pnl?.last,
+        visitedClients: retention.visited,
+        oneTimeClients: retention.oneTime,
+        atRiskClients: retention.count(RecencyBand.red),
+        totalClients: details.total,
+        whatsappOptIn: details.whatsappOptIn,
+        whatsappReady: state.settings?.whatsappReady ?? false,
+        owed: owed,
+        owedOver30Days: dues.days31to60 + dues.over60,
+        productsRunningOut: stock.runningOut.length,
+        idleStockValue: idle.fold<double>(0, (s, p) => s + p.valueAtCost),
+        idleStockCount: idle.length,
+        staff: [for (final x in staff) (x.employee.name, x.sales)],
+        services: [for (final x in services) (x.name, x.takings)],
+      )),
     );
   }
 
   int get runningOut => stock.runningOut.length;
 
+  int get toFix => advice.where((a) => a.tone != AdviceTone.good).length;
+
   Map<ReportSection, String> get indexAnswers => {
+        ReportSection.overview: !cur.hasData
+            ? 'No bills yet'
+            : toFix == 0
+                ? 'Nothing needs fixing'
+                : '${toFix == 1 ? '1 thing' : '$toFix things'} to work on',
         ReportSection.takings: cur.sales > 0 ? '${formatInr(cur.sales)} taken' : 'No takings yet',
         ReportSection.profit: pnlLoading || pnl == null
             ? 'Working it out...'
             : pnl!.profit < 0
                 ? 'Loss of ${formatInr(-pnl!.profit)}'
-                : '${formatInr(pnl!.profit)} left after costs',
+                : '${formatInr(pnl!.profit)} left after costs${pnl!.payrollEstimated ? ', before salaries' : ''}',
         ReportSection.team: staff.isNotEmpty && staff.first.sales > 0
             ? '${staff.first.employee.name} earned most'
             : 'No staff takings yet',
@@ -392,10 +458,10 @@ class _SectionIndex extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Material(
                 color: s == selected ? AppTheme.primaryLight : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
                 child: InkWell(
                   key: Key('reportsIndex_${s.name}'),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => onSelect(s),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
@@ -411,7 +477,7 @@ class _SectionIndex extends StatelessWidget {
                                 s.title,
                                 style: TextStyle(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   color: s == selected ? AppTheme.primaryBlue : AppTheme.slateDark,
                                 ),
                               ),
@@ -444,12 +510,13 @@ class _SectionChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+    // Wrap, not a sideways scroll: on a phone the last tabs were off the
+    // edge with nothing to say they were there.
+    return Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: [
           for (final s in ReportSection.values) ...[
-            if (s.index > 0) const SizedBox(width: 8),
             Material(
               color: s == selected ? AppTheme.primaryBlue : AppTheme.cardBg,
               shape: StadiumBorder(side: BorderSide(color: s == selected ? AppTheme.primaryBlue : AppTheme.borderStrong)),
@@ -472,7 +539,6 @@ class _SectionChips extends StatelessWidget {
             ),
           ],
         ],
-      ),
     );
   }
 }
@@ -506,14 +572,14 @@ class _Answer extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(heading, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateMedium)),
+          Text(heading, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium)),
           const SizedBox(height: 4),
           Text(
             figure,
             key: const Key('reportsAnswer'),
             style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w700,
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
               letterSpacing: -0.8,
               height: 1.15,
               color: figureColor ?? AppTheme.slateDark,
@@ -540,7 +606,7 @@ class _Answer extends StatelessWidget {
           ],
           if (note != null) ...[
             const SizedBox(height: 4),
-            Text(note!, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4)),
+            Text(note!, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.4)),
           ],
         ],
       ),
@@ -553,6 +619,271 @@ const _gap = SizedBox(height: 14);
 String _plural(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
 
 List<DateTime> _sixMonthsTo(DateTime m) => [for (var i = 5; i >= 0; i--) DateTime(m.year, m.month - i, 1)];
+
+// ---------------------------------------------------------------------------
+// Overview
+// ---------------------------------------------------------------------------
+
+class _OverviewSection extends StatelessWidget {
+  final _Summary s;
+  final DateTime month;
+  final ValueChanged<ReportSection> onOpen;
+  const _OverviewSection({required this.s, required this.month, required this.onOpen});
+
+  static ReportSection _sectionFor(AdviceTarget t) => switch (t) {
+        AdviceTarget.takings => ReportSection.takings,
+        AdviceTarget.profit => ReportSection.profit,
+        AdviceTarget.team => ReportSection.team,
+        AdviceTarget.clients => ReportSection.clients,
+        AdviceTarget.stock => ReportSection.stock,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = s.cur;
+    final now = DateTime.now();
+    final isCurrent = month.year == now.year && month.month == now.month;
+    final compared = s.scorecard.where((k) => k.previous != null).toList();
+    final better = compared.where((k) => k.trend > 0).length;
+    final toFix = s.advice.where((a) => a.tone != AdviceTone.good).toList();
+    final good = s.advice.where((a) => a.tone == AdviceTone.good).toList();
+
+    final byDay = weekdayBills(cur), byHour = hourBills(cur);
+    var topDay = 0, topHour = 0;
+    for (var i = 1; i < 7; i++) {
+      if (byDay[i] > byDay[topDay]) topDay = i;
+    }
+    for (var i = 1; i < 24; i++) {
+      if (byHour[i] > byHour[topHour]) topHour = i;
+    }
+    final topStaff = s.staff.isNotEmpty && s.staff.first.sales > 0 ? s.staff.first : null;
+    final topService = s.services.isNotEmpty ? s.services.first : null;
+
+    Widget adviceList(List<ReportAdvice> items) => Column(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const Divider(height: 1, color: AppTheme.borderSubtle),
+              _AdviceRow(items[i], onTap: () => onOpen(_sectionFor(items[i].target))),
+            ],
+          ],
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (compared.isEmpty)
+          _Answer(
+            heading: 'Takings in ${reportMonthName(month)}',
+            figure: formatInr(cur.sales),
+            note: cur.hasData ? 'Next month this page compares every figure with this one.' : 'No bills in this month yet.',
+          )
+        else
+          _Answer(
+            heading: '${reportMonthName(month)} against ${reportMonthName(s.prevMonth)}',
+            figure: '$better of ${compared.length} figures better',
+            note: isCurrent
+                ? 'Totals are compared per day, because ${reportMonthName(month)} is still running.'
+                : null,
+          ),
+        DsCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _KpiGrid([for (final k in s.scorecard) if (k.headline) k], headline: true),
+              // The other figures, one tap away rather than a wall of nine.
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: const Key('reportsMoreFigures'),
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                  childrenPadding: const EdgeInsets.only(top: 4),
+                  title: Text('More figures (${s.scorecard.where((k) => !k.headline).length})',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
+                  children: [_KpiGrid([for (final k in s.scorecard) if (!k.headline) k])],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _gap,
+        InsightCard(
+          title: 'What to work on',
+          subtitle: 'Worked out from your own numbers. Tap one to see the detail.',
+          headline: toFix.isEmpty ? null : '${toFix.length}',
+          headlineColor: toFix.any((a) => a.tone == AdviceTone.urgent) ? AppTheme.accentRed : AppTheme.accentAmber,
+          child: toFix.isEmpty
+              ? InsightEmpty(cur.hasData
+                  ? 'Nothing stands out as a problem this month.'
+                  : 'Shows once bills are raised in this month.')
+              : adviceList(toFix),
+        ),
+        if (good.isNotEmpty) ...[
+          _gap,
+          InsightCard(
+            title: 'Going well',
+            subtitle: 'Keep doing these',
+            child: adviceList(good),
+          ),
+        ],
+        if (cur.hasData) ...[
+          _gap,
+          InsightCard(
+            title: 'At a glance',
+            subtitle: 'The busiest times and the biggest earners in ${reportMonthName(month)}',
+            child: Column(
+              children: [
+                InsightFigures([
+                  ('Busiest day', byDay[topDay] > 0 ? kWeekdayNames[topDay] : '-',
+                      byDay[topDay] > 0 ? _plural(byDay[topDay].round(), 'bill') : null),
+                  ('Busiest hour', byHour[topHour] > 0 ? hourLabel(topHour) : '-',
+                      byHour[topHour] > 0 ? _plural(byHour[topHour].round(), 'bill') : null),
+                ]),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: AppTheme.borderSubtle),
+                ),
+                InsightFigures([
+                  ('Top earner', topStaff?.employee.name ?? '-', topStaff == null ? null : formatInr(topStaff.sales)),
+                  ('Top service', topService?.name ?? '-', topService == null ? null : formatInr(topService.takings)),
+                ]),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The scorecard: two tiles across on a phone, four on a wide screen. The
+/// three headline figures get a row of their own, full width on a phone so
+/// a label like "Left after costs, before salaries" isn't cut off.
+class _KpiGrid extends StatelessWidget {
+  final List<ReportKpi> kpis;
+  final bool headline;
+  const _KpiGrid(this.kpis, {this.headline = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final cols = headline ? (c.maxWidth >= 620 ? 3 : 1) : (c.maxWidth >= 620 ? 4 : 2);
+      const gap = 8.0;
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [for (final k in kpis) SizedBox(width: w.floorToDouble(), child: _KpiTile(k))],
+      );
+    });
+  }
+}
+
+class _KpiTile extends StatelessWidget {
+  final ReportKpi k;
+  const _KpiTile(this.k);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = k.trend > 0 ? AppTheme.accentGreen : (k.trend < 0 ? AppTheme.accentRed : AppTheme.slateLight);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(color: AppTheme.bgSurface, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(k.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              k.value,
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                color: AppTheme.slateDark,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              if (k.direction != 0) ...[
+                Icon(k.direction > 0 ? PhosphorIconsBold.arrowUpRight : PhosphorIconsBold.arrowDownRight, size: 12, color: color),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  k.change ?? (k.previous == null ? 'nothing to compare' : ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            k.previous ?? ' ',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdviceRow extends StatelessWidget {
+  final ReportAdvice a;
+  final VoidCallback onTap;
+  const _AdviceRow(this.a, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (a.tone) {
+      AdviceTone.urgent => (PhosphorIconsFill.warningCircle, AppTheme.accentRed),
+      AdviceTone.fix => (PhosphorIconsFill.warningCircle, AppTheme.accentAmber),
+      AdviceTone.good => (PhosphorIconsFill.checkCircle, AppTheme.accentGreen),
+    };
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 18, color: color)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark, height: 1.3)),
+                  const SizedBox(height: 2),
+                  Text(a.detail, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Padding(
+              padding: EdgeInsets.only(top: 3),
+              child: Icon(PhosphorIconsRegular.caretRight, size: 13, color: AppTheme.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Takings
@@ -576,6 +907,26 @@ class _TakingsSection extends StatelessWidget {
     final branches = cur.group('byBranch');
     final branchNames = {for (final b in state.branches) b.id: b.name};
     final gross = cur.serviceSales + cur.productSales;
+    final now = DateTime.now();
+    final isCurrent = month.year == now.year && month.month == now.month;
+    final daysCounted = isCurrent ? now.day : DateTime(month.year, month.month + 1, 0).day;
+    final curRate = isCurrent ? cur.sales / daysCounted : cur.sales;
+    final prevRate = isCurrent ? prev.sales / DateTime(s.prevMonth.year, s.prevMonth.month + 1, 0).day : prev.sales;
+    final byDay = weekdayBills(cur);
+    final dayTotal = byDay.fold<double>(0, (a, b) => a + b);
+    final last30 = RollupStats.sum(insights.days.values);
+    final paid = [
+      ('Cash', last30['collected_CASH']),
+      ('UPI', last30['collected_UPI']),
+      ('Card', last30['collected_CARD']),
+    ].where((e) => e.$2 > 0).toList();
+    final paidTotal = paid.fold<double>(0, (a, e) => a + e.$2);
+    final packageSold = cur['packageSales'], packageUsed = cur['packageUsed'];
+    // Prepaid money the salon still owes in services: live credit only, since
+    // expired credit can no longer be spent.
+    final creditLeft = state.clientPackages
+        .where((p) => p.balance > 0 && p.expiresAt.isAfter(now))
+        .fold<double>(0, (a, p) => a + p.balance);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -583,16 +934,33 @@ class _TakingsSection extends StatelessWidget {
         _Answer(
           heading: 'Takings in ${reportMonthName(month)}',
           figure: formatInr(cur.sales),
-          change: changeVsLastMonth(cur.sales, prev.sales, s.prevMonth),
-          direction: changeDirection(cur.sales, prev.sales),
+          // A running month compares per day, like the Overview scorecard -
+          // otherwise "so far" against a whole month always reads as a fall.
+          change: changeVsLastMonth(curRate, prevRate, s.prevMonth, perDay: isCurrent),
+          direction: changeDirection(curRate, prevRate),
           note: pace == null ? null : 'On pace for about ${formatInr(pace.roundToDouble())} by the end of the month.',
         ),
         DsCard(
-          child: InsightFigures([
-            ('Bills', '${cur.billCount}', '${prev.billCount} in ${reportMonthShort(s.prevMonth)}'),
-            ('Average bill', formatInr(avg), '${formatInr(prevAvg)} in ${reportMonthShort(s.prevMonth)}'),
-            ('New clients', '${cur.newClients}', '${prev.newClients} in ${reportMonthShort(s.prevMonth)}'),
-          ]),
+          child: Column(
+            children: [
+              InsightFigures([
+                ('Bills', '${cur.billCount}', '${prev.billCount} in ${reportMonthShort(s.prevMonth)}'),
+                ('Average bill', formatInr(avg), '${formatInr(prevAvg)} in ${reportMonthShort(s.prevMonth)}'),
+                ('New clients', '${cur.newClients}', '${prev.newClients} in ${reportMonthShort(s.prevMonth)}'),
+              ]),
+              if (cur.billCount > 0) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: AppTheme.borderSubtle),
+                ),
+                InsightFigures([
+                  ('Takings a day', formatInr(cur.sales / daysCounted), 'over ${_plural(daysCounted, 'day')}'),
+                  ('Services per bill', cur.hasBreakdown ? servicesPerBill(cur).toStringAsFixed(1) : '-', null),
+                  ('With a product', '${productAttachPct(cur).round()}%', '${cur.billsWithProduct} of ${cur.billCount} bills'),
+                ]),
+              ],
+            ],
+          ),
         ),
         _gap,
         InsightCard(
@@ -625,8 +993,10 @@ class _TakingsSection extends StatelessWidget {
                     const Divider(height: 1, color: AppTheme.borderSubtle),
                     const SizedBox(height: 14),
                     InsightFigures([
-                      ('Discounts given', formatInr(cur.discount), null),
+                      ('Discounts given', formatInr(cur.discount), '${discountPct(cur).round()}% of prices'),
                       ('GST collected', formatInr(cur.tax), 'owed to the government'),
+                      ('Product margin', cur.productSales > 0 ? '${productMarginPct(cur).round()}%' : '-',
+                          cur.productSales > 0 ? '${formatInr(cur.productSales - cur.productCost)} earned' : 'no products sold'),
                     ]),
                   ],
                 ),
@@ -639,17 +1009,60 @@ class _TakingsSection extends StatelessWidget {
               ? const InsightEmpty('Shows once bills are raised in this month.')
               : BusyHoursHeatmap(slots: cur.group('slots')),
         ),
-        if (state.branches.length > 1) ...[
+        if (dayTotal > 0) ...[
+          _gap,
+          InsightCard(
+            title: 'By day of the week',
+            subtitle: 'Bills on each weekday in ${reportMonthName(month)}',
+            child: HBarList([
+              for (var i = 0; i < 7; i++)
+                HBarItem(kWeekdayNames[i], byDay[i], _plural(byDay[i].round(), 'bill'),
+                    caption: '${(byDay[i] / dayTotal * 100).round()}% of the month', color: kChartNavy),
+            ]),
+          ),
+        ],
+        if (isCurrent && insights.days.isNotEmpty) ...[
+          _gap,
+          DailyTakingsCard(insights: insights),
+        ],
+        if (isCurrent && paidTotal > 0) ...[
+          _gap,
+          InsightCard(
+            title: 'How clients paid',
+            subtitle: 'Money collected in the last 30 days, by method',
+            headline: formatInr(paidTotal),
+            headlineCaption: 'collected',
+            child: HBarList([
+              for (final e in paid)
+                HBarItem(e.$1, e.$2, formatInr(e.$2),
+                    caption: '${(e.$2 / paidTotal * 100).round()}% of money in', color: kChartNavy),
+            ]),
+          ),
+        ],
+        if (packageSold > 0 || packageUsed > 0 || creditLeft > 0) ...[
+          _gap,
+          InsightCard(
+            title: 'Prepaid packages',
+            subtitle: 'Sold and spent in ${reportMonthName(month)}',
+            headline: creditLeft > 0 ? formatInr(creditLeft) : null,
+            headlineCaption: creditLeft > 0 ? 'still to serve, as of today' : null,
+            child: InsightFigures([
+              ('Sold', formatInr(packageSold), 'money in'),
+              ('Spent on bills', formatInr(packageUsed), 'credit used'),
+              ('Free part', formatInr(cur.packageBonus), 'bonus clients spent'),
+            ]),
+          ),
+        ],
+        // One bar compares nothing: show it only when two branches took money.
+        if (branches.length > 1) ...[
           _gap,
           InsightCard(
             title: 'By branch',
             subtitle: 'Takings at each branch in ${reportMonthName(month)}',
-            child: branches.isEmpty
-                ? const InsightEmpty('No branch takings this month.')
-                : HBarList([
-                    for (final e in (branches.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
-                      HBarItem(branchNames[e.key] ?? 'Closed branch', e.value, formatInr(e.value), color: kChartNavy),
-                  ]),
+            child: HBarList([
+              for (final e in (branches.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
+                HBarItem(branchNames[e.key] ?? 'Closed branch', e.value, formatInr(e.value), color: kChartNavy),
+            ]),
           ),
         ],
         _gap,
@@ -664,7 +1077,7 @@ class _TakingsSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Download ${reportMonthName(month)} bills',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                     const Text('Spreadsheet (CSV), one row per item',
                         style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                   ],
@@ -696,12 +1109,19 @@ class _ProfitSection extends ConsumerWidget {
     final prev = s.prevPnl!;
     final loss = p.profit < 0;
     final months = _sixMonthsTo(month);
+    final allExpenses = ref.watch(expensesProvider).valueOrNull ?? const <Expense>[];
     final six = computePnl(
       months: months,
       rollups: insights.months,
-      expenses: ref.watch(expensesProvider).valueOrNull ?? const [],
+      expenses: allExpenses,
       salaries: ref.watch(salaryRecordsProvider).valueOrNull ?? const [],
     );
+    final byKind = <String, double>{};
+    for (final e in allExpenses) {
+      if (e.date == null || e.date!.year != month.year || e.date!.month != month.month) continue;
+      byKind[e.category] = (byKind[e.category] ?? 0) + e.amount;
+    }
+    final spentByKind = byKind.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
     Widget line(String label, double v, {String? note, bool minus = true, bool total = false}) => Padding(
           padding: EdgeInsets.symmetric(vertical: total ? 8 : 6),
@@ -711,11 +1131,11 @@ class _ProfitSection extends ConsumerWidget {
                 child: Text.rich(
                   TextSpan(children: [
                     TextSpan(text: label),
-                    if (note != null) TextSpan(text: '  $note', style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+                    if (note != null) TextSpan(text: '  $note', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                   ]),
                   style: TextStyle(
                     fontSize: total ? 14.5 : 13.5,
-                    fontWeight: total ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: total ? FontWeight.w600 : FontWeight.w500,
                     color: total ? AppTheme.slateDark : AppTheme.slateMedium,
                   ),
                 ),
@@ -724,7 +1144,7 @@ class _ProfitSection extends ConsumerWidget {
                 '${minus && v > 0 ? '- ' : ''}${formatInr(v.abs())}',
                 style: TextStyle(
                   fontSize: total ? 15 : 13.5,
-                  fontWeight: total ? FontWeight.w700 : FontWeight.w600,
+                  fontWeight: total ? FontWeight.w600 : FontWeight.w600,
                   color: total && v < 0 ? AppTheme.accentRed : AppTheme.slateDark,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -737,7 +1157,10 @@ class _ProfitSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Answer(
-          heading: loss ? 'Loss in ${reportMonthName(month)}' : 'Left after costs in ${reportMonthName(month)}',
+          // Before payroll runs, staff pay is commission only - the headline
+          // must not pass that off as the month's real profit.
+          heading: '${loss ? 'Loss' : 'Left after costs'} in ${reportMonthName(month)}'
+              '${p.payrollEstimated ? ', before salaries' : ''}',
           figure: formatInr(p.profit.abs()),
           figureColor: loss ? AppTheme.accentRed : null,
           change: prev.revenue <= 0 && prev.profit == 0
@@ -770,6 +1193,44 @@ class _ProfitSection extends ConsumerWidget {
             ],
           ),
         ),
+        if (p.revenue > 0) ...[
+          _gap,
+          InsightCard(
+            title: 'Where every ₹100 goes',
+            subtitle: 'Each cost as a share of takings without GST',
+            child: HBarList([
+              if (p.payroll > 0)
+                HBarItem('Staff pay', p.payroll, '₹${(p.payroll / p.revenue * 100).round()}',
+                    caption: formatInr(p.payroll), color: kChartNavy),
+              if (p.expenses > 0)
+                HBarItem('Expenses', p.expenses, '₹${(p.expenses / p.revenue * 100).round()}',
+                    caption: formatInr(p.expenses), color: kChartNavy),
+              if (p.productCost > 0)
+                HBarItem('Product cost', p.productCost, '₹${(p.productCost / p.revenue * 100).round()}',
+                    caption: formatInr(p.productCost), color: kChartNavy),
+              if (p.packageBonus > 0)
+                HBarItem('Package bonus', p.packageBonus, '₹${(p.packageBonus / p.revenue * 100).round()}',
+                    caption: formatInr(p.packageBonus), color: kChartNavy),
+              if (!loss)
+                HBarItem('Left for you', p.profit, '₹${p.marginPct.round()}',
+                    caption: formatInr(p.profit), color: AppTheme.accentGreen),
+            ]),
+          ),
+        ],
+        if (spentByKind.isNotEmpty) ...[
+          _gap,
+          InsightCard(
+            title: 'Expenses by kind',
+            subtitle: 'What was spent on in ${reportMonthName(month)}',
+            headline: formatInr(p.expenses),
+            child: HBarList([
+              for (final e in spentByKind)
+                HBarItem(expenseCategoryLabel(e.key), e.value, formatInr(e.value),
+                    caption: p.expenses > 0 ? '${(e.value / p.expenses * 100).round()}% of expenses' : null,
+                    color: kChartNavySoft),
+            ]),
+          ),
+        ],
         _gap,
         InsightCard(
           title: 'Profit by month',
@@ -813,6 +1274,11 @@ class _TeamSection extends StatelessWidget {
     final services = s.services.take(8).toList();
     final categories = s.cur.group('byCategory');
     final catNames = {for (final c in state.categories) c.id: c.name};
+    final teamTakings = working.fold<double>(0, (a, x) => a + x.sales);
+    final earners = working.where((x) => x.sales > 0).length;
+    final soldIds = s.cur.group('byService').keys.toSet();
+    final notSold = state.services.where((x) => !soldIds.contains(x.id)).length;
+    final leastSold = s.services.length > 8 ? s.services.reversed.take(5).toList() : const <ServiceMonth>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -827,9 +1293,19 @@ class _TeamSection extends StatelessWidget {
                   // share over 100% would read as a mistake - left out.
                   '${s.cur.sales > 0 && top.sales <= s.cur.sales ? ' - ${(top.sales / s.cur.sales * 100).round()}% of the month' : ''}.',
         ),
+        if (teamTakings > 0) ...[
+          DsCard(
+            child: InsightFigures([
+              ('Team takings', formatInr(teamTakings), 'before discounts and GST'),
+              ('Per person', formatInr(teamTakings / earners), 'across ${_plural(earners, 'person', 'people')}'),
+              ('Commission', formatInr(s.cur.commission), 'earned by staff'),
+            ]),
+          ),
+          _gap,
+        ],
         InsightCard(
           title: 'Team',
-          subtitle: 'Takings, bills and days in, ${reportMonthName(month)}',
+          subtitle: 'Takings, bills, hours and days in, ${reportMonthName(month)}',
           child: working.isEmpty
               ? const InsightEmpty('No staff takings or attendance this month yet.')
               : HBarList([
@@ -842,6 +1318,8 @@ class _TeamSection extends StatelessWidget {
                       caption: [
                         _plural(x.billsServed, 'bill'),
                         if (x.billsServed > 0) 'avg ${formatInr(x.avgBill)}',
+                        if (x.salesPerHour != null) '${formatInr(x.salesPerHour!)} an hour on shift',
+                        if (teamTakings > 0 && x.sales > 0) '${(x.sales / teamTakings * 100).round()}% of the team',
                         '${_plural(x.daysPresent, 'day')} in',
                         if (x.lateDays > 0) '${x.lateDays} late',
                       ].join(' · '),
@@ -858,9 +1336,38 @@ class _TeamSection extends StatelessWidget {
                   : 'No services billed this month yet.')
               : HBarList([
                   for (final x in services)
-                    HBarItem(x.name, x.takings, formatInr(x.takings), caption: '${x.count}×', color: kChartNavy),
+                    HBarItem(x.name, x.takings, formatInr(x.takings),
+                        caption: x.count > 0 ? '${x.count}× · avg ${formatInr(x.takings / x.count)}' : '${x.count}×',
+                        color: kChartNavy),
                 ]),
         ),
+        if (s.services.isNotEmpty && (leastSold.isNotEmpty || notSold > 0)) ...[
+          _gap,
+          InsightCard(
+            title: 'Slow services',
+            subtitle: 'What sold least in ${reportMonthName(month)}',
+            headline: notSold > 0 ? '$notSold' : null,
+            headlineCaption: notSold > 0 ? 'of ${state.services.length} not sold' : null,
+            child: leastSold.isEmpty
+                ? InsightEmpty('${_plural(notSold, 'service')} on the menu had no sale this month. '
+                    'Worth promoting, repricing or taking off the menu.')
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final x in leastSold) DsValueRow(label: '${x.name}  ·  ${x.count}×', value: formatInr(x.takings)),
+                      if (notSold > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '${_plural(notSold, 'more service')} on the menu had no sale at all. '
+                            'Worth promoting, repricing or taking off the menu.',
+                            style: const TextStyle(fontSize: 12, height: 1.4, color: AppTheme.slateLight),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
         _gap,
         InsightCard(
           title: 'By category',
@@ -884,13 +1391,19 @@ class _TeamSection extends StatelessWidget {
 class _ClientsSection extends StatelessWidget {
   final _Summary s;
   final AppData state;
+  final InsightsData insights;
+  final DateTime month;
   final ValueChanged<Customer> onOpenClient;
-  const _ClientsSection({required this.s, required this.state, required this.onOpenClient});
+  const _ClientsSection({
+    required this.s,
+    required this.state,
+    required this.insights,
+    required this.month,
+    required this.onOpenClient,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final owing = state.customers.where((c) => c.outstandingBalance > 0).toList()
-      ..sort((a, b) => b.outstandingBalance.compareTo(a.outstandingBalance));
     final waReady = state.settings?.whatsappReady ?? false;
     final reminders = s.cur['wa.reminders'].round();
 
@@ -907,7 +1420,8 @@ class _ClientsSection extends StatelessWidget {
         DsCard(
           child: InsightFigures([
             ('New clients', '${s.cur.newClients}', 'in ${reportMonthName(s.month)}'),
-            ('Bills', '${s.cur.billCount}', 'in ${reportMonthName(s.month)}'),
+            ('Come back', s.retention.visited == 0 ? '-' : '${(s.retention.repeatRate * 100).round()}%',
+                'visited twice or more'),
             if (waReady) ('Back after a reminder', '${s.cur.reminderReturns}', 'of $reminders reminded'),
           ]),
         ),
@@ -921,36 +1435,25 @@ class _ClientsSection extends StatelessWidget {
             onOpenClient: onOpenClient,
           ),
         ],
+        if (s.dues.total > 0) ...[
+          _gap,
+          DuesAgingCard(bills: state.bills, customers: state.customers),
+        ],
         _gap,
-        InsightCard(
-          title: 'Money owed',
-          subtitle: 'Pay-later balances, as of today',
-          headline: formatInr(s.owed),
-          headlineColor: s.owed > 0 ? AppTheme.accentAmber : null,
-          child: owing.isEmpty
-              ? const InsightEmpty('Nothing owed - every bill is paid.')
-              : Column(
-                  children: [
-                    for (final c in owing.take(5))
-                      DsListRow(
-                        leading: DsAvatar(c.name, size: 32),
-                        title: c.name,
-                        subtitle: c.phone,
-                        trailing: Text(
-                          formatInr(c.outstandingBalance),
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-                        ),
-                        onTap: () => onOpenClient(c),
-                      ),
-                    if (owing.length > 5)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text('and ${_plural(owing.length - 5, 'more client')} - see Clients > Dues',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-                      ),
-                  ],
-                ),
+        ClientMixCard(
+          customers: state.customers,
+          insights: insights,
+          months: _sixMonthsTo(month),
+          periodLabel: 'six months to ${reportMonthName(month)}',
         ),
+        _gap,
+        ClientValueCard(customers: state.customers, onOpenClient: onOpenClient),
+        _gap,
+        ClientDetailsCard(customers: state.customers),
+        if (waReady) ...[
+          _gap,
+          WhatsAppResultsCard(window: s.cur, periodLabel: reportMonthName(month)),
+        ],
       ],
     );
   }
@@ -967,6 +1470,10 @@ class _StockSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = s.stock;
+    final bestSellers = (st.products.where((p) => p.unitsSold > 0).toList()
+          ..sort((a, b) => b.unitsSold.compareTo(a.unitsSold)))
+        .take(5)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -988,6 +1495,23 @@ class _StockSection extends StatelessWidget {
         ),
         _gap,
         StockHealthCard(stock: st),
+        if (bestSellers.isNotEmpty) ...[
+          _gap,
+          InsightCard(
+            title: 'Best sellers',
+            subtitle: 'Units sold in the last ${_plural(st.daysCovered, 'day')}',
+            child: HBarList([
+              for (final p in bestSellers)
+                HBarItem(p.item.name, p.unitsSold.toDouble(), '${p.unitsSold} sold',
+                    caption: '${formatInr(p.item.price * p.unitsSold)} · ${p.marginPct.round()}% margin · ${p.item.stockCount} left',
+                    color: kChartNavy),
+            ]),
+          ),
+        ],
+        if (st.products.isNotEmpty) ...[
+          _gap,
+          StockValueCard(stock: st),
+        ],
       ],
     );
   }
@@ -1018,7 +1542,7 @@ class _SectionSkeleton extends StatelessWidget {
           const SizedBox(height: 10),
           bar(0.4, 12),
           const SizedBox(height: 20),
-          Container(height: 160, decoration: BoxDecoration(color: AppTheme.cardBg, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderSubtle))),
+          Container(height: 160, decoration: BoxDecoration(color: AppTheme.cardBg, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppTheme.borderSubtle))),
         ],
       ),
     );
@@ -1039,7 +1563,7 @@ class _NotAvailable extends StatelessWidget {
     return DsCard(
       child: Row(
         children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium, height: 1.4))),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4))),
           TextButton(onPressed: onRetry, child: const Text('Try again')),
         ],
       ),

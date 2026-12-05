@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../data/gstin.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
@@ -124,7 +125,7 @@ class OwnerBranchTab extends StatelessWidget {
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFF9FAFB), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: AppTheme.bgSubtle, borderRadius: BorderRadius.circular(12)),
                 child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Branch Active', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -199,9 +200,9 @@ class OwnerBranchTab extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.bgSubtle,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,9 +215,9 @@ class OwnerBranchTab extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppTheme.slateLight,
             ),
           ),
           const SizedBox(height: 5),
@@ -230,7 +231,7 @@ class OwnerBranchTab extends StatelessWidget {
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
-                color: valueColor ?? const Color(0xFF0F172A),
+                color: valueColor ?? AppTheme.slateDark,
               ),
             ),
           ),
@@ -268,14 +269,14 @@ class OwnerBranchTab extends StatelessWidget {
                         fontSize: 19,
                         letterSpacing: -0.4,
                         height: 1.2,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       '$activeCount active · ${_formatRupees(totalRevenue)} this month',
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: AppTheme.slateLight,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
                       ),
@@ -295,7 +296,7 @@ class OwnerBranchTab extends StatelessWidget {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1E3A5F),
+                  backgroundColor: AppTheme.primaryBlue,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -313,7 +314,7 @@ class OwnerBranchTab extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+              border: Border.all(color: AppTheme.bgMuted, width: 1.2),
               boxShadow: AppTheme.cardShadow,
             ),
             child: Row(
@@ -322,13 +323,13 @@ class OwnerBranchTab extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEEF2F7),
+                    color: AppTheme.primaryLight,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     PhosphorIconsFill.buildings,
                     size: 22,
-                    color: Color(0xFF1E3A5F),
+                    color: AppTheme.primaryBlue,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -337,12 +338,11 @@ class OwnerBranchTab extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'ALL BRANCHES THIS MONTH',
+                        'All branches this month',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.slateLight,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -352,7 +352,7 @@ class OwnerBranchTab extends StatelessWidget {
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.5,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                         ),
                       ),
                     ],
@@ -364,15 +364,15 @@ class OwnerBranchTab extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: AppTheme.bgMuted,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${state.branches.length} branch${state.branches.length == 1 ? '' : 'es'}',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF475467),
+                          color: AppTheme.slateMedium,
                         ),
                       ),
                     ),
@@ -380,9 +380,9 @@ class OwnerBranchTab extends StatelessWidget {
                     Text(
                       '${_kMonthNames[DateTime.now().month - 1]} ${DateTime.now().year}',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF94A3B8),
+                        color: AppTheme.textMuted,
                       ),
                     ),
                   ],
@@ -401,7 +401,7 @@ class OwnerBranchTab extends StatelessWidget {
               child: Center(
                 child: Text(
                   'No branches yet. Add your first branch above.',
-                  style: TextStyle(color: Color(0xFF94A3B8)),
+                  style: TextStyle(color: AppTheme.textMuted),
                 ),
               ),
             )
@@ -421,7 +421,7 @@ class OwnerBranchTab extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+                    border: Border.all(color: AppTheme.bgMuted, width: 1.2),
                     boxShadow: AppTheme.cardShadow,
                   ),
                   child: Column(
@@ -434,7 +434,7 @@ class OwnerBranchTab extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: branch.active ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
+                              color: branch.active ? const Color(0xFFDCFCE7) : AppTheme.bgMuted,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
@@ -444,7 +444,7 @@ class OwnerBranchTab extends StatelessWidget {
                                   width: 6,
                                   height: 6,
                                   decoration: BoxDecoration(
-                                    color: branch.active ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+                                    color: branch.active ? const Color(0xFF16A34A) : AppTheme.textMuted,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -452,16 +452,16 @@ class OwnerBranchTab extends StatelessWidget {
                                 Text(
                                   branch.active ? 'Active' : 'Inactive',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: branch.active ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+                                    color: branch.active ? const Color(0xFF16A34A) : AppTheme.textMuted,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 17, color: Color(0xFF94A3B8)),
+                            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 17, color: AppTheme.slateLight),
                             onPressed: () => _showEditBranchDialog(context, ref, branch, branchEmployees),
                             tooltip: 'Edit Branch',
                             visualDensity: VisualDensity.compact,
@@ -478,7 +478,7 @@ class OwnerBranchTab extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                           letterSpacing: -0.3,
                         ),
                       ),
@@ -488,7 +488,7 @@ class OwnerBranchTab extends StatelessWidget {
                       // occupancy" - there's no such data in this app).
                       Row(
                         children: [
-                          const Icon(PhosphorIconsRegular.mapPin, size: 13, color: Color(0xFF64748B)),
+                          const Icon(PhosphorIconsRegular.mapPin, size: 13, color: AppTheme.slateLight),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
@@ -497,7 +497,7 @@ class OwnerBranchTab extends StatelessWidget {
                                   : 'No address yet',
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF64748B),
+                                color: AppTheme.slateLight,
                                 fontWeight: FontWeight.w500,
                               ),
                               overflow: TextOverflow.ellipsis,
@@ -509,12 +509,11 @@ class OwnerBranchTab extends StatelessWidget {
 
                       // Monthly Revenue Row
                       const Text(
-                        'THIS MONTH',
+                        'This month',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.slateLight,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -524,7 +523,7 @@ class OwnerBranchTab extends StatelessWidget {
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.6,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -580,7 +579,7 @@ class OwnerBranchTab extends StatelessWidget {
                               // A dash, not "₹0", when nobody is assigned -
                               // zero staff isn't zero takings per person.
                               value: branch.employeeCount > 0 ? _formatRupees(revenuePerEmployee) : '-',
-                              valueColor: const Color(0xFF1E3A5F),
+                              valueColor: AppTheme.primaryBlue,
                             ),
                           ),
                           ],
@@ -618,6 +617,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
   final _gstRateController = TextEditingController(text: '0');
+  final _gstinController = TextEditingController();
   // GST ships off; the rate below only applies once this is on.
   bool _gstEnabled = false;
   // 0 = no late penalty. This used to start at 150 and only hydrate a
@@ -643,6 +643,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
         _businessNameController,
         _phoneController,
         _addressController,
+        _gstinController,
         _gstRateController,
         _latePenaltyController,
       ];
@@ -658,8 +659,9 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
     // Consumer's data branch behind a one-shot `_initialized` latch, which
     // meant writing TextEditingController.text - and so firing
     // notifyListeners - during a build, and meant the form never re-synced
-    // afterwards: the GST rate it owns is also owned by OwnerTaxSettingsPage,
-    // so saving there and then saving here silently reverted it.
+    // afterwards, so a settings change saved elsewhere silently reverted on
+    // the next save here. (A separate tax page that also set GST was removed
+    // so GST has one switch, which needs a GSTIN.)
     final settings = ref.read(appDataProvider).valueOrNull?.settings;
     if (settings != null) _hydrateFrom(settings);
     // One listener per controller beats onChanged on each TextField: a field
@@ -690,18 +692,33 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
     if (settings.phone?.isNotEmpty ?? false) _phoneController.text = settings.phone!;
     if (settings.address?.isNotEmpty ?? false) _addressController.text = settings.address!;
     _gstEnabled = settings.gstEnabled;
+    _gstinController.text = settings.gstin ?? '';
     _gstRateController.text = settings.gstRate.toStringAsFixed(0);
     _latePenaltyController.text = settings.lateAttendancePenalty.toStringAsFixed(0);
     _hydrating = false;
   }
 
   Future<void> _save(WidgetRef ref) async {
+    // GST only with a real GSTIN: a typed one must be valid, and GST can't
+    // stay on without one. Said out loud rather than quietly switched off,
+    // so a salon already charging GST isn't changed behind its back.
+    final gstin = normalizeGstin(_gstinController.text);
+    final problem = gstin.isEmpty
+        ? (_gstEnabled ? 'Add your GSTIN, or switch GST off' : null)
+        : gstinProblem(gstin);
+    if (problem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(problem), backgroundColor: AppTheme.accentRed, behavior: SnackBarBehavior.floating),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(appDataProvider.notifier).updateSettings({
         'salonName': _businessNameController.text.trim(),
         'phone': _phoneController.text.trim(),
         'address': _addressController.text.trim(),
+        'gstin': gstin.isEmpty ? null : gstin,
         'gstEnabled': _gstEnabled,
         // Saved even while disabled, so turning GST back on restores the
         // rate they already configured instead of asking for it again.
@@ -781,7 +798,12 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                 .take(2)
                 .join();
 
-            return SingleChildScrollView(
+            return Align(
+              // A form a laptop-screen wide was hard to read across.
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -792,7 +814,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+                      border: Border.all(color: AppTheme.bgMuted, width: 1.2),
                       boxShadow: AppTheme.cardShadow,
                     ),
                     child: Column(
@@ -804,7 +826,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                               width: 52,
                               height: 52,
                               decoration: const BoxDecoration(
-                                color: Color(0xFF1E3A5F),
+                                color: AppTheme.primaryBlue,
                                 shape: BoxShape.circle,
                               ),
                               // A generic person glyph rather than invented
@@ -846,7 +868,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                           : FontStyle.normal,
                                       color: ownerName == null
                                           ? AppTheme.textMuted
-                                          : const Color(0xFF0F172A),
+                                          : AppTheme.slateDark,
                                       letterSpacing: -0.3,
                                     ),
                                   ),
@@ -861,8 +883,8 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                       // ("Role: OWNER Account").
                                       ownerRole == 'OWNER' ? 'Owner' : 'Staff',
                                       style: const TextStyle(
-                                        color: Color(0xFF64748B),
-                                        fontSize: 11,
+                                        color: AppTheme.slateLight,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
@@ -878,7 +900,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        color: Color(0xFF94A3B8),
+                                        color: AppTheme.textMuted,
                                         fontSize: 12,
                                       ),
                                     ),
@@ -904,7 +926,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+                      border: Border.all(color: AppTheme.bgMuted, width: 1.2),
                       boxShadow: AppTheme.cardShadow,
                     ),
                     child: Column(
@@ -916,10 +938,10 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEEF2F7),
+                                color: AppTheme.primaryLight,
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(PhosphorIconsFill.slidersHorizontal, size: 16, color: Color(0xFF1E3A5F)),
+                              child: const Icon(PhosphorIconsFill.slidersHorizontal, size: 16, color: AppTheme.primaryBlue),
                             ),
                             const SizedBox(width: 10),
                             const Expanded(
@@ -931,15 +953,15 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14,
-                                      color: Color(0xFF0F172A),
+                                      color: AppTheme.slateDark,
                                     ),
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Printed on bills, plus GST and the late fine.',
+                                    'Printed on bills. GST and the late-day pay cut are set here too.',
                                     style: TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
+                                      fontSize: 12,
+                                      color: AppTheme.slateLight,
                                       fontWeight: FontWeight.w400,
                                     ),
                                   ),
@@ -952,18 +974,17 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
 
                         // BUSINESS TRADING NAME
                         const Text(
-                          'SALON NAME',
+                          'Salon name',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.slateLight,
                           ),
                         ),
                         const SizedBox(height: 6),
                         TextField(
                           controller: _businessNameController,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                           decoration: _buildInputDecoration(
                             icon: PhosphorIconsRegular.storefront,
                             hint: 'e.g. Cuts Salon & Luxury Spa',
@@ -973,19 +994,18 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
 
                         // SUPPORT PHONE
                         const Text(
-                          'PHONE',
+                          'Phone',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.slateLight,
                           ),
                         ),
                         const SizedBox(height: 6),
                         TextField(
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                           decoration: _buildInputDecoration(
                             icon: PhosphorIconsRegular.phone,
                             hint: 'e.g. +91 98200 12345',
@@ -995,18 +1015,17 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
 
                         // SALON ADDRESS
                         const Text(
-                          'SALON ADDRESS',
+                          'Salon address',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.slateLight,
                           ),
                         ),
                         const SizedBox(height: 6),
                         TextField(
                           controller: _addressController,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                           decoration: _buildInputDecoration(
                             icon: PhosphorIconsRegular.mapPin,
                             hint: 'e.g. Shop 12, Ground Floor, Galleria Arcade',
@@ -1014,33 +1033,67 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                         ),
                         const SizedBox(height: 16),
 
+                        // The GSTIN comes first: GST can only be charged by a
+                        // GST-registered salon, so the switch below needs it.
+                        const Text(
+                          'GSTIN',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const Key('settingsGstin'),
+                          controller: _gstinController,
+                          textCapitalization: TextCapitalization.characters,
+                          onChanged: (_) => setState(() {}),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: 0.5),
+                          decoration: _buildInputDecoration(
+                            icon: PhosphorIconsRegular.identificationCard,
+                            hint: 'Only if registered for GST - e.g. 27ABCDE1234F1Z5',
+                          ).copyWith(
+                            errorText: _gstinController.text.trim().isEmpty ? null : gstinProblem(_gstinController.text),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
                         // GST on/off. A salon charges no tax until the owner
-                        // turns this on; the rate field below stays greyed
-                        // out (but keeps its value) while it's off.
+                        // turns this on - and only with a valid GSTIN above;
+                        // the rate field below stays greyed out (but keeps
+                        // its value) while it's off.
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppTheme.bgSubtle,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppTheme.borderSubtle),
                           ),
                           child: SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             dense: true,
                             value: _gstEnabled,
-                            onChanged: (val) => setState(() {
-                              _gstEnabled = val;
-                              _dirty = true;
-                            }),
+                            onChanged: (val) {
+                              if (val && gstinProblem(_gstinController.text) != null) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                  content: Text('Add your GSTIN above first - only a GST-registered salon can charge GST.'),
+                                  behavior: SnackBarBehavior.floating,
+                                ));
+                                return;
+                              }
+                              setState(() {
+                                _gstEnabled = val;
+                                _dirty = true;
+                              });
+                            },
                             title: const Text(
                               'Charge GST on bills',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                             ),
                             subtitle: Text(
                               _gstEnabled
                                   ? 'Tax is added to every new bill at the rate below.'
-                                  : 'Off - bills show no tax line and no tax is charged.',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                  : gstinProblem(_gstinController.text) != null
+                                      ? 'Needs a valid GSTIN above before it can be switched on.'
+                                      : 'Off - bills show no tax line and no tax is charged.',
+                              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                             ),
                           ),
                         ),
@@ -1054,12 +1107,11 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'GST RATE (%)',
+                                    'GST rate (%)',
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.6,
-                                      color: _gstEnabled ? const Color(0xFF64748B) : const Color(0xFFCBD5E1),
+                                      color: _gstEnabled ? AppTheme.slateLight : AppTheme.textMuted,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
@@ -1070,7 +1122,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: _gstEnabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                      color: _gstEnabled ? AppTheme.slateDark : AppTheme.textMuted,
                                     ),
                                     decoration: _buildInputDecoration(
                                       prefixText: '% ',
@@ -1086,22 +1138,21 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'LATE FINE (PER DAY)',
+                                    'Pay cut per late day',
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.6,
-                                      color: Color(0xFF64748B),
+                                      color: AppTheme.slateLight,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
                                   TextField(
                                     controller: _latePenaltyController,
                                     keyboardType: TextInputType.number,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                                     decoration: _buildInputDecoration(
                                       prefixText: '₹ ',
-                                      hint: '₹150 / hr',
+                                      hint: 'e.g. 100',
                                     ),
                                   ),
                                 ],
@@ -1161,6 +1212,8 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                   const SizedBox(height: 32),
                 ],
               ),
+            ),
+              ),
             );
           },
         );
@@ -1175,22 +1228,22 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
   }) {
     return InputDecoration(
       filled: true,
-      fillColor: const Color(0xFFF8FAFC),
+      fillColor: AppTheme.bgSubtle,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       prefixIcon: icon != null
-          ? Icon(icon, size: 18, color: const Color(0xFF94A3B8))
+          ? Icon(icon, size: 18, color: AppTheme.slateLight)
           : null,
       prefixText: prefixText,
-      prefixStyle: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF64748B), fontSize: 13),
+      prefixStyle: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateLight, fontSize: 13),
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+      hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: const BorderSide(color: AppTheme.borderSubtle),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: const BorderSide(color: AppTheme.borderSubtle),
       ),
       // Without this, a disabled field (the GST rate while GST is off) falls
       // back to the theme's default and stops looking like the others.
@@ -1200,7 +1253,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+        borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
       ),
     );
   }

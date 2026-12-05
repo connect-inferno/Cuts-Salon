@@ -166,7 +166,7 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
             height: 42,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: AppTheme.bgMuted,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(PhosphorIconsFill.userMinus, size: 19, color: AppTheme.slateLight),
@@ -190,7 +190,7 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
                 Text(
                   '${cust.phone} · ${cust.visitCount} visit${cust.visitCount == 1 ? '' : 's'}',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.slateLight,
                   ),

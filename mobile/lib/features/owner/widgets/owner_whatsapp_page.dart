@@ -98,6 +98,10 @@ class _MasterSwitchCardState extends ConsumerState<_MasterSwitchCard> {
   bool _saving = false;
 
   Future<void> _toggle(bool on) async {
+    if (!on && !await _confirmOff(context, 'Stop all automatic messages?',
+        'No bill receipts, birthday wishes or reminders will go out until you switch this back on.')) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(appDataProvider.notifier).updateSettings({'whatsappEnabled': on});
@@ -239,6 +243,10 @@ class _TaskListState extends ConsumerState<_TaskList> {
   WhatsAppTask? _saving;
 
   Future<void> _toggle(WhatsAppTask task, bool on) async {
+    if (!on && !await _confirmOff(context, 'Stop ${task.title.toLowerCase()}s?',
+        'Clients will not get this message until you switch it back on.')) {
+      return;
+    }
     setState(() => _saving = task);
     try {
       await ref.read(appDataProvider.notifier).updateWhatsAppTasks({task.settingKey: on});
@@ -468,7 +476,15 @@ class _OwnerWhatsAppTaskPageState extends ConsumerState<OwnerWhatsAppTaskPage> {
               Switch(
                 key: const Key('whatsappTaskPageSwitch'),
                 value: on,
-                onChanged: _saving ? null : (v) => _save({task.settingKey: v}),
+                onChanged: _saving
+                    ? null
+                    : (v) async {
+                        if (!v && !await _confirmOff(context, 'Stop ${task.title.toLowerCase()}s?',
+                            'Clients will not get this message until you switch it back on.')) {
+                          return;
+                        }
+                        _save({task.settingKey: v});
+                      },
               ),
             ],
           ),
@@ -695,7 +711,7 @@ class _PreviewCard extends StatelessWidget {
           const SizedBox(height: 10),
           const Text(
             'An example, with a sample client. The exact words are the template approved for your WhatsApp number.',
-            style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -968,4 +984,21 @@ void _snack(BuildContext context, String text, {bool failed = false}) {
       backgroundColor: failed ? AppTheme.accentRed : AppTheme.accentGreen,
     ),
   );
+}
+
+/// A switch flipped off by a stray thumb stops messages to every client
+/// silently, so turning one off asks first. Turning on needs no question.
+Future<bool> _confirmOff(BuildContext context, String title, String body) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep on')),
+        ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn off')),
+      ],
+    ),
+  );
+  return ok ?? false;
 }

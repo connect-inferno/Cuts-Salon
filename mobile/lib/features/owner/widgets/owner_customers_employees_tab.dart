@@ -12,7 +12,6 @@ import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_search.dart';
 import '../../../widgets/app_page_header.dart';
-import '../../../widgets/app_page_switcher.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/pay_period_picker.dart';
@@ -30,7 +29,10 @@ import 'owner_birthdays_page.dart';
 import 'owner_packages_page.dart';
 import '../../../widgets/ds.dart';
 import 'owner_payroll_view.dart';
+import 'client_retention_report.dart' show RecencyBand, RecencyBandInfo, recencyBandFor;
 import '../../../data/money.dart';
+import '../../../data/client_data_export.dart';
+import '../../../widgets/csv_export.dart';
 
 /// How overdue a client is for their next appointment.
 ///
@@ -53,6 +55,23 @@ const _kShortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', '
 /// Clients created before the creator stamp existed carry neither field, and
 /// the caller leaves the line out entirely rather than printing "Added by
 /// Unknown" over a record nobody did anything wrong with.
+/// Who a client usually sees, from their own bills: the person on the most
+/// visits, with how many - "Amit, 4 of 5 visits". Null until someone has
+/// done at least two of them, when it would just repeat the last bill.
+({String name, int visits, int total})? usualStylist(List<Bill> bills, Map<String, String> names) {
+  final counts = <String, int>{};
+  for (final b in bills) {
+    for (final id in {for (final i in b.items) i.employeeId}) {
+      if (id.isNotEmpty) counts[id] = (counts[id] ?? 0) + 1;
+    }
+  }
+  if (counts.isEmpty) return null;
+  final top = counts.entries.reduce((a, b) => b.value > a.value ? b : a);
+  final name = names[top.key];
+  if (name == null || top.value < 2) return null;
+  return (name: name, visits: top.value, total: bills.length);
+}
+
 String _addedByLine(Customer cust) {
   final who = cust.createdByName;
   final when = cust.createdAt;
@@ -65,13 +84,19 @@ String _addedByLine(Customer cust) {
 const int kFollowUpDays = 21;
 const int kFollowUpWarningDays = 2;
 
-// Marker colours. Red and amber rather than two shades of one hue, so the
-// two states are still distinguishable to a red-green colour-blind reader;
-// the dot is always paired with a day count for the same reason.
-const Color _kOverdueColor = Color(0xFFDC2626);
-const Color _kOverdueBg = Color(0xFFFEF2F2);
-const Color _kDueSoonColor = Color(0xFFD97706);
-const Color _kDueSoonBg = Color(0xFFFFFBEB);
+/// (colour, background) of a client's follow-up marker. One scale with
+/// Reports > Clients (RecencyBandInfo): grey = due soon, navy = due for a
+/// visit, amber = slipping away (45+), red = at risk (60+) - so the same
+/// client never reads red here and green there.
+(Color, Color) _followUpColors(Customer cust, DateTime now) {
+  if (followUpFor(cust, now) == FollowUp.dueSoon) return (AppTheme.slateLight, AppTheme.bgSurface);
+  final band = recencyBandFor(cust, now);
+  if (band == RecencyBand.yellow || band == RecencyBand.red) {
+    final info = RecencyBandInfo.of(band!);
+    return (info.color, info.bg);
+  }
+  return (AppTheme.primaryBlue, AppTheme.primaryLight);
+}
 
 FollowUp followUpFor(Customer cust, DateTime now) {
   final last = cust.lastVisitAt;
@@ -220,7 +245,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     ),
                     AppPageAction(
                       icon: PhosphorIconsRegular.bell,
-                      tooltip: 'Requests',
+                      tooltip: 'Payments to confirm',
                       badgeCount: state.pendingPaymentRequestCount,
                       onTap: () => widget.onOpenNotifications?.call(),
                     ),
@@ -244,59 +269,29 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     bool archived,
     DateTime now,
   ) {
-    // The follow-up state colours the whole row, not just the badge at its
-    // end. A 7px dot at the far right of a long list is easy to miss while
-    // scrolling, and the two markers only mean something in contrast with
-    // the rows around them - a tinted band plus a left rule is what makes
-    // "three of these need chasing" readable at a glance.
-    final followUp = archived ? FollowUp.none : followUpFor(cust, now);
-    final rowTint = switch (followUp) {
-      FollowUp.overdue => _kOverdueBg,
-      FollowUp.dueSoon => _kDueSoonBg,
-      FollowUp.none => Colors.transparent,
-    };
-    final rowRule = switch (followUp) {
-      FollowUp.overdue => _kOverdueColor,
-      FollowUp.dueSoon => _kDueSoonColor,
-      FollowUp.none => Colors.transparent,
-    };
+    // Follow-up is said once, by the worded pill at the row's end (its
+    // colour matches Reports); the line under the name gives the exact
+    // days. The row used to also carry a tint, a 3px left rule and a
+    // coloured avatar - five signals for one fact.
+    // On a laptop, the client open beside the list is highlighted.
+    final open = _twoPane && _selectedCustomer?.id == cust.id;
 
     return InkWell(
       onTap: archived ? null : () => _openCustomerDetail(context, ref, cust),
       child: Container(
-        decoration: BoxDecoration(
-          color: rowTint,
-          // A 3px rule down the left edge, so the state survives being read
-          // in greyscale or by someone who cannot separate red from amber.
-          border: Border(left: BorderSide(color: rowRule, width: 3)),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          // Keeps every avatar on the same vertical line whether or not the
-          // row carries a rule.
-          followUp == FollowUp.none ? 14 : 11,
-          13,
-          14,
-          13,
-        ),
+        color: open ? AppTheme.primaryLight : null,
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
         child: Row(
           children: [
             CircleAvatar(
               radius: 17,
-              backgroundColor: switch (followUp) {
-                FollowUp.overdue => const Color(0xFFFEE2E2),
-                FollowUp.dueSoon => const Color(0xFFFEF3C7),
-                FollowUp.none => AppTheme.avatarColorsFor(cust.name).$1,
-              },
+              backgroundColor: AppTheme.avatarColorsFor(cust.name).$1,
               child: Text(
                 _initials(cust.name),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
-                  color: switch (followUp) {
-                    FollowUp.overdue => _kOverdueColor,
-                    FollowUp.dueSoon => _kDueSoonColor,
-                    FollowUp.none => AppTheme.avatarColorsFor(cust.name).$2,
-                  },
+                  color: AppTheme.avatarColorsFor(cust.name).$2,
                 ),
               ),
             ),
@@ -307,7 +302,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                 children: [
                   Text(
                     cust.name,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -315,8 +310,10 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   // staff check before calling or billing someone, which
                   // used to take opening each client's page.
                   Text(
-                    '${cust.erased ? 'Details erased' : cust.phone} · ${_lastVisitLabel(cust, now)}',
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Color(0xFF64748B)),
+                    // Visit first: next to the follow-up pill it's the part that
+                    // must not be cut off; the phone is on the client's page.
+                    '${_lastVisitLabel(cust, now)} · ${cust.erased ? 'Details erased' : cust.phone}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -366,12 +363,11 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
               ),
             ] else ...[
               IconButton(
-                icon: const Icon(PhosphorIconsBold.dotsThree, size: 18, color: Color(0xFF94A3B8)),
-                tooltip: 'Options',
-                visualDensity: VisualDensity.compact,
+                icon: const Icon(PhosphorIconsBold.dotsThree, size: 18, color: AppTheme.slateLight),
+                tooltip: 'Options for ${cust.name}',
                 onPressed: () => _showCustomerOptions(context, ref, cust),
               ),
-              const Icon(PhosphorIconsBold.caretRight, size: 14, color: Color(0xFFCBD5E1)),
+              const Icon(PhosphorIconsBold.caretRight, size: 14, color: AppTheme.borderStrong),
             ],
           ],
         ),
@@ -385,30 +381,39 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     final days = daysSinceVisit(last, now);
     if (days <= 0) return 'Visited today';
     if (days == 1) return 'Visited yesterday';
-    return 'Last visit $days days ago';
+    return 'Visited $days days ago';
   }
 
-  /// The red/amber dot beside a client's name, with the day count next to
-  /// it. Returns an empty box for everyone else, so the column only carries
-  /// weight for the clients who need chasing.
+  String _followUpWord(Customer cust, DateTime now) {
+    if (followUpFor(cust, now) == FollowUp.dueSoon) return 'Due soon';
+    return switch (recencyBandFor(cust, now)) {
+      RecencyBand.red => 'At risk',
+      RecencyBand.yellow => 'Slipping away',
+      _ => 'Due',
+    };
+  }
+
+  /// The worded pill at the end of a client's row - "Due", "Slipping
+  /// away"... - in the same colours as Reports. Nothing for everyone else,
+  /// so the column only carries weight for the clients who need chasing.
   Widget _followUpMarker(Customer cust, DateTime now) {
     final status = followUpFor(cust, now);
     if (status == FollowUp.none) return const SizedBox.shrink();
 
     final overdue = status == FollowUp.overdue;
     final days = daysSinceVisit(cust.lastVisitAt!, now);
-    final color = overdue ? _kOverdueColor : _kDueSoonColor;
+    final (color, bg) = _followUpColors(cust, now);
 
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Tooltip(
         message: overdue
-            ? 'Overdue - last visit $days days ago, past the $kFollowUpDays-day mark'
+            ? 'Due for a visit - last visit $days days ago, past the $kFollowUpDays-day mark'
             : 'Due in ${kFollowUpDays - days} day${kFollowUpDays - days == 1 ? '' : 's'} - last visit $days days ago',
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
           decoration: BoxDecoration(
-            color: overdue ? _kOverdueBg : _kDueSoonBg,
+            color: bg,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -420,12 +425,12 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
               const SizedBox(width: 5),
-              // The number is what makes the two markers tellable apart
-              // without relying on colour alone.
+              // Words, not "19d": the line under the name already has the
+              // days, and the word says what to do - same as Reports.
               Text(
-                '${days}d',
+                _followUpWord(cust, now),
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: color,
                 ),
@@ -536,6 +541,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     // Keep the tab's own selection in step so the options sheet opened from
     // the list still has this client's bills loaded behind it.
     _selectCustomer(ref, cust);
+    if (_twoPane) return;
     pushAppRoute(
       context,
       OwnerCustomerDetailPage(
@@ -545,8 +551,43 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     );
   }
 
-  Widget _buildBody(BuildContext context, WidgetRef ref, AppData state) {
+  // Set by _buildBody: on a laptop the client opens beside the list.
+  bool _twoPane = false;
 
+  Widget _buildBody(BuildContext context, WidgetRef ref, AppData state) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _twoPane = constraints.maxWidth >= 960;
+        final list = _buildList(context, ref, state);
+        if (!_twoPane) return list;
+        final open = _selectedCustomer == null
+            ? null
+            : state.customers.where((c) => c.id == _selectedCustomer!.id).firstOrNull;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: 440, child: list),
+            const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+            Expanded(
+              child: open == null
+                  ? const Center(
+                      child: Text('Choose a client to see their visits, spend and notes',
+                          style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
+                    )
+                  : OwnerCustomerDetailPage(
+                      key: ValueKey('client-${open.id}'),
+                      customerId: open.id,
+                      onStartBill: widget.onStartBill,
+                      embedded: true,
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildList(BuildContext context, WidgetRef ref, AppData state) {
     final query = _searchController.text.toLowerCase().trim();
     final showingArchived = _activeFilter == 'Archived';
     // One clock reading for the whole build, so a customer can't land in two
@@ -606,7 +647,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     final isMobile = MediaQuery.of(context).size.width < 768;
 
     return Container(
-      color: const Color(0xFFF8F9FC),
+      color: AppTheme.bgSubtle,
       // topCenter, not Center: this only exists to cap the content width on
       // desktop. A plain Center also centres vertically, which left a big gap
       // above the header whenever the page was shorter than the viewport.
@@ -634,23 +675,23 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: 'Search name or mobile number',
-                    hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                    prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, color: Color(0xFF94A3B8), size: 18),
+                    hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
+                    prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, color: AppTheme.slateLight, size: 18),
                     filled: true,
                     fillColor: Colors.white,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+                      borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                     ),
                   ),
                 ),
@@ -669,15 +710,16 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                         onTap: () => setState(() => _activeFilter = 'All'),
                       ),
                       const SizedBox(width: 8),
-                      // The two follow-up markers. Red first: an overdue
+                      // The two follow-up markers, on the same colour scale
+                      // as the rows and Reports > Clients. Due first: that
                       // client is the one costing the salon money today.
                       _buildFilterChip(
-                        label: 'Overdue ($overdueCount)',
+                        label: 'Due for a visit ($overdueCount)',
                         icon: PhosphorIconsFill.circle,
                         isSelected: _activeFilter == 'Overdue',
                         onTap: () => setState(() => _activeFilter = 'Overdue'),
-                        accent: _kOverdueColor,
-                        accentBg: _kOverdueBg,
+                        accent: AppTheme.primaryBlue,
+                        accentBg: AppTheme.primaryLight,
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
@@ -685,8 +727,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                         icon: PhosphorIconsFill.circle,
                         isSelected: _activeFilter == 'DueSoon',
                         onTap: () => setState(() => _activeFilter = 'DueSoon'),
-                        accent: _kDueSoonColor,
-                        accentBg: _kDueSoonBg,
+                        accent: AppTheme.slateLight,
+                        accentBg: AppTheme.bgSurface,
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
@@ -717,7 +759,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -726,8 +768,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                           ? '${filteredCustomers.length} archived'
                           : '${filteredCustomers.length} shown',
                       style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF94A3B8),
+                        fontSize: 12,
+                        color: AppTheme.textMuted,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -741,14 +783,14 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppTheme.borderSubtle),
                     ),
                     child: Center(
                       child: Text(
                         showingArchived
                             ? 'No archived customers.'
                             : 'No customers match your search.',
-                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        style: const TextStyle(color: AppTheme.slateLight, fontSize: 13),
                       ),
                     ),
                   )
@@ -757,14 +799,14 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: AppTheme.borderSubtle),
                       boxShadow: AppTheme.cardShadow,
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         for (int i = 0; i < filteredCustomers.length; i++) ...[
-                          if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+                          if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
                           _buildCustomerNameRow(
                             context,
                             ref,
@@ -842,7 +884,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
               const SizedBox(height: 1),
               Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             ],
           ),
         ),
@@ -908,8 +950,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     Color? accent,
     Color? accentBg,
   }) {
-    final fg = accent ?? const Color(0xFF1E3A5F);
-    final selectedBg = accentBg ?? const Color(0xFFEEF2F7);
+    final fg = accent ?? AppTheme.primaryBlue;
+    final selectedBg = accentBg ?? AppTheme.primaryLight;
     final selectedBorder = accent ?? const Color(0xFFC3D0E2);
     return InkWell(
       onTap: onTap,
@@ -920,7 +962,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
           color: isSelected ? selectedBg : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? selectedBorder : const Color(0xFFE2E8F0),
+            color: isSelected ? selectedBorder : AppTheme.borderSubtle,
             width: 1,
           ),
         ),
@@ -931,16 +973,16 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
               Icon(
                 icon,
                 size: accent != null ? 9 : 12,
-                color: accent ?? (isSelected ? fg : const Color(0xFF64748B)),
+                color: accent ?? (isSelected ? fg : AppTheme.slateLight),
               ),
               const SizedBox(width: 5),
             ],
             Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? fg : const Color(0xFF64748B),
+                color: isSelected ? fg : AppTheme.slateLight,
               ),
             ),
           ],
@@ -957,8 +999,11 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
 class OwnerCustomerDetailPage extends ConsumerStatefulWidget {
   final String customerId;
   final ValueChanged<Customer>? onStartBill;
+  // Shown beside the client list on a laptop rather than pushed: no back
+  // arrow, and nothing it does closes the screen underneath.
+  final bool embedded;
 
-  const OwnerCustomerDetailPage({super.key, required this.customerId, this.onStartBill});
+  const OwnerCustomerDetailPage({super.key, required this.customerId, this.onStartBill, this.embedded = false});
 
   @override
   ConsumerState<OwnerCustomerDetailPage> createState() => _OwnerCustomerDetailPageState();
@@ -977,10 +1022,12 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
   // page is pushed on top of it, so it has to close itself first or New
   // Bill looks like it did nothing.
   @override
+  bool get closesOnRemove => !widget.embedded;
+  @override
   ValueChanged<Customer>? get startBill => widget.onStartBill == null
       ? null
       : (customer) {
-          Navigator.of(context).pop();
+          if (!widget.embedded) Navigator.of(context).pop();
           widget.onStartBill!(customer);
         };
 
@@ -1003,7 +1050,7 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
   Widget build(BuildContext context) {
     final asyncData = ref.watch(appDataProvider);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FC),
+      backgroundColor: AppTheme.bgSubtle,
       body: asyncData.when(
         loading: () => const AppLoadingView(),
         error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
@@ -1015,7 +1062,7 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
             return _buildShell(context, null, const Center(
               child: Text(
                 'This client is no longer in the directory.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppTheme.slateLight, fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ));
           }
@@ -1033,6 +1080,35 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
     );
   }
 
+  Future<void> _exportClientData(Customer cust) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(appDataProvider.notifier);
+    final state = ref.read(appDataProvider).valueOrNull;
+    try {
+      // Every bill, not just the ones loaded on this device.
+      final bills = await notifier.loadBillsForCustomer(cust.id);
+      final rows = clientDataRows(
+        cust,
+        bills,
+        [...?state?.clientPackages.where((p) => p.customerId == cust.id)],
+        salonName: state?.settings?.salonName ?? 'the salon',
+        now: DateTime.now(),
+      );
+      final name = cust.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+      final filename = 'client-data-$name.csv';
+      final result = await exportCsv(filename, toCsv(rows));
+      messenger.showSnackBar(SnackBar(
+        content: Text(switch (result) {
+          CsvExportResult.downloaded => 'Downloaded $filename - send it to the client',
+          CsvExportResult.copiedToClipboard => 'Copied as CSV - paste it into a message to the client',
+          CsvExportResult.shared => '$filename ready - send it to the client from the share menu',
+        }),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text("Couldn't export: $e"), backgroundColor: AppTheme.accentRed));
+    }
+  }
+
   Widget _buildShell(BuildContext context, Customer? cust, Widget body) {
     return SafeArea(
       child: Column(
@@ -1041,25 +1117,37 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
             padding: const EdgeInsets.fromLTRB(6, 6, 12, 12),
             decoration: const BoxDecoration(
               color: Colors.white,
-              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
             ),
             child: Row(
               children: [
-                IconButton(
-                  icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: Color(0xFF0F172A)),
-                  tooltip: 'Back to directory',
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
+                if (widget.embedded)
+                  const SizedBox(width: 12)
+                else
+                  IconButton(
+                    icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: AppTheme.slateDark),
+                    tooltip: 'Back to directory',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
                 // Just a title - the card below already shows the avatar,
                 // name, phone and VIP badge, and they used to appear twice.
                 if (cust != null) ...[
                   const Expanded(
                     child: Text(
                       'Client',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF0F172A), letterSpacing: -0.3),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3),
                     ),
                   ),
                   // Owner only - staff don't edit clients (firestore.rules).
+                  // A client may ask for a copy of what the salon holds on
+                  // them (DPDP right to access).
+                  if (ref.watch(authControllerProvider).isOwner && cust.erasedAt == null)
+                    IconButton(
+                      key: const Key('exportClientData'),
+                      tooltip: "Download this client's data",
+                      onPressed: () => _exportClientData(cust),
+                      icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 20, color: AppTheme.slateDark),
+                    ),
                   if (ref.watch(authControllerProvider).isOwner)
                     TextButton.icon(
                       key: const Key('editClient'),
@@ -1146,6 +1234,9 @@ void showClientBirthdayDialog(BuildContext context, WidgetRef ref, Customer cust
 }
 
 mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
+  /// Whether removing the client closes the page it was done from.
+  bool get closesOnRemove => true;
+
   List<Bill>? get customerBills;
   bool get loadingBills;
   ValueChanged<Customer>? get startBill;
@@ -1179,8 +1270,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(cust.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                          Text(cust.phone, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          Text(cust.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                          Text(cust.phone, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                         ],
                       ),
                     ),
@@ -1188,7 +1279,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 ),
                 const SizedBox(height: 20),
                 ListTile(
-                  leading: const Icon(PhosphorIconsRegular.receipt, color: Color(0xFF1E3A5F)),
+                  leading: const Icon(PhosphorIconsRegular.receipt, color: AppTheme.primaryBlue),
                   title: const Text('New bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1212,7 +1303,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(PhosphorIconsRegular.clockCounterClockwise, color: Color(0xFF1E3A5F)),
+                  leading: const Icon(PhosphorIconsRegular.clockCounterClockwise, color: AppTheme.primaryBlue),
                   title: const Text('All visits', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1220,22 +1311,22 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(PhosphorIconsRegular.pencilSimple, color: Color(0xFF1E3A5F)),
+                  leading: const Icon(PhosphorIconsRegular.pencilSimple, color: AppTheme.primaryBlue),
                   title: const Text('Edit details', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   subtitle: const Text(
                     'Name, phone, email, gender, birthday, WhatsApp',
-                    style: TextStyle(fontSize: 11),
+                    style: TextStyle(fontSize: 12),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
                     _openEditClient(context, ref, cust);
                   },
                 ),
-                const Divider(height: 18, color: Color(0xFFF1F5F9)),
+                const Divider(height: 18, color: AppTheme.bgMuted),
                 ListTile(
                   leading: const Icon(PhosphorIconsRegular.archive, color: AppTheme.accentRed),
                   title: const Text('Remove client', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.accentRed)),
-                  subtitle: const Text('Hides them from the app - billing history is kept', style: TextStyle(fontSize: 11)),
+                  subtitle: const Text('Hides them from the app - billing history is kept', style: TextStyle(fontSize: 12)),
                   onTap: () {
                     Navigator.pop(ctx);
                     _confirmArchiveCustomer(context, ref, cust);
@@ -1316,7 +1407,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 await ref.read(appDataProvider.notifier).archiveCustomer(cust.id);
                 if (ctx.mounted) Navigator.pop(ctx);
                 // Close the detail page too when the removal happened there.
-                if (context.mounted && Navigator.of(context).canPop()) {
+                if (closesOnRemove && context.mounted && Navigator.of(context).canPop()) {
                   Navigator.of(context).pop();
                 }
                 if (context.mounted) {
@@ -1366,8 +1457,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${cust.name} — Visit History', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Color(0xFF0F172A))),
-                            Text('${bills.length} total visits', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                            Text('${cust.name} — Visit History', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppTheme.slateDark)),
+                            Text('${bills.length} total visits', style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                           ],
                         ),
                       ),
@@ -1377,11 +1468,11 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   const Divider(height: 24),
                   Expanded(
                     child: bills.isEmpty
-                        ? const Center(child: Text('No visits recorded yet.', style: TextStyle(color: Color(0xFF64748B))))
+                        ? const Center(child: Text('No visits recorded yet.', style: TextStyle(color: AppTheme.slateLight)))
                         : ListView.separated(
                             controller: scrollCtrl,
                             itemCount: bills.length,
-                            separatorBuilder: (context, index) => const Divider(color: Color(0xFFE2E8F0)),
+                            separatorBuilder: (context, index) => const Divider(color: AppTheme.borderSubtle),
                             itemBuilder: (context, idx) {
                               final bill = bills[idx];
                               final itemNames = bill.items.map((i) => i.serviceName ?? i.productName ?? 'Service').where((s) => s.isNotEmpty).join(' + ');
@@ -1390,12 +1481,12 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                                 leading: Container(
                                   width: 38,
                                   height: 38,
-                                  decoration: BoxDecoration(color: const Color(0xFFEEF2F7), borderRadius: BorderRadius.circular(10)),
-                                  child: const Icon(PhosphorIconsBold.receipt, color: Color(0xFF1E3A5F), size: 18),
+                                  decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(10)),
+                                  child: const Icon(PhosphorIconsBold.receipt, color: AppTheme.primaryBlue, size: 18),
                                 ),
-                                title: Text(_formatShortDate(bill.createdAt), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF0F172A))),
-                                subtitle: Text('${bill.invoiceNumber}  ·  ${itemNames.isNotEmpty ? itemNames : 'No services listed'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
-                                trailing: Text(formatInr(bill.finalAmount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF0F172A))),
+                                title: Text(_formatShortDate(bill.createdAt), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppTheme.slateDark)),
+                                subtitle: Text('${bill.invoiceNumber}  ·  ${itemNames.isNotEmpty ? itemNames : 'No services listed'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                                trailing: Text(formatInr(bill.finalAmount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark)),
                               );
                             },
                           ),
@@ -1444,7 +1535,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
@@ -1478,7 +1569,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.slateDark,
                               letterSpacing: -0.2,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -1489,15 +1580,15 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEEF2F7),
+                              color: AppTheme.primaryLight,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
                               '★ VIP',
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E3A5F),
+                                color: AppTheme.primaryBlue,
                               ),
                             ),
                           ),
@@ -1509,7 +1600,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                       cust.phone,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.slateLight,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -1517,11 +1608,11 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 ),
               ),
               IconButton(
-                icon: const Icon(PhosphorIconsBold.dotsThree, color: Color(0xFF94A3B8), size: 20),
+                icon: const Icon(PhosphorIconsBold.dotsThree, color: AppTheme.slateLight, size: 20),
+                tooltip: 'Options for ${cust.name}',
                 onPressed: () => _showCustomerOptions(context, ref, cust),
-                visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
             ],
           ),
@@ -1533,10 +1624,10 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _callClient(context, cust),
-                  icon: const Icon(PhosphorIconsRegular.phone, size: 14, color: Color(0xFF334155)),
-                  label: FittedBox(fit: BoxFit.scaleDown, child: const Text('Call', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)))),
+                  icon: const Icon(PhosphorIconsRegular.phone, size: 14, color: AppTheme.slateMedium),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: const Text('Call', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateMedium))),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    side: const BorderSide(color: AppTheme.borderStrong),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                     minimumSize: const Size(0, 40),
@@ -1548,9 +1639,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 child: OutlinedButton.icon(
                   onPressed: () => _whatsappClient(context, cust),
                   icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 14, color: Color(0xFF16A34A)),
-                  label: FittedBox(fit: BoxFit.scaleDown, child: const Text('WhatsApp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)))),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: const Text('WhatsApp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateMedium))),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    side: const BorderSide(color: AppTheme.borderStrong),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                     minimumSize: const Size(0, 40),
@@ -1564,7 +1655,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   icon: const Icon(PhosphorIconsBold.receipt, size: 14, color: Colors.white),
                   label: FittedBox(fit: BoxFit.scaleDown, child: const Text('New bill', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white))),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1E3A5F),
+                    backgroundColor: AppTheme.primaryBlue,
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
@@ -1617,11 +1708,11 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                         children: [
                           const Text(
                             'Outstanding balance',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
                           ),
                           Text(
                             '$unpaidCount unpaid bill${unpaidCount == 1 ? '' : 's'} · tap to clear',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: Color(0xFFB45309)),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFFB45309)),
                           ),
                         ],
                       ),
@@ -1674,6 +1765,49 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
             ],
           ),
 
+          if ((cust.notes ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () => _openEditClient(context, ref, cust),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(PhosphorIconsRegular.notePencil, size: 15, color: AppTheme.slateMedium),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(cust.notes!.trim(),
+                          style: const TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateDark)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (bills != null)
+            ...() {
+              final usual = usualStylist(bills, {for (final e in state.employees) e.id: e.name});
+              if (usual == null) return const <Widget>[];
+              return [
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Icon(PhosphorIconsRegular.scissors, size: 13, color: AppTheme.slateLight),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Usually with ${usual.name} · ${usual.visits} of ${usual.total} visits',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
+                      ),
+                    ),
+                  ],
+                ),
+              ];
+            }(),
           // Provenance line. Who put this client on the books settles the
           // "where did this record come from" question without opening an
           // audit trail, and both fields are already on the loaded customer
@@ -1682,15 +1816,15 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(PhosphorIconsRegular.userPlus, size: 13, color: Color(0xFF94A3B8)),
+                const Icon(PhosphorIconsRegular.userPlus, size: 13, color: AppTheme.slateLight),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     _addedByLine(cust),
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF94A3B8),
+                      color: AppTheme.textMuted,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1710,21 +1844,21 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 children: [
-                  const Icon(PhosphorIconsRegular.cake, size: 13, color: Color(0xFF94A3B8)),
+                  const Icon(PhosphorIconsRegular.cake, size: 13, color: AppTheme.slateLight),
                   const SizedBox(width: 6),
                   Text(
                     formatBirthday(cust.birthday) ?? 'Add birthday',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: cust.birthday == null ? AppTheme.primaryBlue : const Color(0xFF64748B),
+                      color: cust.birthday == null ? AppTheme.primaryBlue : AppTheme.slateLight,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Icon(
                     PhosphorIconsRegular.whatsappLogo,
                     size: 13,
-                    color: cust.whatsappOptIn ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+                    color: cust.whatsappOptIn ? const Color(0xFF16A34A) : AppTheme.slateLight,
                   ),
                   const SizedBox(width: 6),
                   Flexible(
@@ -1733,9 +1867,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: cust.whatsappOptIn ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+                        color: cust.whatsappOptIn ? const Color(0xFF16A34A) : AppTheme.textMuted,
                       ),
                     ),
                   ),
@@ -1754,7 +1888,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.slateDark,
                   letterSpacing: -0.2,
                 ),
               ),
@@ -1765,9 +1899,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   child: Text(
                     'See All',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E3A5F),
+                      color: AppTheme.primaryBlue,
                     ),
                   ),
                 ),
@@ -1784,7 +1918,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 child: SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1E3A5F)),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryBlue),
                 ),
               ),
             )
@@ -1794,7 +1928,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
               child: const Center(
                 child: Text(
                   'No previous visits recorded yet.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                  style: TextStyle(fontSize: 12, color: AppTheme.slateLight, fontStyle: FontStyle.italic),
                 ),
               ),
             )
@@ -1809,12 +1943,12 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                       width: 34,
                       height: 34,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2F7),
+                        color: AppTheme.primaryLight,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
                         PhosphorIconsBold.receipt,
-                        color: Color(0xFF1E3A5F),
+                        color: AppTheme.primaryBlue,
                         size: 16,
                       ),
                     ),
@@ -1828,7 +1962,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.slateDark,
                             ),
                           ),
                           const SizedBox(height: 1),
@@ -1838,8 +1972,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                             '${bill.invoiceNumber}  ·  ${itemSummary.isNotEmpty ? itemSummary : 'No services listed'}',
                             maxLines: 1,
                             style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFF64748B),
+                              fontSize: 12,
+                              color: AppTheme.slateLight,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1851,7 +1985,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                   ],
@@ -1873,9 +2007,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.bgSubtle,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1892,9 +2026,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 10,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: AppTheme.slateLight,
             ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -1904,7 +2038,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
             style: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppTheme.slateDark,
             ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -1976,10 +2110,13 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     final isPresent = status == 'PRESENT';
     final isLate = status == 'LATE';
     final (bg, fg) = AppTheme.avatarColorsFor(emp.name);
+    // On a laptop, the person open beside the list is highlighted.
+    final open = _twoPane && _selectedEmployee?.id == emp.id;
 
     return InkWell(
       onTap: () => _openEmployeeDetail(context, emp),
-      child: Padding(
+      child: Container(
+        color: open ? AppTheme.primaryLight : null,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
@@ -2003,37 +2140,34 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
-                  // Role and today's state in words - the dot alone didn't
-                  // say what grey meant.
                   Text(
-                    '${emp.roleTitle.isEmpty ? 'Staff' : emp.roleTitle} · ${!emp.active ? 'Removed' : isPresent ? 'In today' : isLate ? 'Late today' : 'Not in yet'}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    emp.roleTitle.isEmpty ? 'Staff' : emp.roleTitle,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: isPresent
-                    ? const Color(0xFF10B981)
+            // Today's status as a word in a pill, the same as Home's Staff
+            // today - a lone grey dot said nothing.
+            !emp.active
+                ? const DsPill('Removed')
+                : isPresent
+                    ? const DsPill('In today', color: AppTheme.accentGreen)
                     : isLate
-                        ? const Color(0xFFF59E0B)
-                        : const Color(0xFFCBD5E1),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Icon(PhosphorIconsRegular.caretRight, size: 15, color: Color(0xFF94A3B8)),
+                        ? const DsPill('Late', color: AppTheme.accentAmber)
+                        : status == 'ABSENT'
+                            ? const DsPill('Absent', color: AppTheme.accentRed)
+                            : const DsPill('Not in yet'),
+            const SizedBox(width: 8),
+            const Icon(PhosphorIconsRegular.caretRight, size: 15, color: AppTheme.slateLight),
           ],
         ),
       ),
@@ -2041,20 +2175,53 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
   }
 
   void _openEmployeeDetail(BuildContext context, EmployeeProfile emp) {
-    // Keep the desktop master-detail pane in sync, so returning from the
-    // pushed page (or switching to a wider window) lands on the same person.
+    // Remembered either way, so widening the window lands on the same person.
     setState(() => _selectedEmployee = emp);
+    if (_twoPane) return;
     pushAppRoute(
       context,
       OwnerEmployeeDetailPage(employeeId: emp.id),
     );
   }
 
+  // Set by _buildBody: on a laptop a tap shows the person beside the list
+  // instead of pushing a page.
+  bool _twoPane = false;
+
   Widget _buildBody(BuildContext context, WidgetRef ref, AppData state, bool isMobile) {
-    if (isMobile) {
-      return _buildMobileStaffView(context, ref, state);
-    }
-    return _buildDesktopStaffView(context, ref, state);
+    _twoPane = !isMobile;
+    if (isMobile) return _buildMobileStaffView(context, ref, state);
+    final selected = _selectedEmployee == null
+        ? null
+        : state.employees.where((e) => e.id == _selectedEmployee!.id).firstOrNull;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: 400, child: _buildMobileStaffView(context, ref, state)),
+        const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+        Expanded(
+          child: selected == null
+              ? const Center(
+                  child: Text('Choose someone to see their work, target and pay',
+                      style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
+                )
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: SingleChildScrollView(
+                      key: ValueKey('staff-${selected.id}'),
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: _detailSections(context, ref, state, selected),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -2073,8 +2240,10 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
               error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
               data: (state) {
                 final team = state.employees.where((e) => e.active).toList();
-                final present =
-                    team.where((e) => _todayStatus(state, e.id) == 'PRESENT').length;
+                // Late arrivals are in too - same count as the "In today" chip.
+                final present = team
+                    .where((e) => const {'PRESENT', 'LATE'}.contains(_todayStatus(state, e.id)))
+                    .length;
                 return Container(
                   color: AppTheme.bgSurface,
                   child: Column(
@@ -2096,7 +2265,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                           ),
                           AppPageAction(
                             icon: PhosphorIconsRegular.bell,
-                            tooltip: 'Requests',
+                            tooltip: 'Payments to confirm',
                             badgeCount: state.pendingPaymentRequestCount,
                             onTap: () => widget.onOpenNotifications?.call(),
                           ),
@@ -2129,7 +2298,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           color: isSelected ? AppTheme.primaryLight : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? const Color(0xFFC3D0E2) : const Color(0xFFE2E8F0),
+            color: isSelected ? const Color(0xFFC3D0E2) : AppTheme.borderSubtle,
           ),
         ),
         child: Row(
@@ -2138,9 +2307,9 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? AppTheme.primaryBlue : const Color(0xFF64748B),
+                color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
               ),
             ),
             if (count != null) ...[
@@ -2148,9 +2317,9 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: isSelected ? AppTheme.primaryBlue : const Color(0xFF94A3B8),
+                  color: isSelected ? AppTheme.primaryBlue : AppTheme.textMuted,
                 ),
               ),
             ],
@@ -2177,12 +2346,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.borderSubtle),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(PhosphorIconsFill.mapPin, size: 14, color: Color(0xFF1E3A5F)),
+            const Icon(PhosphorIconsFill.mapPin, size: 14, color: AppTheme.primaryBlue),
             const SizedBox(width: 7),
             // Flexible, because this pill now shares its line with the Add
             // Staff button: a long branch name has to give way rather than
@@ -2195,7 +2364,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.slateDark,
                 ),
               ),
             ),
@@ -2203,13 +2372,13 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             Text(
               '$shown staff',
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF94A3B8),
+                color: AppTheme.textMuted,
               ),
             ),
             const SizedBox(width: 5),
-            const Icon(PhosphorIconsBold.caretDown, size: 11, color: Color(0xFF94A3B8)),
+            const Icon(PhosphorIconsBold.caretDown, size: 11, color: AppTheme.slateLight),
           ],
         ),
       ),
@@ -2230,22 +2399,22 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             leading: Icon(
               branchId == null ? PhosphorIconsRegular.buildings : PhosphorIconsRegular.storefront,
               size: 19,
-              color: isSelected ? const Color(0xFF1E3A5F) : const Color(0xFF94A3B8),
+              color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
             ),
             title: Text(
               label,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: const Color(0xFF0F172A),
+                color: AppTheme.slateDark,
               ),
             ),
             subtitle: Text(
               '$count staff',
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
             ),
             trailing: isSelected
-                ? const Icon(PhosphorIconsBold.check, size: 17, color: Color(0xFF1E3A5F))
+                ? const Icon(PhosphorIconsBold.check, size: 17, color: AppTheme.primaryBlue)
                 : null,
             onTap: () {
               setState(() => _branchFilterId = branchId);
@@ -2263,7 +2432,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 padding: EdgeInsets.fromLTRB(20, 20, 20, 4),
                 child: Text(
                   'Show staff from',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                 ),
               ),
               option('All branches', null, state.employees.where((e) => e.active).length),
@@ -2295,7 +2464,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         continue;
       }
       team.add(e);
-      if (_todayStatus(state, e.id) == 'PRESENT') presentCount++;
+      if (const {'PRESENT', 'LATE'}.contains(_todayStatus(state, e.id))) presentCount++;
       final role = e.roleTitle.toLowerCase();
       if (role.contains('stylist')) stylistCount++;
       if (role.contains('reception')) receptionCount++;
@@ -2315,7 +2484,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
       }
       if (showingRemoved) return true;
       if (_activeFilter == 'Present') {
-        return _todayStatus(state, emp.id) == 'PRESENT';
+        return const {'PRESENT', 'LATE'}.contains(_todayStatus(state, emp.id));
       }
       if (_activeFilter != 'All' && !emp.roleTitle.toLowerCase().contains(_activeFilter.toLowerCase())) {
         return false;
@@ -2333,18 +2502,20 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             _buildBranchSelectorPill(state),
             const SizedBox(height: 12),
           ],
-          // Full-width search; Add is in the page header.
+          // Search only earns its row once the team is too long to scan;
+          // kept while a search is typed so it can be cleared.
+          if (team.length > 6 || q.isNotEmpty) ...[
           TextField(
                   controller: _searchController,
                   onChanged: (_) => setState(() {}),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                   decoration: InputDecoration(
                     hintText: 'Search name or role',
-                    hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                    prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: Color(0xFF94A3B8)),
+                    hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                    prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(PhosphorIconsRegular.xCircle, size: 18, color: Color(0xFF94A3B8)),
+                            icon: const Icon(PhosphorIconsRegular.xCircle, size: 18, color: AppTheme.slateLight),
                             onPressed: () {
                               _searchController.clear();
                               setState(() {});
@@ -2357,19 +2528,20 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+                      borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                     ),
                   ),
                 ),
           const SizedBox(height: 12),
+          ],
 
           // Attendance and Payroll are daily/monthly team jobs, so they're
           // on the page - they used to hide behind a "Team settings" gear.
@@ -2411,13 +2583,21 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
+                // A chip that would say 0 is left out (unless it's the one
+                // selected): "Reception 0" told the owner nothing.
                 _buildFilterChip('All', 'All', count: team.length),
-                const SizedBox(width: 8),
-                _buildFilterChip('Present', 'Present', count: presentCount),
-                const SizedBox(width: 8),
-                _buildFilterChip('Stylists', 'Stylist', count: stylistCount),
-                const SizedBox(width: 8),
-                _buildFilterChip('Reception', 'Reception', count: receptionCount),
+                if (presentCount > 0 || _activeFilter == 'Present') ...[
+                  const SizedBox(width: 8),
+                  _buildFilterChip('In today', 'Present', count: presentCount),
+                ],
+                if (stylistCount > 0 || _activeFilter == 'Stylist') ...[
+                  const SizedBox(width: 8),
+                  _buildFilterChip('Stylists', 'Stylist', count: stylistCount),
+                ],
+                if (receptionCount > 0 || _activeFilter == 'Reception') ...[
+                  const SizedBox(width: 8),
+                  _buildFilterChip('Reception', 'Reception', count: receptionCount),
+                ],
                 if (removed.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   _buildFilterChip('Removed', 'Removed', count: removed.length),
@@ -2428,49 +2608,34 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
 
           const SizedBox(height: 18),
 
-          // 5. Staff list - tapping a row opens the full detail page.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                showingRemoved ? 'Removed staff' : 'All staff',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              Text(
-                '${filteredEmployees.length} shown',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF94A3B8),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+          // Staff list - tapping a row opens the full detail page. (An
+          // "All staff · 2 shown" line sat here, repeating the chips.)
+          if (showingRemoved)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text('Removed staff - open one to bring them back',
+                  style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+            ),
 
           if (filteredEmployees.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 24),
               alignment: Alignment.center,
-              child: const Text('No staff members found matching filter.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+              child: const Text('No one matches this.', style: TextStyle(color: AppTheme.slateLight, fontSize: 13)),
             )
           else
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppTheme.borderSubtle),
                 boxShadow: AppTheme.cardShadow,
               ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   for (int idx = 0; idx < filteredEmployees.length; idx++) ...[
-                    if (idx > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+                    if (idx > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
                     _buildRosterNameRow(context, state, filteredEmployees[idx], idx),
                   ],
                 ],
@@ -2479,283 +2644,6 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
 
           const SizedBox(height: 88), // clearance for floating navbar
 
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDesktopStaffView(BuildContext context, WidgetRef ref, AppData state) {
-    final team = state.employees.where((e) => e.active).toList();
-    final presentCount = team.where((e) => _todayStatus(state, e.id) == 'PRESENT').length;
-    // Removed staff go last, marked as such, so they can still be opened
-    // and brought back.
-    final listed = [...team, ...state.employees.where((e) => !e.active)];
-
-    final Widget listColumn = Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      padding: const EdgeInsets.all(20.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(
-                child: Text(
-                  'Staff & Stylists',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.slateDark),
-                ),
-              ),
-              IconButton(
-                onPressed: () => _showGenerateSalaryDialog(context, ref),
-                icon: const Icon(PhosphorIconsRegular.moneyWavy, color: AppTheme.primaryBlue),
-                tooltip: 'Run Payroll for All Staff',
-              ),
-              ElevatedButton.icon(
-                onPressed: () => _openAddEmployee(context, state.branches),
-                icon: const Icon(PhosphorIconsRegular.plus, size: 16),
-                label: const Text('Add Staff', style: TextStyle(fontSize: 12)),
-                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), minimumSize: const Size(0, 34)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Active on Shift: $presentCount / ${team.length}',
-            style: const TextStyle(color: AppTheme.slateLight, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: listed.isEmpty
-                ? const Center(child: Text('No employees yet.', style: TextStyle(color: AppTheme.slateLight)))
-                : ListView.builder(
-                    itemCount: listed.length,
-                    itemBuilder: (context, idx) {
-                      final emp = listed[idx];
-                      final isSel = _selectedEmployee?.id == emp.id;
-                      final status = emp.active ? _todayStatus(state, emp.id) : 'REMOVED';
-                      Color statusColor = AppTheme.accentGreen;
-                      if (status == 'LATE') statusColor = AppTheme.accentAmber;
-                      if (status == 'ABSENT' || status == 'REMOVED') statusColor = AppTheme.slateLight;
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: isSel ? AppTheme.primaryLight : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isSel ? AppTheme.primaryBlue : AppTheme.borderSubtle, width: 1),
-                        ),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: AppTheme.primaryLight,
-                            child: Text(_initials(emp.name), style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryBlue, fontSize: 12)),
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  emp.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.slateDark),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
-                                child: Text(status, style: TextStyle(color: statusColor, fontSize: 9, fontWeight: FontWeight.w700)),
-                              ),
-                            ],
-                          ),
-                          subtitle: Text('${emp.roleTitle} • ${emp.email}', style: const TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                          onTap: () => setState(() => _selectedEmployee = emp),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-
-    return Row(
-      children: [
-        Expanded(flex: 1, child: listColumn),
-        Expanded(
-          flex: 1,
-          child: AppPageSwitcher(
-            child: _selectedEmployee == null
-                ? const Center(
-                    key: ValueKey('empty'),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(PhosphorIconsRegular.identificationBadge, size: 56, color: AppTheme.slateLight),
-                        SizedBox(height: 12),
-                        Text('Select an employee to view details & metrics', style: TextStyle(color: AppTheme.slateMedium)),
-                      ],
-                    ),
-                  )
-                : Container(key: ValueKey('employee-${_selectedEmployee!.id}'), child: _buildEmployeeProfile(context, ref, state)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmployeeProfile(BuildContext context, WidgetRef ref, AppData state) {
-    final emp = state.employees.firstWhere((e) => e.id == _selectedEmployee!.id, orElse: () => _selectedEmployee!);
-
-    final now = DateTime.now();
-    final monthAttendance = state.attendance.where((a) => a.employeeId == emp.id && a.date != null && a.date!.month == now.month && a.date!.year == now.year).toList();
-    final presentDays = monthAttendance.where((a) => a.status == 'PRESENT' || a.status == 'LATE').length;
-    final attendancePct = monthAttendance.isEmpty ? 0.0 : (presentDays / monthAttendance.length) * 100;
-
-    final activeTargets = state.salesTargets.where((t) => t.employeeId == emp.id && t.status == 'ACTIVE').toList();
-    final target = activeTargets.isNotEmpty ? activeTargets.first : null;
-
-    final pendingCommission = state.commissions
-        .where((c) => c.employeeId == emp.id && c.status == 'PENDING')
-        .fold<double>(0, (sum, c) => sum + c.amount);
-    final projectedPayout = emp.baseSalary + pendingCommission;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderSubtle)),
-            padding: const EdgeInsets.all(20.0),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: AppTheme.primaryBlue,
-                  child: Text(_initials(emp.name), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(emp.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.slateDark)),
-                      Text(emp.roleTitle, style: const TextStyle(color: AppTheme.primaryBlue, fontWeight: FontWeight.w700, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Text('Phone: ${emp.phone}', style: const TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                      Text('Email: ${emp.email}', style: const TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                      if (emp.branchName != null) Text('Branch: ${emp.branchName}', style: const TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => _showEditEmployeeDialog(context, ref, emp, state.branches),
-                  icon: const Icon(PhosphorIconsRegular.pencilSimple, color: AppTheme.slateLight),
-                  tooltip: 'Edit Employee',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildRemoveFromTeamButton(context, ref, emp),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderSubtle)),
-            padding: const EdgeInsets.all(18.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Sales Target', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.slateDark)),
-                    TextButton.icon(
-                      onPressed: () => _showSetSalesTargetDialog(context, ref, emp),
-                      icon: const Icon(PhosphorIconsRegular.target, size: 15),
-                      label: Text(target == null ? 'Set Target' : 'New Target', style: const TextStyle(fontSize: 12)),
-                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 30)),
-                    ),
-                  ],
-                ),
-                if (target == null)
-                  const Text('No active sales target set.', style: TextStyle(color: AppTheme.slateLight, fontSize: 12))
-                else ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${target.type == 'SERVICE_VOLUME' ? 'Service Revenue' : 'Product Units'} target', style: const TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                      Text('${(target.progressFraction * 100).toStringAsFixed(0)}% Achieved', style: const TextStyle(color: AppTheme.primaryBlue, fontWeight: FontWeight.w700, fontSize: 12)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(value: target.progressFraction, backgroundColor: const Color(0xFFE2E8F0), valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue), minHeight: 7),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Achieved: ${target.progressValue.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                      Text('Target: ${target.targetValue.toStringAsFixed(0)}', style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: _buildMetricCard('Attendance (Month)', '${attendancePct.toStringAsFixed(0)}%', PhosphorIconsRegular.calendarBlank, AppTheme.accentGreen)),
-              const SizedBox(width: 10),
-              Expanded(child: _buildMetricCard('Base Salary', formatInr(emp.baseSalary), PhosphorIconsRegular.money, AppTheme.slateDark)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _buildMetricCard('Service Commission', '${emp.serviceCommissionPct.toStringAsFixed(0)}%', PhosphorIconsRegular.percent, AppTheme.primaryBlue)),
-              const SizedBox(width: 10),
-              Expanded(child: _buildMetricCard('Product Commission', '${emp.productCommissionPct.toStringAsFixed(0)}%', PhosphorIconsRegular.percent, AppTheme.primaryBlue)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppTheme.borderSubtle)),
-            padding: const EdgeInsets.all(16.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Projected Payout', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.slateDark)),
-                    Text('Base salary + pending commission', style: TextStyle(color: AppTheme.slateLight, fontSize: 11)),
-                  ],
-                ),
-                Text(formatInr(projectedPayout), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: AppTheme.accentGreen)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildPendingCommissionsCard(context, ref, state, emp),
-          const SizedBox(height: 16),
-          _buildSalaryHistoryCard(context, ref, state, emp),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: OutlinedButton.icon(
-              onPressed: () => _showResetPasswordDialog(context, ref, emp),
-              icon: const Icon(PhosphorIconsRegular.lockKey, size: 18, color: AppTheme.primaryBlue),
-              label: const Text('Reset Employee Password', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue)),
-            ),
-          ),
         ],
       ),
     );
@@ -2798,7 +2686,6 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
                 return _buildMissing(context);
               }
               final emp = matches.first;
-              final monthName = _monthNames[DateTime.now().month - 1];
 
               return SafeArea(
                 child: Column(
@@ -2809,19 +2696,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildSelectedStaffCard(context, ref, state, emp),
-                            const SizedBox(height: 14),
-                            _buildSalesTargetCard(context, ref, state, emp, monthName),
-                            const SizedBox(height: 14),
-                            _buildMetricsGrid(context, ref, state, emp),
-                            const SizedBox(height: 14),
-                            _buildPayrollEstimateCard(context, ref, state, emp, monthName),
-                            const SizedBox(height: 14),
-                            _buildPendingCommissionsCard(context, ref, state, emp),
-                            const SizedBox(height: 14),
-                            _buildSalaryHistoryCard(context, ref, state, emp),
-                          ],
+                          children: _detailSections(context, ref, state, emp),
                         ),
                       ),
                     ),
@@ -2847,7 +2722,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: IconButton(
-                icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: Color(0xFF0F172A)),
+                icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: AppTheme.slateDark),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -2856,7 +2731,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
             child: Center(
               child: Text(
                 'This staff member is no longer on the roster.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppTheme.slateLight, fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -2874,12 +2749,12 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
       padding: const EdgeInsets.fromLTRB(6, 6, 12, 12),
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+        border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
       ),
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: Color(0xFF0F172A)),
+            icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: AppTheme.slateDark),
             tooltip: 'Back to roster',
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -2888,7 +2763,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
           const Expanded(
             child: Text(
               'Staff',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF0F172A), letterSpacing: -0.3),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3),
             ),
           ),
           const SizedBox(width: 8),
@@ -2899,7 +2774,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
                   ? const Color(0xFFECFDF5)
                   : isLate
                       ? const Color(0xFFFEF3C7)
-                      : const Color(0xFFF1F5F9),
+                      : AppTheme.bgMuted,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
@@ -2908,13 +2783,13 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
               // not an accusation at 10 in the morning.
               isPresent ? 'Present' : isLate ? 'Late' : status == 'ABSENT' ? 'Absent' : 'Not in yet',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: isPresent
                     ? const Color(0xFF059669)
                     : isLate
                         ? const Color(0xFFD97706)
-                        : const Color(0xFF64748B),
+                        : AppTheme.slateLight,
               ),
             ),
           ),
@@ -2929,10 +2804,50 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
 // OwnerEmployeeDetailPage the mobile roster navigates to, so both render
 // the same cards from the same code.
 mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
+  /// One question before money is marked as handed over - it can't be
+  /// unmarked, and the button sits in a list of near-identical rows.
+  Future<bool> _confirmPaid(BuildContext context, String what) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark as paid?'),
+        content: Text(what),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mark paid')),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  /// Everything about one person, in order - the phone's pushed page and
+  /// the laptop's side pane both show exactly this.
+  List<Widget> _detailSections(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
+    final monthName = _monthNames[DateTime.now().month - 1];
+    return [
+      _buildSelectedStaffCard(context, ref, state, emp),
+      const SizedBox(height: 14),
+      _buildSalesTargetCard(context, ref, state, emp, monthName),
+      const SizedBox(height: 14),
+      _buildMetricsGrid(context, ref, state, emp),
+      const SizedBox(height: 14),
+      _buildPayrollEstimateCard(context, ref, state, emp, monthName),
+      const SizedBox(height: 14),
+      _buildPendingCommissionsCard(context, ref, state, emp),
+      const SizedBox(height: 14),
+      _buildSalaryHistoryCard(context, ref, state, emp),
+      // Last, away from Call / Edit: removing someone is rare and serious.
+      const SizedBox(height: 24),
+      _buildRemoveFromTeamButton(context, ref, emp),
+    ];
+  }
+
   String _todayStatus(AppData state, String employeeId) {
     final today = DateTime.now();
     final match = state.attendance.where((a) => a.employeeId == employeeId && a.date != null && _isSameDay(a.date!, today));
-    return match.isEmpty ? 'Absent' : match.first.status;
+    // '' = no record today: not in yet, which is not the same as marked ABSENT.
+    return match.isEmpty ? '' : match.first.status;
   }
 
 
@@ -3051,13 +2966,13 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFF9FAFB), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: AppTheme.bgSubtle, borderRadius: BorderRadius.circular(12)),
                 child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Active', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   subtitle: Text(
                     isSelf ? "You can't deactivate your own account here - ask another owner, or use the Firebase Console." : 'Deactivated staff can no longer sign in or be billed against.',
-                    style: const TextStyle(fontSize: 11),
+                    style: const TextStyle(fontSize: 12),
                   ),
                   value: active,
                   onChanged: isSelf ? null : (val) => setDialogState(() => active = val),
@@ -3209,11 +3124,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFCBD5E1)),
+          border: Border.all(color: AppTheme.borderStrong),
         ),
         child: Row(
           children: [
-            const Icon(PhosphorIconsRegular.calendarBlank, size: 16, color: Color(0xFF94A3B8)),
+            const Icon(PhosphorIconsRegular.calendarBlank, size: 16, color: AppTheme.slateLight),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -3222,12 +3137,12 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.textMuted),
                   ),
                   const SizedBox(height: 1),
                   Text(
                     value,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -3452,7 +3367,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
       padding: const EdgeInsets.all(18),
@@ -3464,7 +3379,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 width: 48,
                 height: 48,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFDCE4EF),
+                  color: AppTheme.primarySoft,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -3490,7 +3405,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.slateDark,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -3507,13 +3422,13 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDCE4EF),
+                        color: AppTheme.primarySoft,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         emp.roleTitle,
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF2F4E79),
                         ),
@@ -3528,9 +3443,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                           ? 'Branch: ${emp.branchName}'
                           : (emp.roleTitle == 'Owner' ? 'All branches' : 'No branch assigned'),
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF64748B),
+                        color: AppTheme.slateLight,
                       ),
                     ),
                   ],
@@ -3574,10 +3489,20 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   onTap: () => _showEditEmployeeDialog(context, ref, emp, state.branches),
                 ),
               ),
+              const SizedBox(width: 8),
+              // Sends Firebase's reset-link email; was only on the old
+              // laptop layout.
+              Expanded(
+                child: _buildStaffActionButton(
+                  icon: PhosphorIconsRegular.key,
+                  label: 'Password',
+                  onTap: () => _showResetPasswordDialog(context, ref, emp),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          const Divider(height: 1, color: AppTheme.bgMuted),
           const SizedBox(height: 12),
           // Contact Info Rows
           _buildStaffInfoRow(PhosphorIconsRegular.phone, 'Phone', emp.phone),
@@ -3585,8 +3510,6 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           _buildStaffInfoRow(PhosphorIconsRegular.envelopeSimple, 'Email', emp.email),
           const SizedBox(height: 8),
           _buildStaffInfoRow(PhosphorIconsRegular.userCircle, 'Status', emp.active ? 'Active' : 'Removed'),
-          const SizedBox(height: 14),
-          _buildRemoveFromTeamButton(context, ref, emp),
         ],
       ),
     );
@@ -3603,21 +3526,21 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: AppTheme.bgSubtle,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.borderSubtle),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 14, color: const Color(0xFF475467)),
+            Icon(icon, size: 14, color: AppTheme.slateMedium),
             const SizedBox(width: 5),
             Text(
               label,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
+                color: AppTheme.slateMedium,
               ),
             ),
           ],
@@ -3629,14 +3552,14 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
   Widget _buildStaffInfoRow(IconData icon, String title, String value) {
     return Row(
       children: [
-        Icon(icon, size: 15, color: const Color(0xFF94A3B8)),
+        Icon(icon, size: 15, color: AppTheme.slateLight),
         const SizedBox(width: 10),
         Text(
           title,
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF64748B),
+            color: AppTheme.slateLight,
           ),
         ),
         const SizedBox(width: 8),
@@ -3648,7 +3571,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppTheme.slateDark,
             ),
           ),
         ),
@@ -3669,7 +3592,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.borderSubtle),
           boxShadow: AppTheme.cardShadow,
         ),
         padding: const EdgeInsets.all(18),
@@ -3678,12 +3601,12 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             Container(
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: AppTheme.bgMuted,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(
                 PhosphorIconsRegular.trendUp,
-                color: Color(0xFF94A3B8),
+                color: AppTheme.slateLight,
                 size: 18,
               ),
             ),
@@ -3694,12 +3617,12 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 children: [
                   const Text(
                     'No active sales target set',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.slateDark),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '$monthName progress will show here once one is set.',
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                   ),
                 ],
               ),
@@ -3722,7 +3645,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
       padding: const EdgeInsets.all(18),
@@ -3734,7 +3657,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               Container(
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCE4EF),
+                  color: AppTheme.primarySoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(
@@ -3750,21 +3673,21 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.slateDark,
                   ),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCE4EF),
+                  color: AppTheme.primarySoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   '${(targetPct * 100).toInt()}% Goal',
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 11,
+                    fontSize: 12,
                     color: Color(0xFF2F4E79),
                   ),
                 ),
@@ -3781,7 +3704,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.slateDark,
                   letterSpacing: -0.5,
                 ),
               ),
@@ -3793,7 +3716,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.slateLight,
                   ),
                 ),
               ),
@@ -3805,7 +3728,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             child: LinearProgressIndicator(
               value: targetPct.clamp(0.0, 1.0),
               minHeight: 7,
-              backgroundColor: const Color(0xFFEEF2F7),
+              backgroundColor: AppTheme.primaryLight,
               valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF2F4E79)),
             ),
           ),
@@ -3816,21 +3739,21 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               Text(
                 targetPct >= 1.0 ? 'Target reached' : 'In progress',
                 style: const TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.slateLight,
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCE4EF),
+                  color: AppTheme.primarySoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${formatInr(toTarget)} to target',
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF2F4E79),
                   ),
@@ -3961,7 +3884,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                     ),
                   ),
                 ],
@@ -3990,17 +3913,17 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1E3A5F),
+                  color: AppTheme.primaryBlue,
                   letterSpacing: -0.5,
                 ),
               ),
               const SizedBox(width: 6),
               Text(
-                slip == null ? 'so far this month' : (slip.status == 'PAID' ? 'slip paid' : 'slip made'),
+                slip == null ? 'base + unpaid commission' : (slip.status == 'PAID' ? 'slip paid' : 'slip made'),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.slateLight,
                 ),
               ),
             ],
@@ -4026,13 +3949,16 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           ] else ...[
             _buildPayrollBreakdownRow('Base salary', formatInr(emp.baseSalary)),
             const SizedBox(height: 6),
+            // Pending commission is everything not yet paid, earlier months
+            // included - say so, or it reads as this month's and disagrees
+            // with Reports > Profit, which counts this month only.
             _buildPayrollBreakdownRow(
-              'Commission on services (${emp.serviceCommissionPct.toInt()}%)',
+              'Unpaid commission, services (${emp.serviceCommissionPct.toInt()}%)',
               '+ ${formatInr(serviceComm)}',
             ),
             const SizedBox(height: 6),
             _buildPayrollBreakdownRow(
-              'Commission on products (${emp.productCommissionPct.toInt()}%)',
+              'Unpaid commission, products (${emp.productCommissionPct.toInt()}%)',
               '+ ${formatInr(productComm)}',
             ),
           ],
@@ -4086,7 +4012,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF475467),
+              color: AppTheme.slateMedium,
             ),
           ),
         ),
@@ -4096,7 +4022,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppTheme.slateDark,
           ),
         ),
       ],
@@ -4126,7 +4052,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.borderSubtle,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -4137,26 +4063,23 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.slateDark,
                   ),
                 ),
                 const SizedBox(height: 4),
                 const Text(
                   'Most recent days, newest first',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12, color: AppTheme.slateLight),
                 ),
                 const SizedBox(height: 14),
                 if (recentAttendance.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Center(child: Text('No attendance records logged yet.', style: TextStyle(color: Color(0xFF94A3B8)))),
-                  )
+                  const Center(child: NoRecentAttendance())
                 else
                   SizedBox(
                     height: 240,
                     child: ListView.separated(
                       itemCount: recentAttendance.length > 8 ? 8 : recentAttendance.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      separatorBuilder: (_, __) => const Divider(height: 1, color: AppTheme.bgMuted),
                       itemBuilder: (context, idx) {
                         final rec = recentAttendance[idx];
                         return ListTile(
@@ -4168,10 +4091,10 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                           subtitle: Text(
                             punchTimesLabel(rec) ?? 'Marked on the roster',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: (punchTimesLabel(rec) ?? '').endsWith('no clock-out')
                                   ? const Color(0xFFD97706)
-                                  : const Color(0xFF64748B),
+                                  : AppTheme.slateLight,
                             ),
                           ),
                           trailing: Container(
@@ -4181,19 +4104,19 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                                   ? const Color(0xFFECFDF5)
                                   : rec.status == 'LATE'
                                       ? const Color(0xFFFEF3C7)
-                                      : const Color(0xFFF1F5F9),
+                                      : AppTheme.bgMuted,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               attendanceStatusLabel(rec.status),
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: rec.status == 'PRESENT'
                                     ? const Color(0xFF059669)
                                     : rec.status == 'LATE'
                                         ? const Color(0xFFD97706)
-                                        : const Color(0xFF64748B),
+                                        : AppTheme.slateLight,
                               ),
                             ),
                           ),
@@ -4235,7 +4158,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppTheme.borderSubtle,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -4254,13 +4177,13 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+                                color: AppTheme.slateDark,
                               ),
                             ),
                             const SizedBox(height: 2),
                             const Text(
                               'Salary records and pending commission breakdown',
-                              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                              style: TextStyle(fontSize: 12, color: AppTheme.slateLight),
                             ),
                           ],
                         ),
@@ -4294,7 +4217,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     final pending = state.commissions.where((c) => c.employeeId == emp.id && c.status == 'PENDING' && c.amount > 0).toList()
       ..sort((a, b) => (b.calculatedAt ?? DateTime(0)).compareTo(a.calculatedAt ?? DateTime(0)));
 
-    Future<void> markPaid(String id) async {
+    Future<void> markPaid(String id, double amount) async {
+      if (!await _confirmPaid(context, '${formatInr(amount)} commission to ${emp.name}.')) return;
       try {
         await ref.read(appDataProvider.notifier).markCommissionPaid(id);
       } catch (e) {
@@ -4312,7 +4236,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         children: [
           const Text('Pending Commissions', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.slateDark)),
           const SizedBox(height: 4),
-          const Text('Paid off automatically the next time payroll runs for the covering month, or mark one individually below.', style: TextStyle(color: AppTheme.slateLight, fontSize: 11)),
+          const Text('Paid off automatically the next time payroll runs for the covering month, or mark one individually below.', style: TextStyle(color: AppTheme.slateLight, fontSize: 12)),
           const SizedBox(height: 12),
           if (pending.isEmpty)
             const Text('No pending commissions.', style: TextStyle(color: AppTheme.slateLight, fontSize: 12))
@@ -4328,17 +4252,17 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_formatDate(c.calculatedAt), style: const TextStyle(fontSize: 11, color: AppTheme.slateLight)),
+                      Text(_formatDate(c.calculatedAt), style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                       Row(
                         children: [
                           Text(formatInr(c.amount), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           const SizedBox(width: 8),
                           SizedBox(
-                            height: 26,
+                            height: 40,
                             child: TextButton(
-                              onPressed: () => markPaid(c.id),
-                              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 26)),
-                              child: const Text('Mark Paid', style: TextStyle(fontSize: 11)),
+                              onPressed: () => markPaid(c.id, c.amount),
+                              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(0, 40)),
+                              child: const Text('Mark paid', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                             ),
                           ),
                         ],
@@ -4361,7 +4285,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         .toList()
       ..sort((a, b) => (b.year * 12 + b.month).compareTo(a.year * 12 + a.month));
 
-    Future<void> markPaid(String id) async {
+    Future<void> markPaid(String id, double amount, String month) async {
+      if (!await _confirmPaid(context, '$month salary of ${formatInr(amount)} to ${emp.name}.')) return;
       try {
         await ref.read(salaryRecordsProvider.notifier).markPaid(id);
       } catch (e) {
@@ -4403,7 +4328,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0xFFF9FAFB), borderRadius: BorderRadius.circular(10), border: Border.all(color: AppTheme.borderSubtle)),
+                  decoration: BoxDecoration(color: AppTheme.bgSubtle, borderRadius: BorderRadius.circular(10), border: Border.all(color: AppTheme.borderSubtle)),
                   child: Row(
                     children: [
                       Expanded(
@@ -4412,7 +4337,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                           children: [
                             Text('${_monthNames[r.month - 1]} ${r.year}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                             Text('Base ${formatInr(r.baseSalary)} + Commission ${formatInr(r.commissionEarned)} - Deductions ${formatInr(r.deductions)}',
-                                style: const TextStyle(color: AppTheme.slateLight, fontSize: 10)),
+                                style: const TextStyle(color: AppTheme.slateLight, fontSize: 12)),
                           ],
                         ),
                       ),
@@ -4422,11 +4347,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                         const Icon(PhosphorIconsRegular.checkCircle, color: AppTheme.accentGreen, size: 20)
                       else
                         SizedBox(
-                          height: 28,
+                          height: 40,
                           child: ElevatedButton(
-                            onPressed: () => markPaid(r.id),
-                            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0, 28)),
-                            child: const Text('Mark Paid', style: TextStyle(fontSize: 11)),
+                            onPressed: () => markPaid(r.id, r.totalPaid, '${_monthNames[r.month - 1]} ${r.year}'),
+                            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14), minimumSize: const Size(0, 40)),
+                            child: const Text('Mark paid', style: TextStyle(fontSize: 13)),
                           ),
                         ),
                     ],
@@ -4439,22 +4364,6 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     );
   }
 
-  Widget _buildMetricCard(String title, String val, IconData icon, Color color) {
-    return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppTheme.borderSubtle)),
-      padding: const EdgeInsets.all(14.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(height: 10),
-          Text(val, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: color), overflow: TextOverflow.ellipsis, maxLines: 1),
-          const SizedBox(height: 2),
-          Text(title, style: const TextStyle(color: AppTheme.slateLight, fontSize: 11, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis, maxLines: 1),
-        ],
-      ),
-    );
-  }
 }
 
 // --- ATTENDANCE TAB ---
@@ -4642,10 +4551,10 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFE2E8F0), borderRadius: BorderRadius.circular(2))),
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.borderSubtle, borderRadius: BorderRadius.circular(2))),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Attendance History Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+                  const Text('Attendance History Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                   const SizedBox(height: 12),
                   Expanded(
                     // Read live rather than from the list handed in, so
@@ -4655,12 +4564,12 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                         final live = ref.watch(appDataProvider).valueOrNull ?? state;
                         final all = [...live.attendance]..sort(compareAttendanceNewestFirst);
                         if (all.isEmpty) {
-                          return const Center(child: Text('No attendance history recorded.', style: TextStyle(color: Color(0xFF64748B))));
+                          return const Center(child: NoRecentAttendance());
                         }
                         return ListView.separated(
                           controller: scrollCtrl,
                           itemCount: all.length + 1,
-                          separatorBuilder: (context, index) => const Divider(color: Color(0xFFF1F5F9)),
+                          separatorBuilder: (context, index) => const Divider(color: AppTheme.bgMuted),
                           itemBuilder: (context, idx) {
                             if (idx == all.length) return const LoadOlderAttendance();
                             final rec = all[idx];
@@ -4715,7 +4624,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
               children: [
                 Text(
                   emp?.name ?? 'Staff Member',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF0F172A)),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Row(
@@ -4726,7 +4635,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       child: Text(
                         _formatRosterDate(rec.date, null),
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                       ),
                     ),
                     // A day nobody has vouched for. Staff punch for
@@ -4739,15 +4648,15 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: AppTheme.bgMuted,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: const Text(
                           'Unconfirmed',
                           style: TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.slateLight,
                           ),
                         ),
                       ),
@@ -4762,8 +4671,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                     times,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      color: times.endsWith('no clock-out') ? const Color(0xFFD97706) : const Color(0xFF64748B),
+                      fontSize: 12,
+                      color: times.endsWith('no clock-out') ? const Color(0xFFD97706) : AppTheme.slateLight,
                     ),
                   ),
                 ],
@@ -4775,7 +4684,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
             decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(12)),
             child: Text(
               attendanceStatusLabel(rec.status),
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: badgeFg, letterSpacing: 0.3),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: badgeFg, letterSpacing: 0.3),
             ),
           ),
         ],
@@ -4814,13 +4723,13 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   children: [
                     Text(
                       emp.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slateDark),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 1),
                     Text(
                       emp.roleTitle.isNotEmpty ? emp.roleTitle : 'Staff',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -4833,7 +4742,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
             height: 38,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: AppTheme.bgMuted,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -4882,9 +4791,9 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
           child: Text(
             letter,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: isSelected ? Colors.white : const Color(0xFF64748B),
+              color: isSelected ? Colors.white : AppTheme.slateLight,
             ),
           ),
         ),
@@ -4925,7 +4834,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     final recentAttendance = [...state.attendance]..sort(compareAttendanceNewestFirst);
 
     return Container(
-      color: const Color(0xFFF8F9FC),
+      color: AppTheme.bgSubtle,
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: isMobile ? double.infinity : 680),
@@ -4958,7 +4867,9 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                 // it sits right here rather than behind a menu.
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton.icon(
+                  // Outlined: the owner's own Clock in above is the one solid
+                  // button here - two stacked navy buttons competed.
+                  child: OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AttendanceQrPage()),
                     ),
@@ -4978,7 +4889,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: AppTheme.borderSubtle),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -4990,7 +4901,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                             Flexible(
                               child: Text(
                                 '$presentCount of ${staff.length} in today',
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -5015,18 +4926,18 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEEF2F7),
+                          color: AppTheme.primaryLight,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFDCE4EF)),
+                          border: Border.all(color: AppTheme.primarySoft),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: const [
-                            Icon(PhosphorIconsBold.check, size: 13, color: Color(0xFF1E3A5F)),
+                            Icon(PhosphorIconsBold.check, size: 13, color: AppTheme.primaryBlue),
                             SizedBox(width: 5),
                             Text(
                               'All present',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1E3A5F)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue),
                             ),
                           ],
                         ),
@@ -5042,7 +4953,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppTheme.borderSubtle),
                     boxShadow: AppTheme.cardShadow,
                   ),
                   child: Column(
@@ -5063,14 +4974,14 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.slateDark,
                                   letterSpacing: -0.2,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 todayFormatted,
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w500),
                               ),
                             ],
                           ),
@@ -5082,7 +4993,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       if (staff.isEmpty)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 24.0),
-                          child: Center(child: Text('No employees found in system.', style: TextStyle(color: Color(0xFF64748B)))),
+                          child: Center(child: Text('No employees found in system.', style: TextStyle(color: AppTheme.slateLight))),
                         )
                       else
                         ...staff.asMap().entries.map((entry) {
@@ -5150,7 +5061,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppTheme.borderSubtle),
                     boxShadow: AppTheme.cardShadow,
                   ),
                   child: Column(
@@ -5168,12 +5079,12 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                               Container(
                                 padding: const EdgeInsets.all(7),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFEEF2F7),
+                                  color: AppTheme.primaryLight,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: const Icon(
                                   PhosphorIconsBold.clockCounterClockwise,
-                                  color: Color(0xFF1E3A5F),
+                                  color: AppTheme.primaryBlue,
                                   size: 16,
                                 ),
                               ),
@@ -5186,7 +5097,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.slateDark,
                                   letterSpacing: -0.2,
                                 ),
                               ),
@@ -5204,7 +5115,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1E3A5F),
+                                  color: AppTheme.primaryBlue,
                                 ),
                               ),
                             ),
@@ -5215,12 +5126,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
 
                       // List of Logs
                       if (recentAttendance.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16.0),
-                          child: Center(
-                            child: Text('No attendance records logged yet.', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
-                          ),
-                        )
+                        const Center(child: NoRecentAttendance())
                       else
                         ...recentAttendance.take(5).map((rec) {
                           final emp = state.employeeById(rec.employeeId);

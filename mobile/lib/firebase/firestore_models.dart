@@ -1010,6 +1010,7 @@ class FSSettings {
   final String salonName;
   final String? phone;
   final String? address;
+  final String? gstin;
   final bool gstEnabled;
   final double gstRate;
   final double lateAttendancePenalty;
@@ -1046,6 +1047,7 @@ class FSSettings {
     required this.salonName,
     this.phone,
     this.address,
+    this.gstin,
     this.gstEnabled = false,
     required this.gstRate,
     required this.lateAttendancePenalty,
@@ -1068,6 +1070,7 @@ class FSSettings {
       salonName: d['salonName'] ?? 'Salon',
       phone: d['phone'],
       address: d['address'],
+      gstin: d['gstin'],
       gstRate: rate,
       // GST is off unless the salon has explicitly switched it on. This used
       // to read `?? (rate > 0)` so that salons provisioned before the toggle
@@ -1098,6 +1101,7 @@ class FSSettings {
         'salonName': salonName,
         'phone': phone,
         'address': address,
+        'gstin': gstin,
         'gstEnabled': gstEnabled,
         'gstRate': gstRate,
         'lateAttendancePenalty': lateAttendancePenalty,

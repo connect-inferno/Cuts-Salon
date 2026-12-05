@@ -146,6 +146,30 @@ List<SalonService> popularServices(Iterable<Bill> bills, Iterable<SalonService> 
     ..length = counts.keys.where((id) => services.any((s) => s.id == id)).length.clamp(0, limit);
 }
 
+/// New Bill's Popular row for a client on [side] (Gents / Ladies, or null
+/// when their gender isn't on file), ranked by how often each is billed:
+/// 1. that side's own menu - services tagged for it - so a ladies client
+///    sees ladies work, the same list the Ladies tab shows;
+/// 2. if none of those has been billed yet, untagged services billed to
+///    clients of the same gender (a salon whose Haircut / Beard Trim carry
+///    no tag still gets a row for men, and never shows them to ladies);
+/// 3. no side: the salon's overall favourites.
+List<SalonService> popularForSide(
+  Iterable<Bill> bills,
+  Iterable<SalonService> services,
+  Iterable<Customer> customers,
+  String? side,
+) {
+  if (side == null) return popularServices(bills, services);
+  final tagged = popularServices(bills, services.where((s) => s.audience == side));
+  if (tagged.isNotEmpty) return tagged;
+  final sameSide = {for (final c in customers) if (audienceForGender(c.gender) == side) c.id};
+  return popularServices(
+    bills.where((b) => sameSide.contains(b.customerId)),
+    services.where((s) => s.audience == null),
+  );
+}
+
 /// The name a bill line and Reports show. The menu repeats names across
 /// categories ("Regular" is a clean up, a manicure and a pedicure), so a
 /// shared name carries its category or the invoice wouldn't say which it was.
@@ -185,6 +209,7 @@ List<double> parsePriceOptions(String raw) {
 const Map<String, String> kSalonMenuAssets = {
   'cuts-salon': 'assets/menus/cuts.json',
   'test-salon-ee06a': 'assets/menus/cuts.json',
+  'instyle-salon': 'assets/menus/instyle.json',
 };
 
 class MenuEntry {

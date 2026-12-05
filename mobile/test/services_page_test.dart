@@ -59,14 +59,14 @@ class _Stub extends AppDataNotifier {
   Future<AppData> build() async => _data;
 }
 
-Future<void> _pump(WidgetTester tester, AppData data, {Size size = const Size(390, 844)}) async {
+Future<void> _pump(WidgetTester tester, AppData data, {Size size = const Size(390, 844), bool products = false}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appDataProvider.overrideWith(() => _Stub(data))],
-      child: const MaterialApp(home: Scaffold(body: OwnerInventoryTab())),
+      child: MaterialApp(home: Scaffold(body: OwnerInventoryTab(products: products))),
     ),
   );
   await tester.pumpAndSettle();
@@ -97,19 +97,19 @@ void main() {
     expect(find.text('Threading'), findsOneWidget);
   });
 
-  testWidgets('searching finds services and products across categories', (tester) async {
+  testWidgets('services search finds services only, never products', (tester) async {
     await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10)]));
     await tester.enterText(find.byType(TextField).first, 'e');
     await tester.pumpAndSettle();
     expect(find.text('Eyebrow'), findsOneWidget);
-    expect(find.text('Hair Gel'), findsOneWidget);
+    expect(find.text('Hair Gel'), findsNothing);
   });
 
   testWidgets('a search with no match says so', (tester) async {
     await _pump(tester, _data());
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
-    expect(find.text('Nothing matches "zzz"'), findsOneWidget);
+    expect(find.text('No service matches "zzz"'), findsOneWidget);
   });
 
   testWidgets('tapping a service opens its edit form', (tester) async {
@@ -119,35 +119,44 @@ void main() {
     expect(find.text('Edit Service'), findsOneWidget);
   });
 
-  testWidgets('products are near the top, and it still opens on services', (tester) async {
-    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10)]));
-    expect(
-      tester.getTopLeft(find.text('Products')).dy,
-      lessThan(tester.getTopLeft(find.text('Cut with Wash').first).dy),
-    );
+  testWidgets('the Services page shows no products or stock', (tester) async {
+    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10), _item('q', 'Wax', 2)]));
+    expect(find.text('Products'), findsNothing);
+    expect(find.text('Low stock'), findsNothing);
+    expect(find.text('Hair Gel'), findsNothing);
     expect(find.text('Mens Cut'), findsOneWidget);
   });
 
-  testWidgets('products keep their stock and Update stock', (tester) async {
-    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10)]));
-    await tester.tap(find.text('Products'));
-    await tester.pumpAndSettle();
+  testWidgets('Products lists each product with its stock and Update stock', (tester) async {
+    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10)]), products: true);
     expect(find.text('Hair Gel'), findsOneWidget);
-    expect(find.text('10 units in stock'), findsOneWidget);
+    expect(find.text('10 in stock'), findsOneWidget);
     expect(find.text('Update stock'), findsOneWidget);
+    expect(find.text('Mens Cut'), findsNothing);
+    // Nothing low, so no filter chips to choose from.
+    expect(find.byKey(const Key('productsFilter_low')), findsNothing);
   });
 
-  testWidgets('no low stock, no Low stock entry', (tester) async {
-    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10)]));
-    expect(find.text('Low stock'), findsNothing);
-  });
-
-  testWidgets('low stock has its own place', (tester) async {
-    await _pump(tester, _data(inventory: [_item('p', 'Hair Gel', 10), _item('q', 'Wax', 2)]));
-    await tester.tap(find.text('Low stock'));
+  testWidgets('Products can show just what is running low or out', (tester) async {
+    await _pump(
+      tester,
+      _data(inventory: [_item('p', 'Hair Gel', 10), _item('q', 'Wax', 2), _item('r', 'Serum', 0)]),
+      products: true,
+    );
+    expect(find.text('2 left - running low'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('productsFilter_low')));
     await tester.pumpAndSettle();
     expect(find.text('Wax'), findsOneWidget);
     expect(find.text('Hair Gel'), findsNothing);
+    await tester.tap(find.byKey(const Key('productsFilter_out')));
+    await tester.pumpAndSettle();
+    expect(find.text('Serum'), findsOneWidget);
+    expect(find.text('Wax'), findsNothing);
+  });
+
+  testWidgets('no products yet says how to add one', (tester) async {
+    await _pump(tester, _data(), products: true);
+    expect(find.text('No products yet'), findsOneWidget);
   });
 
   testWidgets('a price that varies says so', (tester) async {
@@ -177,8 +186,9 @@ void main() {
       ),
       size: const Size(320, 640),
     );
-    await tester.tap(find.text('Products'));
-    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _pump(tester, _data(inventory: [_item('p', 'A very long product name that keeps going', 2)]),
+        size: const Size(320, 640), products: true);
     expect(tester.takeException(), isNull);
   });
 }

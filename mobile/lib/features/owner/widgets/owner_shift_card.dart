@@ -72,7 +72,7 @@ class OwnerShiftCard extends StatelessWidget {
 
     if (_isDone) {
       accent = AppTheme.slateMedium;
-      accentBg = const Color(0xFFF1F5F9);
+      accentBg = AppTheme.bgMuted;
       heading = 'Shift finished';
       detail =
           '${formatTime(clockIn!)} - ${formatTime(clockOut!)} · ${formatDuration(clockOut.difference(clockIn))}';
@@ -84,7 +84,7 @@ class OwnerShiftCard extends StatelessWidget {
           'Since ${formatTime(clockIn!)} · ${formatDuration(now.difference(clockIn))} so far';
     } else {
       accent = AppTheme.slateLight;
-      accentBg = const Color(0xFFF1F5F9);
+      accentBg = AppTheme.bgMuted;
       heading = 'Not clocked in';
       detail = 'Your own hours are recorded the same way your staff\'s are.';
     }
@@ -149,7 +149,7 @@ class OwnerShiftCard extends StatelessWidget {
                           child: Text(
                             heading,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: accent,
                             ),
@@ -163,7 +163,7 @@ class OwnerShiftCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppTheme.slateLight,
                         height: 1.35,
@@ -234,7 +234,7 @@ class OwnerShiftCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppTheme.bgSubtle,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.borderSubtle),
       ),
@@ -252,7 +252,7 @@ class OwnerShiftCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.slateLight,
               ),

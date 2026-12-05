@@ -211,11 +211,11 @@ class _AppHeaderIconButton extends StatelessWidget {
         // Plain icon, no grey tile behind it - the tiles made every header
         // read as a row of buttons competing with the title.
         child: SizedBox(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           child: Badge(
             isLabelVisible: action.badgeCount > 0,
-            label: Text('${action.badgeCount}', style: const TextStyle(fontSize: 9)),
+            label: Text('${action.badgeCount}', style: const TextStyle(fontSize: 12)),
             backgroundColor: AppTheme.accentRed,
             alignment: const AlignmentDirectional(0.5, -0.5),
             child: Center(child: Icon(action.icon, size: 21, color: AppTheme.slateDark)),

@@ -22,14 +22,14 @@ const List<Color> kChartCategorical = [
   Color(0xFF7C5CFA), // violet
   Color(0xFFE0A100), // gold
 ];
-const Color kChartOther = Color(0xFFCBD5E1);
+const Color kChartOther = AppTheme.borderStrong;
 const Color kChartNavy = AppTheme.primaryBlue;
 const Color kChartNavySoft = Color(0xFF9DB0C9);
 const Color kChartGrid = Color(0xFFEEF1F5);
 
 const _titleStyle = TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark);
-const _subStyle = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
-const _labelStyle = TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
+const _subStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
+const _labelStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
 const _valueStyle = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
 
 /// The card every insight sits in: title, one-line explanation, an optional
@@ -96,7 +96,7 @@ class InsightCard extends StatelessWidget {
                     ),
                     if (headlineCaption != null)
                       Text(headlineCaption!,
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textMuted)),
                   ],
                 ),
               ],
@@ -147,7 +147,7 @@ class InsightFigures extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
                 if (figures[i].$3 != null)
-                  Text(figures[i].$3!, style: const TextStyle(fontSize: 10.5, color: AppTheme.textMuted), maxLines: 2),
+                  Text(figures[i].$3!, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted), maxLines: 2),
               ],
             ),
           ),
@@ -224,7 +224,7 @@ class DonutChart extends StatelessWidget {
                   child: Text(centerValue,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.4)),
                 ),
-                Text(centerCaption, style: const TextStyle(fontSize: 10, color: AppTheme.slateLight), textAlign: TextAlign.center, maxLines: 2),
+                Text(centerCaption, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight), textAlign: TextAlign.center, maxLines: 2),
               ],
             ),
           ),
@@ -248,7 +248,7 @@ class DonutChart extends StatelessWidget {
                   child: Text(
                     total <= 0 ? '0%' : '${(s.value / total * 100).round()}%',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
                   ),
                 ),
               ],
@@ -459,7 +459,7 @@ class _ColumnChartState extends State<ColumnChart> {
                             textAlign: TextAlign.center,
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 12,
                               fontWeight: i == selected ? FontWeight.w700 : FontWeight.w500,
                               color: i == selected ? AppTheme.slateDark : AppTheme.textMuted,
                             ),
@@ -480,7 +480,7 @@ class _ColumnChartState extends State<ColumnChart> {
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   Container(width: 10, height: 10, decoration: BoxDecoration(color: s.color, borderRadius: BorderRadius.circular(3))),
                   const SizedBox(width: 6),
-                  Text(s.label, style: const TextStyle(fontSize: 11.5, color: AppTheme.slateMedium)),
+                  Text(s.label, style: const TextStyle(fontSize: 12, color: AppTheme.slateMedium)),
                 ]),
             ],
           ),
@@ -513,7 +513,7 @@ class _YTicksPainter extends CustomPainter {
     void tick(double v) {
       final y = size.height * (top - v) / range;
       final tp = TextPainter(
-        text: TextSpan(text: format(v), style: const TextStyle(fontFamily: 'Plus Jakarta Sans', fontSize: 9.5, color: AppTheme.textMuted)),
+        text: TextSpan(text: format(v), style: const TextStyle(fontFamily: 'Plus Jakarta Sans', fontSize: 12, color: AppTheme.textMuted)),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width - 4);
       tp.paint(canvas, Offset(size.width - tp.width - 6, (y - tp.height / 2).clamp(0, size.height - tp.height)));
@@ -663,7 +663,7 @@ class HBarList extends StatelessWidget {
               }),
               if (items[k].caption != null) ...[
                 const SizedBox(height: 4),
-                Text(items[k].caption!, style: const TextStyle(fontSize: 11, color: AppTheme.slateLight)),
+                Text(items[k].caption!, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
               ],
             ],
           ),
@@ -690,13 +690,13 @@ class ShareBar extends StatelessWidget {
         Row(children: [
           Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark))),
           Text('${(f * 100).round()}%', style: _valueStyle),
-          Text('  $part of $whole', style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+          Text('  $part of $whole', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ]),
         const SizedBox(height: 5),
         DsProgressBar(value: f),
         if (hint != null) ...[
           const SizedBox(height: 4),
-          Text(hint!, style: const TextStyle(fontSize: 11, color: AppTheme.slateLight)),
+          Text(hint!, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
         ],
       ],
     );
@@ -820,7 +820,7 @@ class _BusyHoursHeatmapState extends State<BusyHoursHeatmap> {
                   maxLines: 1,
                   overflow: TextOverflow.visible,
                   softWrap: false,
-                  style: const TextStyle(fontSize: 9.5, color: AppTheme.textMuted),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
                 ),
               ),
           ],
@@ -829,7 +829,7 @@ class _BusyHoursHeatmapState extends State<BusyHoursHeatmap> {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            const Text('Quiet', style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
+            const Text('Quiet', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             const SizedBox(width: 6),
             for (final t in [0.15, 0.4, 0.65, 0.9])
               Container(
@@ -839,7 +839,7 @@ class _BusyHoursHeatmapState extends State<BusyHoursHeatmap> {
                 decoration: BoxDecoration(color: cellColor(t * maxC), borderRadius: BorderRadius.circular(3)),
               ),
             const SizedBox(width: 6),
-            const Text('Busy', style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
+            const Text('Busy', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
           ],
         ),
       ],

@@ -83,7 +83,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
   static const _sectionStyle = TextStyle(
     fontSize: 12.5,
     fontWeight: FontWeight.w700,
-    color: Color(0xFF64748B),
+    color: AppTheme.slateLight,
   );
 
   Widget _emptyState() {
@@ -93,22 +93,22 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
       ),
       child: const Column(
         children: [
           Icon(PhosphorIconsRegular.checkCircle, size: 32, color: Color(0xFF16A34A)),
           SizedBox(height: 10),
           Text(
-            'No settlement requests waiting',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            'No payments waiting to confirm',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           SizedBox(height: 4),
           Text(
             'Staff cannot record a payment themselves - when they collect a '
             'balance it arrives here for you to approve.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, height: 1.4, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -129,7 +129,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,7 +147,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -157,9 +157,9 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF94A3B8),
+                        color: AppTheme.textMuted,
                       ),
                     ),
                   ],
@@ -171,7 +171,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.slateDark,
                 ),
               ),
             ],
@@ -179,14 +179,14 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Icon(PhosphorIconsRegular.userCircle, size: 13, color: Color(0xFF94A3B8)),
+              const Icon(PhosphorIconsRegular.userCircle, size: 13, color: AppTheme.slateLight),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   'Collected by ${r.requestedByName ?? 'staff'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight),
                 ),
               ),
             ],
@@ -197,12 +197,12 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppTheme.bgSubtle,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 r.note!,
-                style: const TextStyle(fontSize: 11.5, height: 1.35, color: Color(0xFF475467)),
+                style: const TextStyle(fontSize: 12, height: 1.35, color: AppTheme.slateMedium),
               ),
             ),
           ],
@@ -245,9 +245,9 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                approved ? 'APPROVED · payment recorded' : 'REFUSED',
+                approved ? 'Approved · payment recorded' : 'Refused',
                 style: TextStyle(
-                  fontSize: 9.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: approved ? const Color(0xFF10B981) : AppTheme.accentRed,
                 ),

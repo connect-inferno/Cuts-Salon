@@ -201,7 +201,7 @@ class _StyluxSplashScreenState extends State<StyluxSplashScreen>
                               fontSize: isCompact ? 10.5 : 12.0,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 2.8,
-                              color: const Color(0xFF94A3B8),
+                              color: Color(0xFF94A3B8),
                             ),
                           ),
                         ],
@@ -229,7 +229,7 @@ class _StyluxSplashScreenState extends State<StyluxSplashScreen>
                           'Restoring your session',
                           style: TextStyle(
                             fontFamily: 'Plus Jakarta Sans',
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
                             letterSpacing: 0.4,
                             color: Colors.white.withValues(alpha: 0.42),
@@ -257,7 +257,7 @@ class _StyluxSplashScreenState extends State<StyluxSplashScreen>
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Plus Jakarta Sans',
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 1.2,
                     color: Colors.white.withValues(alpha: 0.22),

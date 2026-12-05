@@ -69,7 +69,7 @@ class PayPeriodPicker extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.slateMedium,
                 ),
@@ -173,7 +173,7 @@ class PayPeriodPicker extends StatelessWidget {
           color: selected
               ? AppTheme.primaryBlue
               : disabled
-                  ? const Color(0xFFF8FAFC)
+                  ? AppTheme.bgSubtle
                   : Colors.white,
           borderRadius: BorderRadius.circular(9),
           border: Border.all(

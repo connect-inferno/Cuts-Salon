@@ -98,29 +98,53 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   /// section's own settings screen instead - which is why Inventory is
   /// here as a place to manage stock, while the same catalog appears as a
   /// pricing section under Billing.
-  /// Services, with "Add" (service or product) in its header. Opened from
-  /// the drawer and from Home's setup checklist.
+  /// Services - the service menu - with "Add service" in its header.
+  /// Opened from the drawer and from Home's setup checklist.
   void _openServices(BuildContext context) {
     openAppSubPage(
       context,
       title: 'Services',
-      subtitle: 'Service menu, stock and prices',
+      subtitle: 'Your service menu and prices',
       actions: [
         AppPageAction(
           icon: PhosphorIconsBold.plus,
           label: 'Add',
-          tooltip: 'Add a service or product',
-          onTap: () => showAddCatalogItemSheet(context, ref),
+          tooltip: 'Add a service',
+          onTap: () => showAddServiceDialog(
+            context,
+            ref,
+            ref.read(appDataProvider).valueOrNull?.categories ?? const <ServiceCategory>[],
+          ),
         ),
       ],
       child: const OwnerInventoryTab(),
     );
   }
 
+  /// Products - retail stock - with "Add product" in its header. Opened from
+  /// the drawer and from Home's low-stock row.
+  void _openProducts(BuildContext context) {
+    openAppSubPage(
+      context,
+      title: 'Products',
+      subtitle: 'What you sell, and stock',
+      actions: [
+        AppPageAction(
+          icon: PhosphorIconsBold.plus,
+          label: 'Add',
+          tooltip: 'Add a product',
+          onTap: () => showAddProductDialog(context, ref),
+        ),
+      ],
+      child: const OwnerInventoryTab(products: true),
+    );
+  }
+
   Widget _buildDrawer(BuildContext context, {required bool isModal}) {
     final appData = ref.watch(appDataProvider).valueOrNull;
     final salonName = appData?.settings?.salonName ?? ref.watch(authControllerProvider).salonName ?? 'Salon';
-    final ownerName = ref.watch(authControllerProvider).name;
+    final auth = ref.watch(authControllerProvider);
+    final ownerName = appData?.employeeById(auth.userId ?? '')?.name ?? auth.name;
     final lowStockCount = appData?.inventory.where((p) => p.isLowStock).length ?? 0;
 
     void go(String title, String subtitle, Widget page, {List<AppPageAction> actions = const []}) {
@@ -131,7 +155,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     return AppDrawer(
       isModal: isModal,
       title: salonName,
-      subtitle: 'Owner · ${ownerName ?? 'Account'}',
+      userName: ownerName ?? 'Owner',
+      userRole: 'Owner',
       avatarInitials: _ownerInitials(ownerName),
       onProfileTap: () {
         if (isModal) Navigator.pop(context);
@@ -202,12 +227,21 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               onTap: () => go('Attendance', "Your shift, and today's roster", const OwnerAttendanceTab()),
             ),
             AppDrawerItem(
-              icon: PhosphorIconsRegular.package,
+              icon: PhosphorIconsRegular.scissors,
               label: 'Services',
-              badgeCount: lowStockCount,
               onTap: () {
                 if (isModal) Navigator.pop(context);
                 _openServices(context);
+              },
+            ),
+            // Low stock is a products job, so its count sits here.
+            AppDrawerItem(
+              icon: PhosphorIconsRegular.package,
+              label: 'Products',
+              badgeCount: lowStockCount,
+              onTap: () {
+                if (isModal) Navigator.pop(context);
+                _openProducts(context);
               },
             ),
             AppDrawerItem(
@@ -288,7 +322,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         AppSettingsSection(
           icon: PhosphorIconsRegular.storefront,
           label: 'Business',
-          description: 'Name, phone and address for bills, GST, late penalty and WhatsApp messages.',
+          description: 'Name, phone and address for bills, GST, the late-day pay cut and WhatsApp messages.',
           builder: (_) => const OwnerSettingsTab(),
         ),
         AppSettingsSection(
@@ -468,7 +502,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     final payments = ref.read(appDataProvider).valueOrNull?.pendingPaymentRequestCount ?? 0;
     openAppSubPage(
       context,
-      title: 'Requests',
+      title: 'Payments to confirm',
       subtitle: payments > 0
           ? '$payments payment${payments == 1 ? '' : 's'} waiting for you to confirm'
           : 'Nothing waiting on you',
@@ -550,6 +584,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         ),
         onOpenClients: () => _switchToTab(OwnerTab.clients),
         onOpenServices: () => _openServices(context),
+        onOpenProducts: () => _openProducts(context),
         onOpenTeam: () => _switchToTab(OwnerTab.team),
         onOpenDues: () => openAppSubPage(
           context,

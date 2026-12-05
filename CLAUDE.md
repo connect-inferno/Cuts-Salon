@@ -151,8 +151,13 @@ header has a button for each that shows it full screen for a client.
   counts as a forgotten clock-out: history shows "no clock-out", it can't be
   closed, and it doesn't block clocking in. Clock-in refuses while
   yesterday's shift is still open.
-- **History:** sign-in loads the newest 500 records
-  (`SalonFirestore.attendanceFirstPage`); every "View all" sheet ends in
+- **History:** sign-in loads only from the 1st of last month
+  (`SalonFirestore.attendanceWindowStart`, capped at
+  `attendanceFirstPage` = 500) - it used to be the newest 500 records, up to
+  500 reads on every open. An empty list says "No attendance since 1 Nov"
+  with Load older days (`NoRecentAttendance`), never "no records"; Reports
+  fetches an older month's records when you step to it
+  (`loadAttendanceSince`). Every "View all" sheet ends in
   "Load older days" (`widgets/load_older_attendance.dart`), paging 100 at a
   time on (date, record id). Wording (times, hours, "on shift", "no
   clock-out", status words) comes from `data/attendance_labels.dart` - use it
@@ -183,7 +188,11 @@ fills in ~10 days, so anything summed from them under-reports.
   `billRollupFields` in `lib/data/insights.dart` - use it for any new figure.
   The first live write to a month stamps `liveSince`.
 - Reports loads ~13 month docs + ~30 day docs + `monthlyStats/_meta` when it
-  opens (`data/insights_provider.dart`), owner only. Stock, client value,
+  opens (`data/insights_provider.dart`), owner only. Finished months come
+  from the device's cache when this device last read them *after* they
+  ended (`monthCachePlan`; the note is `stylux.reportsSettled.<salonId>` in
+  shared preferences; the backfill reloads fresh). Day docs are always read
+  from the server: a due cleared later changes its bill's day. Stock, client value,
   client details and dues come from data sign-in already loaded (no reads).
 - **Past months:** a one-time "Add your past months" button reads the last
   12 months of bills once and writes their totals into each month doc's
@@ -219,9 +228,18 @@ fills in ~10 days, so anything summed from them under-reports.
   and `groupServices`. A salon's own categories come after the menu's. New
   Bill stays one short screen: "Add services" opens `ServicePickerPage`
   (`service_picker_page.dart`), with All / Gents / Ladies, search, categories
-  down the left (Popular first, from the loaded bills, then Products) and that
-  category's services on the right. It edits New Bill's own selection, so Done
-  and the back arrow both keep picks. A client's gender picks the side. A
+  down the left (Popular first, from the loaded bills) and that
+  category's services on the right. Products are never in it: New Bill has
+  its own "Add products" link (shown once the salon has a product), which
+  opens the same page with `productsOnly: true` - a plain A-Z list with
+  stock left. It edits New Bill's own selection, so Done
+  and the back arrow both keep picks. A client's gender picks the side.
+  New Bill's Services card also has a "Popular" row of one-tap chips
+  (`popularForSide`, ranked by how often each is billed: services
+  *tagged* for the client's side first; if none of those has been billed,
+  untagged services billed to clients of the same gender; no gender on
+  file = the salon's overall favourites. Tap again to remove; a varying
+  price asks first). Hidden when there is nothing to rank. A
   service name is unique only within one category and
   audience, because the menu repeats names ("Regular", "Lotus", "O3+"), so a
   bill line and Reports use `billLineName`: "Regular (Clean Up)" when a name
@@ -239,10 +257,23 @@ fills in ~10 days, so anything summed from them under-reports.
   had loaded the test salon. `cuts-salon` was empty and got the menu on
   2026-11-06 straight into Firestore, at the owner's request (153 services, 37
   categories, 3 package plans). Change it now through Menu > Services.
+  `instyle-salon` was empty and got its printed menu
+  (`assets/menus/instyle.json`: 96 services, 12 categories, no package
+  plans) straight into Firestore on 2026-11-13, at the owner's request.
+  Brand prices (L'Oreal / Schwarzkopf) are separate services; "(Starting)"
+  ladies' prices are `priceVaries` with that price as the lowest.
 - **Services page** (Menu > Services, `OwnerInventoryTab`) has the same shape
   as the pick screen and shares its `MenuRail`: All / Gents / Ladies, search,
-  Products and Low stock, then categories down the left. Rows are plain:
-  name, price, tap to edit.
+  then categories down the left. Rows are plain: name, price, tap to edit.
+  Services only - its "Add" adds a service.
+- **Products page** (Menu > Products, `OwnerInventoryTab(products: true)`,
+  the drawer item carries the low-stock count; Home's low-stock row opens
+  it): one A-Z list, each row with price, a stock pill ("N in stock" /
+  "N left - running low" / "Out of stock") and an Update stock button.
+  All / Running low / Out of stock chips appear only when something is low
+  or out; search only past 8 products. Its "Add" adds a product. Products
+  and services are separate Firestore collections already, so this needed
+  no rules change.
 - **Prepaid packages** (`lib/data/client_package.dart`,
   `owner_packages_page.dart`): "pay X, get services worth Y for Z months".
   The plans on offer are `settings/main.packagePlans`; each sale is a
@@ -271,6 +302,15 @@ fills in ~10 days, so anything summed from them under-reports.
   field, and only once the client has `erasedAt`. Devices that cached the
   bills earlier still hold the old name in their cache, so `loadAppData`
   shows erased clients' bills as "Removed client" regardless.
+- **DPDP notice and access:** Add client shows "Tell the client"
+  (`privacyNoticeText` in `lib/data/privacy_notice.dart`: what is kept, why,
+  and their rights), with "Send this on WhatsApp" once a phone is typed (a
+  wa.me link from the owner's phone). A client's page has a download icon
+  (owner only, not for erased clients) that exports everything held on them -
+  details, every bill line (`loadBillsForCustomer`, not just loaded bills),
+  packages - as CSV (`clientDataRows`, `lib/data/client_data_export.dart`).
+  No rules change. Changing what the app stores about clients means updating
+  both the notice and the export.
 - **WhatsApp consent is recorded:** ticking the box stamps
   `whatsappConsentAt` / `whatsappConsentBy` / `whatsappConsentByName` on the
   customer (shown under the tick), unticking stamps `whatsappOptOutAt`
@@ -278,6 +318,27 @@ fills in ~10 days, so anything summed from them under-reports.
 - **A salon fresh from Add Salon has no branch.** Billing and hiring both
   need one, so `AppDataNotifier.build()` creates a "Main Branch" the first
   time an owner opens such a salon (owner-only; rules forbid anyone else).
+- **Split / later payment** (New Bill, the third payment choice; stored
+  method `PENDING` when nothing is paid): "Cash" and "UPI" boxes for what
+  is paid now, the rest owed. Saved as the bigger part on the bill itself
+  (`splitCounterPlan`) plus the other part as an ordinary
+  `bills/{id}/payments` doc straight after (`recordPayment`, the Dues
+  path), so every total already counts each part under its own method -
+  no new fields, no rules change. Known limit: the automatic WhatsApp
+  receipt fires on bill create and counts only the first part.
+- **GST needs a GSTIN.** Salon Settings > Business has a GSTIN field
+  (`settings/main.gstin`, checked by `data/gstin.dart`: format, state
+  code and the GSTN check character). "Charge GST on bills" only switches
+  on with a valid one, and saving with GST on and no GSTIN is refused with
+  a message (never silently switched off). The GSTIN shows on the bill
+  detail and the WhatsApp bill text. Settings is owner-write, so no rules
+  change. A bill with GST reads as a **tax invoice**: "Tax Invoice",
+  GSTIN, SAC `9997` (`kSalonServiceSac`), the salon address (WhatsApp
+  text), and the tax as CGST + SGST halves (`splitGst`, `halfRateLabel` in
+  `data/gstin.dart`; the halves always add back to the stored tax). Bills
+  store only the total tax - the split is worked out when shown. Not yet:
+  HSN codes for products, IGST for out-of-state, a client GSTIN. The old standalone tax page (`owner_tax_settings.dart`, unused)
+  was removed so GST has one switch.
 - Product SKU is optional in the UI; a blank one gets a generated code.
 - Stored codes (`CASH`, `UPI`, `PENDING`, `RENT`, `MISC`...) are never shown
   raw - use `paymentMethodLabel()` / `expenseCategoryLabel()` in
@@ -285,7 +346,12 @@ fills in ~10 days, so anything summed from them under-reports.
 
 ## UI conventions (owner and employee apps)
 
-- **Look:** deep navy brand on cool slate neutrals; colour is flat and
+- **Look:** calm premium salon: deep navy brand on clean near-white
+  neutral greys (`bgSurface`, `bgSubtle` / `bgMuted` either side, near-black
+  text - the `slate*` names are kept, the values are neutral; a beige/ivory
+  palette was tried and rejected as dated). Use
+  the tokens, not raw hex: a raw cool grey (#F8FAFC, #64748B...) reads as
+  out of place now. Colour is flat and
   sparing (buttons, links, current tab, progress, small icon tiles). No
   gradients, no coloured glows, no rainbow icon tiles - those read as
   AI-generated and were removed on purpose. Amber / red (and muted green
@@ -304,8 +370,8 @@ fills in ~10 days, so anything summed from them under-reports.
   services/products) instead, and there are no discount requests any more
   (`discountRequests` is owner-read-only, no writes). Giving staff any of
   these back needs a rules change first.
-- **One home per job:** the bell on every tab is the Requests inbox
-  (payment requests staff collected); the gear appears only on Home and opens
+- **One home per job:** the bell on every tab is "Payments to confirm"
+  (payments staff collected, waiting for the owner; "Payments I collected" for staff); the gear appears only on Home and opens
   Salon Settings (Business incl. GST/penalty/WhatsApp, Branches); Team has
   visible Attendance and Payroll buttons; Clients has Dues. Don't hide daily
   work behind a gear.
@@ -316,13 +382,43 @@ fills in ~10 days, so anything summed from them under-reports.
 - **No fake buttons:** Call / WhatsApp use real links via
   `widgets/open_link.dart` (web implementation; stub elsewhere). Never ship
   a button that only shows a "Calling..." snackbar.
-- **Client follow-up (Reports > Clients):** green = last visit 30-44
-  days ago, yellow = 45-59, red = 60+ (`recencyBandFor` in
-  `client_retention_report.dart`), each with Call and a ready-written
-  WhatsApp message. Separate from the 21-day dot in the client list,
-  which matches the automatic WhatsApp reminder.
+- **Client follow-up (Reports > Clients):** navy "Due for a visit" =
+  last visit 30-44 days ago, amber "Slipping away" = 45-59, red "At risk"
+  = 60+ (`recencyBandFor` in `client_retention_report.dart`), each with
+  Call and a ready-written WhatsApp message. The client list's 21-day
+  marker (matches the automatic WhatsApp reminder) uses the same scale
+  (`_followUpColors`): grey = due soon, navy from 21 days, amber 45+,
+  red 60+ - so one client never reads red in one place and green in
+  another. Staff with no attendance record today are "Not in yet" (grey),
+  never "Absent", on every layout.
 - **Attendance roster** only saves rows the owner actually marked; an
   unmarked person is "Not in yet", never auto-saved as Absent.
+- **The menu drawer / laptop sidebar is a dark navy panel**
+  (`app_drawer.dart`, `primaryDarker`): salon monogram on top, sections,
+  the signed-in person + log-out icon at the bottom. White text at 85% /
+  70% (icons) / 60% (small text); its icon buttons override the light-page
+  hover tint.
+- **Laptop = side by side, phone = pushed page.** At 960px of content
+  width (`LayoutBuilder`, not `MediaQuery` - the sidebar takes room) New
+  Bill puts payment + Create bill in a right column, Home is two columns,
+  and Clients / Team show the open person beside the list
+  (`OwnerCustomerDetailPage(embedded: true)`, `_detailSections` for staff -
+  one staff design everywhere). Pages pushed over the app (Services,
+  Settings, the service picker) cap their content (960 / 720px).
+- **Type floor and readability:** no text under 12px, muted text is
+  `textMuted` (4.5:1+), tap targets 44px+. Sentence case, never ALL CAPS
+  labels.
+- **Ask before the irreversible or silent:** Mark paid (commission,
+  salary) and switching a WhatsApp message *off* ask first; "Remove from
+  team" sits at the bottom of the staff page. Turning things on is one tap.
+- **Client record:** `notes` (allergies, colour formula; max 1,000 chars,
+  erased with the client) and "Usually with X" - worked out from the
+  client's bills (`usualStylist`), nothing stored. A bill can be sent to
+  the client on WhatsApp from its detail sheet (`billShareText`, a wa.me
+  link from the owner's own phone - not the automatic Cloud Function).
+- **Reports scorecard:** `ReportKpi.trend` (good/bad) sets the colour,
+  `direction` (up/down) the arrow; three `headline` figures lead, the rest
+  are under "More figures".
 - Don't run `dart format` over the big screen files - they aren't formatted
   with it, and it rewrites thousands of unrelated lines.
 

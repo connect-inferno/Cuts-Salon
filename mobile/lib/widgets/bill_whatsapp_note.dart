@@ -37,7 +37,7 @@ class BillWhatsAppNote extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: optedIn ? const Color(0xFFDCFCE7) : const Color(0xFFF1F5F9),
+          color: optedIn ? const Color(0xFFDCFCE7) : AppTheme.bgMuted,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(

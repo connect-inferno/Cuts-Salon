@@ -164,12 +164,12 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                 decoration: InputDecoration(
                   hintText: 'Search name or mobile number',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                  prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: Color(0xFF94A3B8)),
+                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
+                  prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
                       : IconButton(
-                          icon: const Icon(PhosphorIconsRegular.xCircle, size: 18, color: Color(0xFF94A3B8)),
+                          icon: const Icon(PhosphorIconsRegular.xCircle, size: 18, color: AppTheme.slateLight),
                           tooltip: 'Clear search',
                           onPressed: () {
                             _searchController.clear();
@@ -182,15 +182,15 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+                    borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                   ),
                 ),
               ),
@@ -258,7 +258,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   const SizedBox(height: 3),
                   Text(
                     '$staleCount client${staleCount == 1 ? '' : 's'} waiting over 30 days',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFFB45309)),
                   ),
                 ],
               ],
@@ -276,7 +276,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
       ),
       child: const Column(
         children: [
@@ -284,12 +284,12 @@ class _DuesViewState extends ConsumerState<DuesView> {
           SizedBox(height: 10),
           Text(
             'Nobody owes anything',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           SizedBox(height: 4),
           Text(
             'Bills paid with "Pay later" show up here.',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -306,20 +306,20 @@ class _DuesViewState extends ConsumerState<DuesView> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
       ),
       child: const Column(
         children: [
-          Icon(PhosphorIconsRegular.magnifyingGlass, size: 30, color: Color(0xFFCBD5E1)),
+          Icon(PhosphorIconsRegular.magnifyingGlass, size: 30, color: AppTheme.borderStrong),
           SizedBox(height: 10),
           Text(
             'No client matches that search',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           SizedBox(height: 4),
           Text(
             'Only clients with an unpaid balance appear here.',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -334,7 +334,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+        border: Border.all(color: AppTheme.bgMuted, width: 1.2),
         boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
@@ -357,13 +357,13 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   children: [
                     Text(
                       due.customer.name,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 1),
                     Text(
                       due.customer.phone,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Color(0xFF64748B)),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
                     ),
                   ],
                 ),
@@ -377,7 +377,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   ),
                   Text(
                     '${due.unpaidBills.length} bill${due.unpaidBills.length == 1 ? '' : 's'}',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
                   ),
                 ],
               ),
@@ -398,14 +398,14 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   const SizedBox(width: 4),
                   Text(
                     'Oldest bill is ${due.oldestDays} days old',
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
                   ),
                 ],
               ),
             ),
           ],
           const SizedBox(height: 12),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          const Divider(height: 1, color: AppTheme.bgMuted),
           const SizedBox(height: 10),
 
           for (final bill in due.unpaidBills) _buildBillRow(context, ref, bill),
@@ -429,19 +429,19 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   children: [
                     Text(
                       bill.invoiceNumber,
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateMedium),
                     ),
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: partial ? const Color(0xFFF1F4F8) : const Color(0xFFFFFBEB),
+                        color: partial ? AppTheme.bgMuted : const Color(0xFFFFFBEB),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         partial ? 'PART PAID' : 'UNPAID',
                         style: TextStyle(
-                          fontSize: 8.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: partial ? const Color(0xFF3E5F8A) : const Color(0xFFB45309),
                         ),
@@ -454,7 +454,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   partial
                       ? '${_shortDate(bill.createdAt)} • ${_rupees(bill.amountPaid)} of ${_rupees(bill.finalAmount)} paid'
                       : '${_shortDate(bill.createdAt)} • ${_rupees(bill.finalAmount)} total',
-                  style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -462,7 +462,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
           const SizedBox(width: 8),
           Text(
             _rupees(bill.amountDue),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           const SizedBox(width: 8),
           InkWell(
@@ -473,12 +473,12 @@ class _DuesViewState extends ConsumerState<DuesView> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: widget.requestOnly ? const Color(0xFF0F172A) : const Color(0xFF1E3A5F),
+                color: widget.requestOnly ? AppTheme.slateDark : AppTheme.primaryBlue,
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
                 widget.requestOnly ? 'Request' : 'Collect',
-                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
               ),
             ),
           ),
@@ -503,7 +503,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AppDialog(
           icon: PhosphorIconsRegular.paperPlaneTilt,
-          title: 'Request Settlement',
+          title: 'Send to owner to confirm',
           subtitle: '${bill.customerName ?? 'Client'} • ${bill.invoiceNumber}',
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -513,7 +513,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppTheme.bgSubtle,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -521,7 +521,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   children: [
                     const Text(
                       'Outstanding',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight),
                     ),
                     Text(
                       _rupees(bill.amountDue),
@@ -542,8 +542,8 @@ class _DuesViewState extends ConsumerState<DuesView> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'COLLECTED BY',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF64748B)),
+                'Collected by',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
               ),
               const SizedBox(height: 6),
               Row(
@@ -558,9 +558,9 @@ class _DuesViewState extends ConsumerState<DuesView> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           decoration: BoxDecoration(
-                            color: isSel ? const Color(0xFFEEF2F7) : Colors.white,
+                            color: isSel ? AppTheme.primaryLight : Colors.white,
                             border: Border.all(
-                              color: isSel ? const Color(0xFF1E3A5F) : const Color(0xFFE2E8F0),
+                              color: isSel ? AppTheme.primaryBlue : AppTheme.borderSubtle,
                               width: isSel ? 1.6 : 1,
                             ),
                             borderRadius: BorderRadius.circular(10),
@@ -572,7 +572,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: isSel ? const Color(0xFF1E3A5F) : const Color(0xFF64748B),
+                                color: isSel ? AppTheme.primaryBlue : AppTheme.slateLight,
                               ),
                             ),
                           ),
@@ -602,7 +602,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 child: const Text(
                   'The balance stays open until your owner approves this. '
                   'It will show in their pending requests.',
-                  style: TextStyle(fontSize: 11, height: 1.35, color: Color(0xFF92400E)),
+                  style: TextStyle(fontSize: 12, height: 1.35, color: Color(0xFF92400E)),
                 ),
               ),
             ],
@@ -676,7 +676,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppTheme.bgSubtle,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -684,7 +684,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                   children: [
                     const Text(
                       'Outstanding',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight),
                     ),
                     Text(
                       _rupees(bill.amountDue),
@@ -705,8 +705,8 @@ class _DuesViewState extends ConsumerState<DuesView> {
               ),
               const SizedBox(height: 12),
               const Text(
-                'PAID BY',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF64748B)),
+                'Paid by',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
               ),
               const SizedBox(height: 6),
               Row(
@@ -721,9 +721,9 @@ class _DuesViewState extends ConsumerState<DuesView> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           decoration: BoxDecoration(
-                            color: isSel ? const Color(0xFFEEF2F7) : Colors.white,
+                            color: isSel ? AppTheme.primaryLight : Colors.white,
                             border: Border.all(
-                              color: isSel ? const Color(0xFF1E3A5F) : const Color(0xFFE2E8F0),
+                              color: isSel ? AppTheme.primaryBlue : AppTheme.borderSubtle,
                               width: isSel ? 1.6 : 1,
                             ),
                             borderRadius: BorderRadius.circular(10),
@@ -735,7 +735,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: isSel ? const Color(0xFF1E3A5F) : const Color(0xFF64748B),
+                                color: isSel ? AppTheme.primaryBlue : AppTheme.slateLight,
                               ),
                             ),
                           ),

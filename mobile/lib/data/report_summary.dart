@@ -13,14 +13,19 @@ String reportMonthShort(DateTime m) => kReportMonthNames[m.month - 1].substring(
 
 /// "12% more than September", "8% less than September", "Same as
 /// September", or a plain note when last month had nothing to compare with.
-String changeVsLastMonth(double current, double previous, DateTime previousMonth) {
+///
+/// [perDay]: the figures are daily rates (a month still running against a
+/// finished one, as the Overview scorecard compares them) - "12% more a day
+/// than September".
+String changeVsLastMonth(double current, double previous, DateTime previousMonth, {bool perDay = false}) {
   final name = reportMonthName(previousMonth);
   if (previous <= 0) {
     return current <= 0 ? 'Nothing in $name either' : 'Nothing in $name to compare with';
   }
   final pct = ((current - previous) / previous * 100).round();
-  if (pct == 0) return 'Same as $name';
-  return pct > 0 ? '$pct% more than $name' : '${-pct}% less than $name';
+  final day = perDay ? ' a day' : '';
+  if (pct == 0) return perDay ? 'Same per day as $name' : 'Same as $name';
+  return pct > 0 ? '$pct% more$day than $name' : '${-pct}% less$day than $name';
 }
 
 /// Whether [current] is up (1), down (-1) or level (0) on [previous] -

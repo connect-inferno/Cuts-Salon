@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme.dart';
 
 
 /// The bottom bar shared by the owner and employee dashboards.
@@ -74,7 +75,7 @@ class LiquidNavBar extends StatefulWidget {
 }
 
 class _LiquidNavBarState extends State<LiquidNavBar> {
-  static const Color _active = Color(0xFF1E3A5F);
+  static const Color _active = AppTheme.primaryBlue;
   static const Color _idle = Color(0xFF667085);
   static const double _barHeight = 62;
 
@@ -83,7 +84,7 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE4E8EF))),
+        border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
       ),
       child: SafeArea(
         top: false,
@@ -124,12 +125,12 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFFEEF2F7) : Colors.transparent,
+                color: selected ? AppTheme.primaryLight : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Badge(
                 isLabelVisible: item.badgeCount > 0,
-                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 9)),
+                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 12)),
                 backgroundColor: const Color(0xFFDC2626),
                 child: Icon(selected ? item.activeIcon : item.icon, size: 22, color: color),
               ),
@@ -140,7 +141,7 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: color,
               ),

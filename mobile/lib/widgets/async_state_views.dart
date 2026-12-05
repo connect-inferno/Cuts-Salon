@@ -50,11 +50,11 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
                   width: 62,
                   height: 62,
                   decoration: BoxDecoration(
-                    color: Color(0xFF1E3A5F),
+                    color: AppTheme.primaryBlue,
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF1E3A5F).withValues(alpha: 0.18 + (t * 0.22)),
+                        color: AppTheme.primaryBlue.withValues(alpha: 0.18 + (t * 0.22)),
                         blurRadius: 18 + (t * 10),
                         offset: const Offset(0, 6),
                       ),
@@ -71,8 +71,8 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
                 borderRadius: BorderRadius.circular(2),
                 child: const LinearProgressIndicator(
                   minHeight: 3,
-                  backgroundColor: Color(0xFFE2E8F0),
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1E3A5F)),
+                  backgroundColor: AppTheme.borderSubtle,
+                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue),
                 ),
               ),
             ),
@@ -83,7 +83,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF64748B),
+                color: AppTheme.slateLight,
               ),
             ),
           ],

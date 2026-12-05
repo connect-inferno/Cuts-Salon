@@ -16,7 +16,6 @@ import '../../widgets/app_page_header.dart';
 import '../../widgets/app_page_switcher.dart';
 import '../../widgets/app_settings_page.dart';
 import '../../widgets/app_sub_page.dart';
-import '../../widgets/app_dialog.dart';
 import '../../widgets/account_security.dart';
 import '../../widgets/attendance_qr_scanner.dart';
 import '../../widgets/async_state_views.dart';
@@ -101,7 +100,7 @@ String _targetTypeLabel(String type) {
 Widget _statusBadge(String label, Color bg, Color fg) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Text(_readableCode(label), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+      child: Text(_readableCode(label), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
     );
 
 /// Stored codes ("PRESENT", "PENDING", "NOT_STARTED") as words ("Present",
@@ -215,7 +214,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   void _openNotifications(BuildContext context) {
     openAppSubPage(
       context,
-      title: 'Requests',
+      title: 'Payments I collected',
       subtitle: 'Balances you collected and whether your owner confirmed them',
       child: const EmployeePaymentRequestsView(),
     );
@@ -252,7 +251,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     return AppDrawer(
       isModal: isModal,
       title: salonName,
-      subtitle: '${profile.roleTitle} · ${_displayFirstName(profile.name)}',
+      userName: profile.name,
+      userRole: profile.roleTitle.isEmpty ? 'Staff' : profile.roleTitle,
       avatarInitials: profile.name
           .split(' ')
           .where((n) => n.isNotEmpty)
@@ -510,7 +510,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         actions: [
           AppPageAction(
             icon: PhosphorIconsRegular.bell,
-            tooltip: 'Requests',
+            tooltip: 'Payments I collected',
             onTap: () => _openNotifications(context),
           ),
         ],
@@ -537,7 +537,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           ),
           AppPageAction(
             icon: PhosphorIconsRegular.bell,
-            tooltip: 'Requests',
+            tooltip: 'Payments I collected',
             onTap: () => _openNotifications(context),
           ),
         ],
@@ -553,7 +553,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         actions: [
           AppPageAction(
             icon: PhosphorIconsRegular.bell,
-            tooltip: 'Requests',
+            tooltip: 'Payments I collected',
             onTap: () => _openNotifications(context),
           ),
         ],
@@ -632,7 +632,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: AppTheme.bgMuted,
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
@@ -658,7 +658,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 Text(
                   'No target set for this month yet.',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.slateLight,
                   ),
@@ -753,7 +753,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0F172A),
+              color: AppTheme.slateDark,
               letterSpacing: -0.5,
             ),
           ),
@@ -761,7 +761,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               profile.roleTitle,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, fontWeight: FontWeight.w500),
             ),
           ],
           const SizedBox(height: 16),
@@ -774,7 +774,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: AppTheme.bgMuted),
               boxShadow: AppTheme.cardShadow,
             ),
             child: Column(
@@ -807,7 +807,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+                                color: AppTheme.slateDark,
                               ),
                             ),
                             Text(
@@ -816,7 +816,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                                   : isClockedIn
                                       ? 'Since ${_formatTime(todayRecord.clockIn)}'
                                       : 'Clock in when you start',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                             ),
                           ],
                         ),
@@ -932,7 +932,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -952,15 +952,15 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                       children: const [
                         TextSpan(
                           text: 'done',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF64748B),
+                            color: AppTheme.slateLight,
                           ),
                         ),
                       ],
@@ -980,7 +980,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1003,7 +1003,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: AppTheme.bgMuted),
               boxShadow: AppTheme.cardShadow,
             ),
             child: Column(
@@ -1016,7 +1016,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                     // (A "Today" tag sat here even when the bills were
@@ -1032,9 +1032,9 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                       child: Text(
                         'See all (${myBills.length})',
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E3A5F),
+                          color: AppTheme.primaryBlue,
                         ),
                       ),
                     ),
@@ -1044,7 +1044,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
 
                 if (recentBills.isNotEmpty)
                   for (int i = 0; i < recentBills.length; i++) ...[
-                    if (i > 0) const Divider(color: Color(0xFFF1F5F9), height: 16),
+                    if (i > 0) const Divider(color: AppTheme.bgMuted, height: 16),
                     _buildBillItem(recentBills[i], profile.id),
                   ]
                 else
@@ -1052,7 +1052,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                     padding: EdgeInsets.symmetric(vertical: 14),
                     child: Text(
                       'No bills handled yet.',
-                      style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                      style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
                     ),
                   ),
               ],
@@ -1076,7 +1076,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
         boxShadow: AppTheme.cardShadow,
       ),
       child: Column(
@@ -1095,9 +1095,9 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF64748B),
+              color: AppTheme.slateLight,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1122,10 +1122,10 @@ class _EmployeeDashboardTab extends ConsumerWidget {
       children: [
         CircleAvatar(
           radius: 17,
-          backgroundColor: const Color(0xFFEEF2F7),
+          backgroundColor: AppTheme.primaryLight,
           child: Text(
             initials,
-            style: const TextStyle(color: Color(0xFF1E3A5F), fontSize: 11, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: AppTheme.primaryBlue, fontSize: 12, fontWeight: FontWeight.bold),
           ),
         ),
         const SizedBox(width: 10),
@@ -1133,12 +1133,12 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+              Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
               const SizedBox(height: 2),
               Text(
                 serviceNames,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
             ],
           ),
@@ -1146,7 +1146,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(formatInr(myTotal), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+            Text(formatInr(myTotal), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
             const SizedBox(height: 2),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -1162,7 +1162,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 const SizedBox(width: 4),
                 Text(
                   '$time • Paid',
-                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(0xFF10B981)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF10B981)),
                 ),
               ],
             ),
@@ -1369,13 +1369,13 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     if (history.isEmpty)
-                      const Text('No attendance records yet.', style: TextStyle(color: AppTheme.slateLight, fontSize: 12))
+                      const NoRecentAttendance()
                     else
                       ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: history.length > _historyPreview ? _historyPreview : history.length,
-                        separatorBuilder: (context, idx) => const Divider(color: Color(0xFFF1F5F9), height: 16),
+                        separatorBuilder: (context, idx) => const Divider(color: AppTheme.bgMuted, height: 16),
                         itemBuilder: (context, idx) => _historyRow(history[idx]),
                       ),
                   ],
@@ -1411,7 +1411,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
               Text(
                 times ?? 'Marked by the owner',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   color: times != null && times.endsWith('no clock-out') ? AppTheme.accentAmber : AppTheme.slateLight,
                 ),
               ),
@@ -1456,7 +1456,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
                       controller: scrollCtrl,
                       padding: const EdgeInsets.only(bottom: 24),
                       itemCount: all.length + 1,
-                      separatorBuilder: (_, __) => const Divider(color: Color(0xFFF1F5F9), height: 16),
+                      separatorBuilder: (_, __) => const Divider(color: AppTheme.bgMuted, height: 16),
                       itemBuilder: (_, idx) => idx == all.length ? const LoadOlderAttendance() : _historyRow(all[idx]),
                     );
                   },
@@ -1488,7 +1488,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
           children: [
             Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: fg)),
             const SizedBox(height: 2),
-            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
           ],
         ),
       ),
@@ -1616,15 +1616,15 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppTheme.borderSubtle),
             ),
             child: TextField(
               onChanged: (val) => setState(() => _searchQuery = val),
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
               decoration: const InputDecoration(
                 hintText: 'Search name or mobile number',
-                hintStyle: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: Color(0xFF94A3B8)),
+                hintStyle: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                 isDense: true,
@@ -1653,21 +1653,21 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppTheme.borderSubtle),
               ),
               child: const Column(
                 children: [
-                  Icon(PhosphorIconsRegular.usersThree, size: 34, color: Color(0xFFCBD5E1)),
+                  Icon(PhosphorIconsRegular.usersThree, size: 34, color: AppTheme.borderStrong),
                   SizedBox(height: 10),
                   Text(
                     'No clients yet.',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: AppTheme.slateLight, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   SizedBox(height: 3),
                   Text(
                     'Clients you bill appear here, with the visits you handled.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                    style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
                   ),
                 ],
               ),
@@ -1677,14 +1677,14 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: AppTheme.borderSubtle),
                 boxShadow: AppTheme.cardShadow,
               ),
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   for (int i = 0; i < filtered.length; i++) ...[
-                    if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+                    if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
                     _clientRow(context, filtered[i], i, myBills[filtered[i].id] ?? const []),
                   ],
                 ],
@@ -1734,7 +1734,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       value,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     ),
                   ),
                 ),
@@ -1745,7 +1745,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
             ),
           ],
         ),
@@ -1762,16 +1762,16 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEEF2F7) : Colors.white,
+          color: isSelected ? AppTheme.primaryLight : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? const Color(0xFF1E3A5F) : const Color(0xFFE2E8F0)),
+          border: Border.all(color: isSelected ? AppTheme.primaryBlue : AppTheme.borderSubtle),
         ),
         child: Text(
           '$label ($count)',
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? const Color(0xFF1E3A5F) : const Color(0xFF64748B),
+            color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
           ),
         ),
       ),
@@ -1779,8 +1779,8 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
   }
 
   Widget _clientRow(BuildContext context, Customer c, int idx, List<Bill> myBills) {
-    const avatarBgs = [Color(0xFFEEF2F7), Color(0xFFFEF3C7), Color(0xFFF1F4F8), Color(0xFFDCE4EF), Color(0xFFF1F4F8)];
-    const avatarFgs = [Color(0xFF1E3A5F), Color(0xFFD97706), Color(0xFF3E5F8A), Color(0xFF2F4E79), Color(0xFF3E5F8A)];
+    const avatarBgs = [AppTheme.primaryLight, Color(0xFFFEF3C7), AppTheme.bgMuted, AppTheme.primarySoft, AppTheme.bgMuted];
+    const avatarFgs = [AppTheme.primaryBlue, Color(0xFFD97706), Color(0xFF3E5F8A), Color(0xFF2F4E79), Color(0xFF3E5F8A)];
     final bg = avatarBgs[idx % avatarBgs.length];
     final fg = avatarFgs[idx % avatarFgs.length];
 
@@ -1819,7 +1819,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                     Flexible(
                       child: Text(
                         c.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF0F172A)),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -1831,19 +1831,19 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                 const SizedBox(height: 3),
                 Row(
                   children: [
-                    const Icon(PhosphorIconsRegular.phone, size: 11, color: Color(0xFF94A3B8)),
+                    const Icon(PhosphorIconsRegular.phone, size: 11, color: AppTheme.slateLight),
                     const SizedBox(width: 4),
                     Text(
                       c.phone,
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 11, color: Color(0xFF94A3B8)),
+                    const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 11, color: AppTheme.slateLight),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         _lastHandled(myBills),
-                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
+                        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w500),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -1862,12 +1862,12 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               // claiming credit for someone else's work.
               Text(
                 formatInr(_myRevenueFor(myBills)),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
               ),
               const SizedBox(height: 2),
               Text(
                 '${myBills.length} visit${myBills.length == 1 ? '' : 's'}',
-                style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
+                style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -1927,20 +1927,19 @@ class _MyClientHistoryView extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF2F7),
+              color: AppTheme.primaryLight,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFDCE4EF)),
+              border: Border.all(color: AppTheme.primarySoft),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'BILLED BY YOU',
+                  'Billed by you',
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: Color(0xFF1E3A5F),
+                    color: AppTheme.primaryBlue,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1950,13 +1949,13 @@ class _MyClientHistoryView extends StatelessWidget {
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.6,
-                    color: Color(0xFF0F2440),
+                    color: AppTheme.primaryDarker,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Across ${bills.length} visit${bills.length == 1 ? '' : 's'} · ${customer.phone}',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                 ),
               ],
             ),
@@ -1964,7 +1963,7 @@ class _MyClientHistoryView extends StatelessWidget {
           const SizedBox(height: 16),
           const Text(
             'Visits you handled',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF64748B)),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 10),
           for (final bill in bills) ...[
@@ -1991,7 +1990,7 @@ class _MyClientHistoryView extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2006,19 +2005,19 @@ class _MyClientHistoryView extends StatelessWidget {
                       bill.invoiceNumber,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       _formatDate(bill.createdAt),
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
               ),
               Text(
                 '\u20B9${myTotal.toStringAsFixed(0)}',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
               ),
             ],
           ),
@@ -2028,19 +2027,19 @@ class _MyClientHistoryView extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
                 children: [
-                  const Icon(PhosphorIconsRegular.dotOutline, size: 13, color: Color(0xFFCBD5E1)),
+                  const Icon(PhosphorIconsRegular.dotOutline, size: 13, color: AppTheme.borderStrong),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       item.serviceName ?? item.productName ?? 'Item',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475467), fontWeight: FontWeight.w600),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.slateMedium, fontWeight: FontWeight.w600),
                     ),
                   ),
                   Text(
                     '\u20B9${(item.unitPrice * item.quantity - item.discountAmount).toStringAsFixed(0)}',
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -2049,7 +2048,7 @@ class _MyClientHistoryView extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'Shared bill \u2014 \u20B9${bill.finalAmount.toStringAsFixed(0)} in total, including a colleague\'s lines.',
-              style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, fontStyle: FontStyle.italic),
             ),
           ],
         ],
@@ -2389,7 +2388,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
           // no way to open it, beside "Pay Period Active".)
           Text(
             '$currentMonthName ${now.year} so far',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 10),
 
@@ -2412,7 +2411,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF475467),
+                    color: AppTheme.slateMedium,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -2425,7 +2424,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E3A5F),
+                        color: AppTheme.primaryBlue,
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -2440,7 +2439,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         child: Text(
                           'Target ${_inr(activeTarget.targetValue)}',
                           style: const TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF10B981),
                           ),
@@ -2450,7 +2449,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Divider(color: Color(0xFFE2E8F0), height: 1),
+                const Divider(color: AppTheme.borderSubtle, height: 1),
                 const SizedBox(height: 14),
 
                 // Base Retainer Row
@@ -2462,9 +2461,9 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppTheme.borderSubtle),
                       ),
-                      child: const Icon(PhosphorIconsRegular.wallet, size: 16, color: Color(0xFF1E3A5F)),
+                      child: const Icon(PhosphorIconsRegular.wallet, size: 16, color: AppTheme.primaryBlue),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -2473,7 +2472,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF334155),
+                          color: AppTheme.slateMedium,
                         ),
                       ),
                     ),
@@ -2482,7 +2481,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                   ],
@@ -2498,9 +2497,9 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: AppTheme.borderSubtle),
                       ),
-                      child: const Icon(PhosphorIconsRegular.trendUp, size: 16, color: Color(0xFF1E3A5F)),
+                      child: const Icon(PhosphorIconsRegular.trendUp, size: 16, color: AppTheme.primaryBlue),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -2512,14 +2511,14 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF334155),
+                              color: AppTheme.slateMedium,
                             ),
                           ),
                           Text(
                             '${profile.serviceCommissionPct.toStringAsFixed(0)}% on services, ${profile.productCommissionPct.toStringAsFixed(0)}% on products',
                             style: const TextStyle(
-                              fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              fontSize: 12,
+                              color: AppTheme.textMuted,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -2531,7 +2530,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E3A5F),
+                        color: AppTheme.primaryBlue,
                       ),
                     ),
                   ],
@@ -2550,7 +2549,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppTheme.bgMuted),
                     boxShadow: AppTheme.cardShadow,
                   ),
                   child: Column(
@@ -2562,10 +2561,10 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: const BoxDecoration(
-                              color: Color(0xFFEEF2F7),
+                              color: AppTheme.primaryLight,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(PhosphorIconsRegular.scissors, size: 14, color: Color(0xFF1E3A5F)),
+                            child: const Icon(PhosphorIconsRegular.scissors, size: 14, color: AppTheme.primaryBlue),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2576,7 +2575,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                             child: Text(
                               '${profile.serviceCommissionPct.toStringAsFixed(0)}%',
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF10B981),
                               ),
@@ -2590,7 +2589,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.slateLight,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2599,15 +2598,15 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'From ${_inr(serviceBillings)} of services',
                         style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF94A3B8),
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
                         ),
                       ),
                     ],
@@ -2621,7 +2620,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
+                    border: Border.all(color: AppTheme.bgMuted),
                     boxShadow: AppTheme.cardShadow,
                   ),
                   child: Column(
@@ -2641,15 +2640,15 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEEF2F7),
+                              color: AppTheme.primaryLight,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               '${profile.productCommissionPct.toStringAsFixed(0)}%',
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E3A5F),
+                                color: AppTheme.primaryBlue,
                               ),
                             ),
                           ),
@@ -2661,7 +2660,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.slateLight,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2670,15 +2669,15 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         'From ${_inr(productBillings)} of products',
                         style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF94A3B8),
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
                         ),
                       ),
                     ],
@@ -2701,15 +2700,15 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.slateDark,
                     ),
                   ),
                   SizedBox(height: 2),
                   Text(
                     'Salary slips your owner has made',
                     style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                      color: AppTheme.slateLight,
                     ),
                   ),
                 ],
@@ -2733,7 +2732,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E3A5F),
+                        color: AppTheme.primaryBlue,
                       ),
                     ),
                   ),
@@ -2749,7 +2748,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: AppTheme.bgMuted),
               boxShadow: AppTheme.cardShadow,
             ),
             child: payouts.isEmpty
@@ -2759,17 +2758,17 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                     padding: EdgeInsets.symmetric(vertical: 22),
                     child: Column(
                       children: [
-                        Icon(PhosphorIconsRegular.receipt, size: 28, color: Color(0xFFCBD5E1)),
+                        Icon(PhosphorIconsRegular.receipt, size: 28, color: AppTheme.borderStrong),
                         SizedBox(height: 10),
                         Text(
                           'No salary slips yet',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                         ),
                         SizedBox(height: 3),
                         Text(
                           'Statements appear here once your owner finalises a month.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
                       ],
                     ),
@@ -2777,7 +2776,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                 : Column(
                     children: [
                       for (int i = 0; i < payouts.length && i < 6; i++) ...[
-                        if (i > 0) const Divider(color: Color(0xFFF1F5F9), height: 18),
+                        if (i > 0) const Divider(color: AppTheme.bgMuted, height: 18),
                         _buildPayoutRow(
                           '${monthFullNames[payouts[i].month - 1]} ${payouts[i].year}',
                           payouts[i].status,
@@ -2809,14 +2808,14 @@ class _EmployeeSalaryTab extends ConsumerWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: paid ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+            color: paid ? const Color(0xFFECFDF5) : AppTheme.bgMuted,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
             child: Icon(
               paid ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.hourglass,
               size: 18,
-              color: paid ? const Color(0xFF10B981) : const Color(0xFF64748B),
+              color: paid ? const Color(0xFF10B981) : AppTheme.slateLight,
             ),
           ),
         ),
@@ -2835,7 +2834,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                   ),
@@ -2843,15 +2842,15 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: paid ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                      color: paid ? const Color(0xFFECFDF5) : AppTheme.bgMuted,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       paid ? 'PAID' : 'DRAFT',
                       style: TextStyle(
-                        fontSize: 8.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: paid ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                        color: paid ? const Color(0xFF10B981) : AppTheme.slateLight,
                       ),
                     ),
                   ),
@@ -2860,7 +2859,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
               const SizedBox(height: 2),
               Text(
                 paid ? 'Settled' : 'Not yet paid',
-                style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
             ],
           ),
@@ -2871,7 +2870,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0F172A),
+            color: AppTheme.slateDark,
           ),
         ),
         // The download button that used to sit here downloaded nothing -
@@ -2907,20 +2906,19 @@ class _AllPayoutsView extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF2F7),
+              color: AppTheme.primaryLight,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFDCE4EF)),
+              border: Border.all(color: AppTheme.primarySoft),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'PAID OUT TO DATE',
+                  'Paid out to date',
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: Color(0xFF1E3A5F),
+                    color: AppTheme.primaryBlue,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -2930,13 +2928,13 @@ class _AllPayoutsView extends StatelessWidget {
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.6,
-                    color: Color(0xFF0F2440),
+                    color: AppTheme.primaryDarker,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Across ${payouts.length} statement${payouts.length == 1 ? '' : 's'}. Drafts are not counted.',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                 ),
               ],
             ),
@@ -2947,12 +2945,12 @@ class _AllPayoutsView extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
+              border: Border.all(color: AppTheme.bgMuted),
             ),
             child: Column(
               children: [
                 for (int i = 0; i < payouts.length; i++) ...[
-                  if (i > 0) const Divider(color: Color(0xFFF1F5F9), height: 18),
+                  if (i > 0) const Divider(color: AppTheme.bgMuted, height: 18),
                   _payoutRow(payouts[i]),
                 ],
               ],
@@ -2973,14 +2971,14 @@ class _AllPayoutsView extends StatelessWidget {
             children: [
               Text(
                 '${kMonthFullNames[r.month - 1]} ${r.year}',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
               ),
               const SizedBox(height: 2),
               Text(
                 'Base \u20B9${r.baseSalary.toStringAsFixed(0)} · '
                 'Commission \u20B9${r.commissionEarned.toStringAsFixed(0)}'
                 '${r.deductions > 0 ? ' · Deductions \u20B9${r.deductions.toStringAsFixed(0)}' : ''}',
-                style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
             ],
           ),
@@ -2991,15 +2989,15 @@ class _AllPayoutsView extends StatelessWidget {
           children: [
             Text(
               '\u20B9${r.totalPaid.toStringAsFixed(0)}',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
             ),
             const SizedBox(height: 2),
             Text(
               paid ? 'Paid' : 'Draft',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: paid ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                color: paid ? const Color(0xFF10B981) : AppTheme.textMuted,
               ),
             ),
           ],
@@ -3083,7 +3081,7 @@ class TargetHeroCard extends StatelessWidget {
                 ),
                 child: const Text(
                   'Active',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
                 ),
               ),
             ],
@@ -3143,7 +3141,7 @@ class TargetHeroCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
             const SizedBox(height: 2),
             Text(
               value,
@@ -3197,22 +3195,22 @@ class _EmployeeTargetTab extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: AppTheme.borderSubtle),
                   ),
                   padding: const EdgeInsets.all(32.0),
                   child: const Center(
                     child: Column(
                       children: [
-                        Icon(PhosphorIconsRegular.flag, size: 38, color: Color(0xFFCBD5E1)),
+                        Icon(PhosphorIconsRegular.flag, size: 38, color: AppTheme.borderStrong),
                         SizedBox(height: 12),
                         Text(
                           'No sales targets set yet.',
-                          style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 13),
+                          style: TextStyle(color: AppTheme.slateLight, fontWeight: FontWeight.w600, fontSize: 13),
                         ),
                         SizedBox(height: 4),
                         Text(
                           'Your owner can set one from your staff page.',
-                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                          style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
                         ),
                       ],
                     ),
@@ -3224,11 +3222,11 @@ class _EmployeeTargetTab extends StatelessWidget {
                   children: [
                     const Text(
                       'All Targets',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     ),
                     Text(
                       '$achieved of ${targets.length} achieved',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF94A3B8)),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textMuted),
                     ),
                   ],
                 ),
@@ -3266,7 +3264,7 @@ class _EmployeeTargetTab extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
       padding: const EdgeInsets.all(16.0),
@@ -3289,14 +3287,14 @@ class _EmployeeTargetTab extends StatelessWidget {
                   children: [
                     Text(
                       _targetTypeLabel(target.type),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF0F172A)),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 1),
                     Text(
                       '${_formatDate(target.startDate)} - ${_formatDate(target.endDate)}',
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w500),
+                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 12, fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
@@ -3314,7 +3312,7 @@ class _EmployeeTargetTab extends StatelessWidget {
                 children: [
                   const Text(
                     'Achieved',
-                    style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -3328,12 +3326,12 @@ class _EmployeeTargetTab extends StatelessWidget {
                 children: [
                   const Text(
                     'Target',
-                    style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8), fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _fmt(target.type, target.targetValue),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                   ),
                 ],
               ),
@@ -3345,7 +3343,7 @@ class _EmployeeTargetTab extends StatelessWidget {
             child: LinearProgressIndicator(
               value: target.progressFraction.clamp(0.0, 1.0),
               minHeight: 7,
-              backgroundColor: const Color(0xFFF1F5F9),
+              backgroundColor: AppTheme.bgMuted,
               valueColor: AlwaysStoppedAnimation<Color>(statusColor),
             ),
           ),
@@ -3354,7 +3352,7 @@ class _EmployeeTargetTab extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               '${(target.progressFraction * 100).toStringAsFixed(0)}% completed',
-              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF94A3B8)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.textMuted),
             ),
           ),
         ],
@@ -3459,13 +3457,13 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
                         const SizedBox(width: 8),
                         _statusBadge(
                           isClockedIn ? '● Active' : '○ Off Duty',
-                          isClockedIn ? AppTheme.accentGreenBg : const Color(0xFFF1F5F9),
+                          isClockedIn ? AppTheme.accentGreenBg : AppTheme.bgMuted,
                           isClockedIn ? AppTheme.accentGreen : AppTheme.slateLight,
                         ),
                       ],
                     ),
                     const SizedBox(height: 18),
-                    const Divider(color: Color(0xFFF1F5F9)),
+                    const Divider(color: AppTheme.bgMuted),
                     const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -3486,56 +3484,6 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
               // Password and legal: the same card the owner's profile uses
               // (change password, reset link, privacy policy, disclaimer).
               const AccountAndLegalCard(),
-
-              const SizedBox(height: 16),
-
-
-              const SizedBox(height: 16),
-
-              // Logout
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (ctx) => AppDialog(
-                        icon: PhosphorIconsRegular.signOut,
-                        iconColor: AppTheme.accentRed,
-                        iconBackground: AppTheme.accentRedBg,
-                        title: 'Confirm Logout',
-                        child: const Text(
-                          'Are you sure you want to end your current session?',
-                          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium),
-                        ),
-                        actions: AppDialogActions(
-                          submitLabel: 'Log Out',
-                          submitColor: AppTheme.accentRed,
-                          onCancel: () => Navigator.pop(ctx),
-                          onSubmit: () {
-                            Navigator.pop(ctx);
-                            // Unwind any pushed settings/sub-pages first.
-                            // Logging out only swaps the route GoRouter owns
-                            // underneath; a page pushed imperatively on top
-                            // of it stays there, so the user would be left
-                            // staring at a settings screen for an account
-                            // they are no longer signed in to.
-                            Navigator.of(context).popUntil((r) => r.isFirst);
-                            ref.read(authControllerProvider.notifier).logout();
-                          },
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(PhosphorIconsRegular.signOut, size: 18, color: AppTheme.accentRed),
-                  label: const Text('Log Out of Account', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.accentRed)),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: AppTheme.accentRed.withValues(alpha: 0.3)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
               const SizedBox(height: 32),
             ],
           ),
@@ -3549,7 +3497,7 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
       children: [
         Text(val, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
+        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
       ],
     );
   }

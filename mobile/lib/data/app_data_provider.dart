@@ -103,7 +103,9 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // firestore.rules.
     if (auth.isOwner) _watchTodayStats();
     _watchNewBills();
-    _olderAttendanceExhausted = loaded.attendance.length < SalonFirestore.attendanceFirstPage;
+    // Sign-in loads a date window now, not a count, so a short list doesn't
+    // mean there is nothing older - "Load older days" finds out by asking.
+    _olderAttendanceExhausted = false;
     return loaded;
   }
 
@@ -223,7 +225,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     state = await AsyncValue.guard(() => _loadAll(auth));
     final reloaded = state.value;
     if (reloaded != null) {
-      _olderAttendanceExhausted = reloaded.attendance.length < SalonFirestore.attendanceFirstPage;
+      _olderAttendanceExhausted = false;
     }
   }
 
@@ -446,6 +448,14 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   /// Returns the created client so a caller that opened the form mid-flow
   /// (the billing customer picker) can select them straight away instead of
   /// making the user find the name they just typed.
+  /// Notes as stored: trimmed, null when empty, and capped so a pasted
+  /// essay can't bloat the client document every device downloads.
+  static String? _cleanNotes(String? notes) {
+    final t = (notes ?? '').trim();
+    if (t.isEmpty) return null;
+    return t.length > 1000 ? t.substring(0, 1000) : t;
+  }
+
   Future<Customer> addCustomer({
     required String name,
     required String phone,
@@ -455,6 +465,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? registeredAtBranchId,
     String? birthday,
     bool whatsappOptIn = false,
+    String? notes,
   }) async {
     _requireOwner();
     _checkBirthday(birthday);
@@ -482,6 +493,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       createdByName: creator?.name ?? auth.name,
       birthday: birthday,
       whatsappOptIn: whatsappOptIn,
+      notes: _cleanNotes(notes),
     ));
     final created = customerFromFS(createdFS);
     final current = state.value;
@@ -500,6 +512,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? gender,
     String? birthday,
     required bool whatsappOptIn,
+    String? notes,
   }) async {
     _requireOwner();
     final current = state.value;
@@ -530,6 +543,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       'gender': gender,
       'birthday': birthday,
       'whatsappOptIn': whatsappOptIn,
+      'notes': _cleanNotes(notes),
       ...consent.changes,
     });
     final updated = Customer(
@@ -538,7 +552,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       phone: trimmedPhone,
       email: cleanEmail,
       gender: gender,
-      notes: existing.notes,
+      notes: _cleanNotes(notes),
       isVip: existing.isVip,
       branchId: existing.branchId,
       createdAt: existing.createdAt,
@@ -1582,15 +1596,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         oldest = a;
       }
     }
-    if (oldest == null) {
-      _olderAttendanceExhausted = true;
-      return 0;
-    }
-
+    // Nothing loaded (no attendance since the sign-in window began): ask
+    // for the days before the window instead of continuing from a record.
     final page = await _fs.listAttendance(
       employeeId: selfId,
       limit: pageSize,
-      after: (date: oldest.date!, id: oldest.id),
+      after: oldest == null ? null : (date: oldest.date!, id: oldest.id),
+      before: oldest == null ? SalonFirestore.attendanceWindowStart(DateTime.now()) : null,
     );
     if (page.length < pageSize) _olderAttendanceExhausted = true;
 
@@ -1601,6 +1613,21 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final added = page.where((r) => !known.contains(r.id)).map(attendanceFromFS).toList();
     state = AsyncData(latest.copyWith(attendance: [...latest.attendance, ...added]));
     return added.length;
+  }
+
+  /// Pages older attendance in until everything from [from] is loaded -
+  /// Reports calls it when a month before the sign-in window is shown, so
+  /// that month's hours aren't counted from nothing. Costs reads only when
+  /// someone looks at an old month, and only once per session.
+  Future<void> loadAttendanceSince(DateTime from) async {
+    for (var guard = 0; guard < 20; guard++) {
+      final loaded = state.value?.attendance ?? const <AttendanceRecord>[];
+      final dates = loaded.map((a) => a.date).whereType<DateTime>();
+      final oldest = dates.isEmpty ? null : dates.reduce((a, b) => a.isBefore(b) ? a : b);
+      if (oldest != null && !oldest.isAfter(from)) return;
+      if (_olderAttendanceExhausted) return;
+      if (await loadOlderAttendance(pageSize: 200) == 0 && _olderAttendanceExhausted) return;
+    }
   }
 
   // clockIn/clockOut/markAttendance each touch exactly one doc id
