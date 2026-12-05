@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
+import '../../../data/client_retention.dart';
 import '../../../data/models.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/async_state_views.dart';
+import '../../../widgets/ds.dart';
 
 /// The archived-client list, as a section of Client Settings.
 ///
@@ -31,17 +33,109 @@ class OwnerArchivedClientsView extends ConsumerWidget {
       ),
       data: (state) {
         final archived = state.archivedCustomers;
-        if (archived.isEmpty) {
+        final due = clientsPastRetention(
+          [...state.customers, ...archived],
+          state.clientPackages,
+          DateTime.now(),
+        ).length;
+        if (archived.isEmpty && due == 0) {
           return const _EmptyArchive();
         }
 
-        return ListView.separated(
+        return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-          itemCount: archived.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
-          itemBuilder: (context, i) => _ArchivedRow(customer: archived[i]),
+          children: [
+            if (due > 0) ...[_RetentionCard(count: due), const SizedBox(height: 16)],
+            for (final c in archived) ...[_ArchivedRow(customer: c), const SizedBox(height: 10)],
+          ],
         );
       },
+    );
+  }
+}
+
+/// Clients gone for [kClientRetentionYears] years: one confirmed tap erases
+/// their personal details (DPDP - keep data only while it's needed). Never
+/// automatic, because it can't be undone.
+class _RetentionCard extends ConsumerStatefulWidget {
+  const _RetentionCard({required this.count});
+  final int count;
+
+  @override
+  ConsumerState<_RetentionCard> createState() => _RetentionCardState();
+}
+
+class _RetentionCardState extends ConsumerState<_RetentionCard> {
+  bool _busy = false;
+
+  String get _who => widget.count == 1 ? '1 client' : '${widget.count} clients';
+
+  Future<void> _erase() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        icon: PhosphorIconsRegular.eraser,
+        title: 'Erase $_who?',
+        child: const Text(
+          'Their name, phone, email, birthday and notes are removed for good. '
+          'Their bills stay, under "Removed client". This cannot be undone.',
+          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
+        ),
+        actions: AppDialogActions(
+          submitLabel: 'Erase',
+          submitColor: AppTheme.accentRed,
+          onCancel: () => Navigator.pop(ctx, false),
+          onSubmit: () => Navigator.pop(ctx, true),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final n = await ref.read(appDataProvider.notifier).eraseClientsPastRetention();
+      messenger.showSnackBar(SnackBar(content: Text(n == 1 ? '1 client erased.' : '$n clients erased.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text("Couldn't finish: $e"), backgroundColor: AppTheme.accentRed));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DsCard(
+      key: const Key('retentionCard'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "$_who haven't visited in $kClientRetentionYears years",
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'The law asks you to keep personal details only while you need them. '
+            'Erase theirs - bills are kept. Clients who owe money or have package '
+            'credit are left alone.',
+            style: TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('eraseRetention'),
+            onPressed: _busy ? null : _erase,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.accentRed,
+              side: const BorderSide(color: AppTheme.borderStrong),
+              minimumSize: const Size(0, 44),
+            ),
+            icon: _busy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(PhosphorIconsRegular.eraser, size: 16),
+            label: Text('Erase their details'),
+          ),
+        ],
+      ),
     );
   }
 }

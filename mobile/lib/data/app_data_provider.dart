@@ -17,6 +17,7 @@ import 'birthday.dart';
 import 'salary_provider.dart';
 import 'models.dart';
 import 'client_package.dart';
+import 'client_retention.dart';
 import 'service_menu.dart';
 import 'phone.dart';
 import 'whatsapp_tasks.dart';
@@ -709,6 +710,35 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final auth = ref.read(authControllerProvider);
     await _fs.eraseCustomer(id, byId: auth.userId ?? '');
     await refresh();
+  }
+
+  /// The retention clean-up: erases every client [clientsPastRetention]
+  /// finds (archiving first, as the one-at-a-time erase needs), then reloads
+  /// once. Worked out again here from the live snapshot rather than trusted
+  /// from the screen. Returns how many were erased; a failure part-way
+  /// leaves the rest for next time, and a half-done one shows "Finish
+  /// erasing" like any other.
+  Future<int> eraseClientsPastRetention() async {
+    _requireOwner();
+    final current = state.value;
+    if (current == null) throw Exception('Not ready yet - try again in a moment');
+    final due = clientsPastRetention(
+      [...current.customers, ...current.archivedCustomers],
+      current.clientPackages,
+      DateTime.now(),
+    );
+    final byId = ref.read(authControllerProvider).userId ?? '';
+    var done = 0;
+    try {
+      for (final c in due) {
+        if (!c.archived) await _fs.updateCustomer(c.id, {'archived': true});
+        await _fs.eraseCustomer(c.id, byId: byId);
+        done++;
+      }
+    } finally {
+      if (done > 0) await refresh();
+    }
+    return done;
   }
 
   // On-demand, not part of AppData - a customer's full visit history isn't
