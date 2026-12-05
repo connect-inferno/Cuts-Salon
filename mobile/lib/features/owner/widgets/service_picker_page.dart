@@ -9,7 +9,7 @@ import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_page_header.dart';
-import 'owner_billing_inventory_expenses_tab.dart' show showAddServiceDialog;
+import 'owner_billing_inventory_expenses_tab.dart' show showAddServiceDialog, showAddProductDialog;
 
 const String _popular = '__popular';
 const String _products = '__products';
@@ -134,7 +134,7 @@ class MenuRail extends StatelessWidget {
                         child: Text(
                           '${entry.count}',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
                         ),
                       ),
                   ],
@@ -213,8 +213,13 @@ class ServicePickerPage extends ConsumerStatefulWidget {
   final Map<String, double> prices;
   final Map<String, int> products;
   final VoidCallback onChanged;
+  /// New Bill's "Add products": the salon's products with their stock and a
+  /// quantity each, instead of the service menu. They used to share this
+  /// screen as one more category, easy to miss.
+  final bool productsOnly;
 
   const ServicePickerPage({
+    this.productsOnly = false,
     super.key,
     required this.clientName,
     required this.audience,
@@ -279,15 +284,12 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final groups = groupServices(shown);
     final popular = popularServices(state.bills, shown);
 
-    // Products sit near the top: below every category they were out of sight.
+    // Services only - products have their own picker (productsOnly).
     final entries = [
       if (popular.isNotEmpty) _popular,
-      if (state.inventory.isNotEmpty) _products,
       for (final g in groups) g.name,
     ];
-    // Opens on services even when Products is first: that's what most bills
-    // are for.
-    final opening = entries.where((e) => e != _products).firstOrNull ?? entries.firstOrNull;
+    final opening = entries.firstOrNull;
     final current = entries.contains(_entry) ? _entry : opening;
 
     return Scaffold(
@@ -296,75 +298,95 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppPageHeader(
-            title: 'Add services',
+            title: widget.productsOnly ? 'Add products' : 'Add services',
             subtitle: widget.clientName,
             leading: AppPageLeading.back,
             actions: [
               AppPageAction(
                 icon: PhosphorIconsBold.plus,
                 label: 'New',
-                tooltip: 'Add a new service to the menu',
-                onTap: () => showAddServiceDialog(context, ref, state.categories, audience: _audience),
+                tooltip: widget.productsOnly ? 'Add a new product' : 'Add a new service to the menu',
+                onTap: () => widget.productsOnly
+                    ? showAddProductDialog(context, ref)
+                    : showAddServiceDialog(context, ref, state.categories, audience: _audience),
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AudienceChoice(
-                  value: _audience,
-                  options: const [(null, 'All'), (kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies')],
-                  onChanged: (audience) {
-                    setState(() => _audience = audience);
-                    widget.onAudienceChanged(audience);
-                  },
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'Search services and products',
-                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                    prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(PhosphorIconsRegular.x, size: 16),
-                            onPressed: () => setState(_search.clear),
-                          ),
+          // On a laptop the rows were a screen wide, name at one edge and
+          // price at the other; the header stays full width.
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!widget.productsOnly) ...[
+                        AudienceChoice(
+                          value: _audience,
+                          options: const [(null, 'All'), (kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies')],
+                          onChanged: (audience) {
+                            setState(() => _audience = audience);
+                            widget.onAudienceChanged(audience);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      TextField(
+                        controller: _search,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: widget.productsOnly ? 'Search products' : 'Search services',
+                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                          prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18),
+                          suffixIcon: query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear search',
+                                  icon: const Icon(PhosphorIconsRegular.x, size: 16),
+                                  onPressed: () => setState(_search.clear),
+                                ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+                const Divider(height: 1, color: AppTheme.borderSubtle),
+                Expanded(
+                  child: widget.productsOnly
+                      ? _buildProductList(state, query)
+                      : query.isNotEmpty
+                      ? _buildSearchResults(state, shown, query)
+                      : entries.isEmpty
+                          ? const _Empty('Nothing on this side of the menu yet.')
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  width: MediaQuery.sizeOf(context).width >= 900 ? 180 : 116, // fits names on a laptop
+                                  child: MenuRail(
+                                    entries: _railEntries(entries, groups),
+                                    selected: current!,
+                                    onSelected: (entry) => setState(() => _entry = entry),
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+                                Expanded(child: _buildList(state, current, groups, popular)),
+                              ],
+                            ),
+                ),
+                _buildDock(state),
+                  ],
+                ),
+              ),
             ),
           ),
-          const Divider(height: 1, color: AppTheme.borderSubtle),
-          Expanded(
-            child: query.isNotEmpty
-                ? _buildSearchResults(state, shown, query)
-                : entries.isEmpty
-                    ? const _Empty('Nothing on this side of the menu yet.')
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            width: 116,
-                            child: MenuRail(
-                              entries: _railEntries(entries, groups),
-                              selected: current!,
-                              onSelected: (entry) => setState(() => _entry = entry),
-                            ),
-                          ),
-                          const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
-                          Expanded(child: _buildList(state, current, groups, popular)),
-                        ],
-                      ),
-          ),
-          _buildDock(state),
         ],
       ),
     );
@@ -420,16 +442,27 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final services = shown
         .where((s) => s.name.toLowerCase().contains(query) || (s.categoryName?.toLowerCase().contains(query) ?? false))
         .toList();
-    final products = state.inventory.where((p) => p.name.toLowerCase().contains(query)).toList();
-    if (services.isEmpty && products.isEmpty) {
-      return _Empty('Nothing matches "${_search.text.trim()}"');
+    if (services.isEmpty) {
+      return _Empty('No service matches "${_search.text.trim()}"');
     }
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
         for (final svc in services) _serviceRow(svc, showCategory: true),
-        for (final item in products) _productRow(item),
       ],
+    );
+  }
+
+  /// "Add products": every product A-Z with its stock and a quantity.
+  Widget _buildProductList(AppData state, String query) {
+    final items = [...state.inventory.where((p) =>
+        query.isEmpty || p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query))]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    if (state.inventory.isEmpty) return const _Empty('No products yet - add one with New.');
+    if (items.isEmpty) return _Empty('No product matches "${_search.text.trim()}"');
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 12),
+      children: [for (final item in items) _productRow(item)],
     );
   }
 
@@ -506,8 +539,8 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
-              width: 34,
-              height: 34,
+              width: 44,
+              height: 44,
               child: Icon(icon, size: 14, color: onTap == null ? AppTheme.borderStrong : AppTheme.primaryBlue),
             ),
           ),
@@ -539,8 +572,8 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
               onTap: item.stockCount > 0 ? () => _setQuantity(item, 1) : null,
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                width: 34,
-                height: 34,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(10)),
                 child: Icon(
                   PhosphorIconsBold.plus,

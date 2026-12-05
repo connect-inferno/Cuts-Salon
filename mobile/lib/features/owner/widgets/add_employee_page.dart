@@ -384,7 +384,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF027A48),
               ),
@@ -404,7 +404,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
         const Text(
           'Branch *',
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: AppTheme.slateMedium,
           ),
@@ -502,7 +502,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             Text(
               note,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: AppTheme.slateLight,
                 height: 1.4,
@@ -534,7 +534,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: color,
             ),
@@ -568,7 +568,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: AppTheme.slateMedium,
           ),
@@ -598,7 +598,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                 : null,
             suffixIcon: suffix,
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: AppTheme.bgSubtle,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
             border: OutlineInputBorder(
@@ -661,23 +661,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             flex: 2,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: _submitting
-                    ? null
-                    : const LinearGradient(
-                        colors: [AppTheme.primaryBlue, Color(0xFF2F4E79)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                color: _submitting ? null : AppTheme.primaryBlue,
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: _submitting
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: AppTheme.primaryBlue.withValues(alpha: 0.06),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
               ),
               child: ElevatedButton(
                 onPressed: _submitting ? null : _submit,

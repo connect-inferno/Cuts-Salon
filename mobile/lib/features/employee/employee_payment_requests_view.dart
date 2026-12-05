@@ -5,6 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../data/models.dart';
 import '../../data/payment_requests_provider.dart';
 import '../../widgets/async_state_views.dart';
+import '../../theme.dart';
 
 String _rupees(double amount) {
   final whole = amount.round().toString();
@@ -62,22 +63,22 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
+        border: Border.all(color: AppTheme.bgMuted),
       ),
       child: const Column(
         children: [
-          Icon(PhosphorIconsRegular.paperPlaneTilt, size: 30, color: Color(0xFFCBD5E1)),
+          Icon(PhosphorIconsRegular.paperPlaneTilt, size: 30, color: AppTheme.borderStrong),
           SizedBox(height: 10),
           Text(
             'No requests sent yet',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           SizedBox(height: 4),
           Text(
             'When you collect an unpaid balance, the request you send your '
             'owner appears here with their decision.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, height: 1.4, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.textMuted),
           ),
         ],
       ),
@@ -86,9 +87,9 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
 
   Widget _card(PaymentRequest r) {
     final (label, fg, bg) = switch (r.status) {
-      'APPROVED' => ('APPROVED', const Color(0xFF10B981), const Color(0xFFECFDF5)),
-      'REJECTED' => ('REFUSED', const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
-      _ => ('WAITING', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+      'APPROVED' => ('Approved', const Color(0xFF10B981), const Color(0xFFECFDF5)),
+      'REJECTED' => ('Refused', const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
+      _ => ('Waiting', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
     };
     final when = r.createdAt;
 
@@ -97,7 +98,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Row(
         children: [
@@ -109,7 +110,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
                   r.customerName ?? 'Client',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -117,7 +118,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
                   '${when == null ? '' : ' · ${when.day} ${_kMonths[when.month - 1]}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Color(0xFF94A3B8)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
                 ),
               ],
             ),
@@ -128,7 +129,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
             children: [
               Text(
                 _rupees(r.amount),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
               ),
               const SizedBox(height: 4),
               Container(
@@ -136,7 +137,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
                 decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: fg),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
                 ),
               ),
             ],

@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
+import '../../../data/models.dart';
+import '../../../data/phone.dart';
+import '../../../widgets/app_dialog.dart';
 import '../../../theme.dart';
 import '../../../widgets/account_security.dart';
 import '../../auth/auth_provider.dart';
@@ -15,6 +18,21 @@ import 'owner_qr_codes.dart';
 /// that document does not carry (or standing in entirely, for a salon whose
 /// owner was provisioned without an employee record). Opening this page
 /// therefore costs no Firestore read.
+/// The owner's own name and phone, tidied for saving, or the problem with
+/// them in plain words. A blank phone is allowed (it's optional on a staff
+/// record); anything typed must be a 10-digit Indian mobile, the same test
+/// clients get.
+({String name, String phone, String? error}) checkAccountEdit(String rawName, String rawPhone) {
+  final name = rawName.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final typed = rawPhone.trim();
+  final phone = typed.isEmpty ? '' : indianMobile(typed);
+  if (name.isEmpty) return (name: name, phone: typed, error: 'Enter your name.');
+  if (phone == null) {
+    return (name: name, phone: typed, error: 'Enter a 10-digit mobile number, like 98765 43210.');
+  }
+  return (name: name, phone: phone, error: null);
+}
+
 class OwnerProfileView extends ConsumerWidget {
   const OwnerProfileView({super.key});
 
@@ -42,6 +60,8 @@ class OwnerProfileView extends ConsumerWidget {
 
           _section(
             title: 'Account',
+            // Only with a staff record to save into (see the note below).
+            onEdit: me == null ? null : () => _editAccount(context, ref, me),
             rows: [
               _Row(PhosphorIconsRegular.envelopeSimple, 'Email', email),
               if (phone != null) _Row(PhosphorIconsRegular.phone, 'Phone', phone),
@@ -78,7 +98,7 @@ class OwnerProfileView extends ConsumerWidget {
               child: const Text(
                 'No staff record is linked to this login, so only the details '
                 'from the sign-in session are shown here.',
-                style: TextStyle(fontSize: 11.5, height: 1.4, color: Color(0xFF92400E)),
+                style: TextStyle(fontSize: 12, height: 1.4, color: Color(0xFF92400E)),
               ),
             ),
           if (me == null) const SizedBox(height: 14),
@@ -87,27 +107,8 @@ class OwnerProfileView extends ConsumerWidget {
           const OwnerQrCodesCard(),
           const SizedBox(height: 14),
 
-          // Change password, reset link, privacy policy, disclaimer.
+          // Change password, reset link, privacy policy, disclaimer, log out.
           const AccountAndLegalCard(),
-          const SizedBox(height: 14),
-
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: () => ref.read(authControllerProvider.notifier).logout(),
-              icon: const Icon(PhosphorIconsRegular.signOut, color: AppTheme.accentRed),
-              label: const Text(
-                'Log Out',
-                style: TextStyle(color: AppTheme.accentRed, fontWeight: FontWeight.w700),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFFFECDCA)),
-                backgroundColor: AppTheme.accentRedBg,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -124,7 +125,7 @@ class OwnerProfileView extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         children: [
@@ -133,7 +134,7 @@ class OwnerProfileView extends ConsumerWidget {
             height: 64,
             alignment: Alignment.center,
             decoration: const BoxDecoration(
-              color: Color(0xFF0F2440),
+              color: AppTheme.primaryDarker,
               shape: BoxShape.circle,
             ),
             child: Text(
@@ -151,12 +152,12 @@ class OwnerProfileView extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF2F7),
+              color: AppTheme.primaryLight,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
               role,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1E3A5F)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue),
             ),
           ),
           const SizedBox(height: 6),
@@ -170,44 +171,134 @@ class OwnerProfileView extends ConsumerWidget {
     );
   }
 
-  Widget _section({required String title, required List<_Row> rows}) {
+  /// Name and phone - the owner's own `employees/{uid}` record, through the
+  /// same updateEmployee every staff edit uses (the rules let an owner edit
+  /// their own record; they refuse only demoting or deactivating it). Email
+  /// is the sign-in and stays as it is: changing it means changing the
+  /// Firebase login and the login directory, which only the Stylux team can
+  /// write.
+  void _editAccount(BuildContext context, WidgetRef ref, EmployeeProfile me) {
+    final nameCtl = TextEditingController(text: me.name);
+    final phoneCtl = TextEditingController(text: me.phone);
+    String? error;
+    var saving = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          Future<void> save() async {
+            final checked = checkAccountEdit(nameCtl.text, phoneCtl.text);
+            if (checked.error != null) return setState(() => error = checked.error);
+            final (name, phone) = (checked.name, checked.phone);
+            setState(() {
+              saving = true;
+              error = null;
+            });
+            try {
+              await ref.read(appDataProvider.notifier).updateEmployee(me.id, {'name': name, 'phone': phone});
+              if (ctx.mounted) Navigator.pop(ctx);
+            } catch (e) {
+              setState(() {
+                saving = false;
+                error = e.toString().replaceFirst('Exception: ', '');
+              });
+            }
+          }
+
+          return AppDialog(
+            icon: PhosphorIconsRegular.userCircle,
+            title: 'Edit your details',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const Key('profileName'),
+                  controller: nameCtl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Your name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('profilePhone'),
+                  controller: phoneCtl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone'),
+                  onSubmitted: (_) => saving ? null : save(),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Your email (${me.email}) is how you sign in, so it can\'t be changed here.',
+                  style: const TextStyle(fontSize: 12, height: 1.4, color: AppTheme.slateLight),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(error!, style: const TextStyle(fontSize: 13, color: AppTheme.accentRed)),
+                ],
+              ],
+            ),
+            actions: AppDialogActions(
+              submitLabel: 'Save',
+              submitting: saving,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: save,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _section({required String title, required List<_Row> rows, VoidCallback? onEdit}) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-            child: Text(
-              title.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: Color(0xFF94A3B8),
-              ),
+            padding: EdgeInsets.fromLTRB(16, onEdit == null ? 14 : 4, onEdit == null ? 16 : 4, onEdit == null ? 8 : 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.slateLight,
+                    ),
+                  ),
+                ),
+                if (onEdit != null)
+                  TextButton.icon(
+                    key: Key('edit$title'),
+                    onPressed: onEdit,
+                    icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 15),
+                    label: const Text('Edit'),
+                  ),
+              ],
             ),
           ),
           for (int i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
+            if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Icon(rows[i].icon, size: 17, color: const Color(0xFF94A3B8)),
+                  Icon(rows[i].icon, size: 17, color: AppTheme.slateLight),
                   const SizedBox(width: 12),
                   Text(
                     rows[i].label,
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.slateLight,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -220,7 +311,7 @@ class OwnerProfileView extends ConsumerWidget {
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: AppTheme.slateDark,
                       ),
                     ),
                   ),

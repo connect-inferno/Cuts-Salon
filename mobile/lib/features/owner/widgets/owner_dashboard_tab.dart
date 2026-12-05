@@ -16,6 +16,20 @@ import 'owner_qr_codes.dart';
 import '../../../firebase/salon_qr.dart' show QrKind;
 import '../../../widgets/app_sub_page.dart';
 
+/// When a bill was made, as Home's list says it: "3:49 PM" today,
+/// "Yesterday, 3:49 PM", or "23 Nov, 3:49 PM" - a time alone read as today.
+String billWhenLabel(DateTime? at, DateTime now) {
+  if (at == null) return '';
+  final t = at.toLocal();
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final time = '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (days == 0) return time;
+  if (days == 1) return 'Yesterday, $time';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${t.day} ${months[t.month - 1]}, $time';
+}
+
 class OwnerDashboardTab extends ConsumerWidget {
   // Named for where they go rather than for a tab index. The old
   // `onTabSelected(int)` meant this widget had to know that 1 was Billing
@@ -33,6 +47,7 @@ class OwnerDashboardTab extends ConsumerWidget {
   final VoidCallback? onOpenSettings;
   // Where the setup checklist's steps go (see _buildSetupChecklist).
   final VoidCallback? onOpenServices;
+  final VoidCallback? onOpenProducts;
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenDues;
   final VoidCallback? onSelectBranch;
@@ -49,6 +64,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     this.onOpenProfile,
     this.onOpenSettings,
     this.onOpenServices,
+    this.onOpenProducts,
     this.onOpenTeam,
     this.onOpenDues,
     this.onSelectBranch,
@@ -127,7 +143,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       loading: () => const AppLoadingView(),
       error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
       data: (state) => Container(
-        color: const Color(0xFFFAFAFA),
+        color: AppTheme.bgSubtle,
         child: Column(
           children: [
             // The same header every other page wears. This page used to
@@ -139,21 +155,16 @@ class OwnerDashboardTab extends ConsumerWidget {
               subtitle: _headerSubtitle(state),
               actions: [
                 // The two things held up to a client at the counter: pay,
-                // then review. Added and changed in Profile.
-                for (final kind in QrKind.values)
-                  AppPageAction(
-                    icon: kind.icon,
-                    tooltip: kind.title,
-                    onTap: () => openAppSubPage(
-                      context,
-                      title: kind.title,
-                      subtitle: kind.caption,
-                      child: QrDisplayView(kind: kind),
-                    ),
-                  ),
+                // then review. One button with the choices in words - a bare
+                // star never said "review QR". Added and changed in Profile.
+                AppPageAction(
+                  icon: PhosphorIconsRegular.qrCode,
+                  tooltip: 'Show a QR to a client',
+                  onTap: () => _chooseQr(context),
+                ),
                 AppPageAction(
                   icon: PhosphorIconsRegular.bell,
-                  tooltip: 'Requests',
+                  tooltip: 'Payments to confirm',
                   badgeCount: state.pendingPaymentRequestCount,
                   onTap: () => onOpenNotifications?.call(),
                 ),
@@ -165,6 +176,35 @@ class OwnerDashboardTab extends ConsumerWidget {
             ),
             Expanded(child: _buildContent(context, ref, state)),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _chooseQr(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final kind in QrKind.values)
+                ListTile(
+                  key: Key('homeQr_${kind.name}'),
+                  leading: Icon(kind.icon, color: AppTheme.primaryBlue),
+                  title: Text(kind.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(kind.caption),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    openAppSubPage(context, title: kind.title, subtitle: kind.caption, child: QrDisplayView(kind: kind));
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -183,42 +223,49 @@ class OwnerDashboardTab extends ConsumerWidget {
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     final dashboard = _scopedSummary(state);
 
-    // One calm column: today's takings, the two jobs people open this page
-    // for, what still needs setting up, then the numbers. The old layout was
-    // a purple gradient banner, four cards in four different colours with
-    // glowing icon tiles and badges, a ring gauge and a second gradient
-    // card - lots of decoration, and the eye had nowhere to land.
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: 24.0 + LiquidNavBar.barInset),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildGreeting(ref, state),
-                const SizedBox(height: 14),
-                _buildTodaySummary(dashboard, state),
-                const SizedBox(height: 18),
-                ..._buildSetupChecklist(state),
-                ..._buildAttention(state, dashboard),
-                const DsSectionLabel('Today'),
-                _buildStatsCard(dashboard),
-                ..._buildRecentBills(state),
-                ..._buildStaffToday(state),
-                const SizedBox(height: 18),
-                const DsSectionLabel('Money'),
-                _buildTargetCard(context, ref, dashboard, state),
-                const SizedBox(height: 12),
-                _buildPaymentsCard(dashboard),
-              ],
+    // The salon's day, in the order the owner asks about it: how today is
+    // going (takings, money in, target), what is waiting on them, who is in,
+    // and the latest bills. Every figure is said once - the old 2x2 grid of
+    // mostly-zero tiles and the separate target and payments cards repeated
+    // the takings card. A laptop gets two columns instead of a phone strip.
+    final day = [
+      _buildGreeting(ref, state),
+      const SizedBox(height: 14),
+      _buildTodaySummary(context, ref, dashboard, state),
+      const SizedBox(height: 18),
+      ..._buildSetupChecklist(state),
+      ..._buildAttention(state, dashboard),
+    ];
+    final people = [..._buildStaffToday(state), ..._buildRecentBills(state)];
+    Widget column(List<Widget> children) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 960;
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: 24.0 + LiquidNavBar.barInset),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 1160 : 720),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 16, wide ? 24 : 16, 0),
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: column(day)),
+                          const SizedBox(width: 24),
+                          // Lined up with the takings card, under the greeting.
+                          Expanded(flex: 4, child: Padding(padding: const EdgeInsets.only(top: 40), child: column(people))),
+                        ],
+                      )
+                    : column([...day, ...people]),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -251,27 +298,25 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   /// Today's takings, on a white card with a thin navy accent line, and the
   /// two jobs this page is opened for right under the figure.
-  Widget _buildTodaySummary(DashboardSummary dashboard, AppData state) {
+  Widget _buildTodaySummary(BuildContext context, WidgetRef ref, DashboardSummary dashboard, AppData state) {
     final bills = dashboard.todayBillCount;
+    final clients = dashboard.todayCustomersCount;
     final trend = _lastSevenDays(state);
     return DsCard(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Label and branch on one line - a decorative navy dash used to
+          // sit here, saying nothing.
           Row(
             children: [
-              Container(
-                width: 28,
-                height: 3,
-                decoration: BoxDecoration(color: AppTheme.primaryBlue, borderRadius: BorderRadius.circular(2)),
+              const Expanded(
+                child: Text("Today's takings", style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
               ),
-              const Spacer(),
               if (state.branches.length > 1) _buildBranchSelector(state),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text("Today's revenue", style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
           const SizedBox(height: 4),
           Text(
             _formatCurrency(dashboard.todaySales),
@@ -294,7 +339,8 @@ class OwnerDashboardTab extends ConsumerWidget {
             children: [
               _buildDeltaPill(dashboard.todaySales, trend.length >= 2 ? trend[trend.length - 2] : 0),
               Text(
-                '${_formatCurrency(dashboard.weekSales)} this week  ·  $bills bill${bills == 1 ? '' : 's'} today',
+                '$bills bill${bills == 1 ? '' : 's'}  ·  $clients client${clients == 1 ? '' : 's'}  ·  '
+                '${_formatCurrency(dashboard.weekSales)} this week',
                 style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
               ),
             ],
@@ -310,11 +356,17 @@ class OwnerDashboardTab extends ConsumerWidget {
           const SizedBox(height: 6),
           Row(
             children: [
-              Text(_weekdayShort(6), style: const TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
+              Text(_weekdayShort(6), style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
               const Spacer(),
-              const Text('Today', style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
+              const Text('Today', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             ],
           ),
+          const SizedBox(height: 14),
+          const Divider(height: 1, color: AppTheme.borderSubtle),
+          const SizedBox(height: 12),
+          _buildMoneyIn(dashboard),
+          const SizedBox(height: 12),
+          _buildTargetLine(context, ref, dashboard.todaySales, state.settings?.dailyRevenueTarget ?? 0),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -383,7 +435,7 @@ class OwnerDashboardTab extends ConsumerWidget {
             Icon(up ? PhosphorIconsBold.trendUp : PhosphorIconsBold.trendDown, size: 12, color: color),
             const SizedBox(width: 4),
           ],
-          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );
@@ -509,78 +561,6 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   /// Four figures in one card, split by hairlines - compact tiles with the
   /// icon beside the number, so the card is a glance, not a screenful.
-  Widget _buildStatsCard(DashboardSummary dashboard) {
-    final avgTicket = dashboard.todayBillCount > 0 ? dashboard.todaySales / dashboard.todayBillCount : 0.0;
-    final lowStock = dashboard.lowStockItemCount;
-    const vDivider = VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle);
-    return DsCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: DsStatTile(
-                    icon: PhosphorIconsRegular.users,
-                    tint: AppTheme.accentBlue,
-                    tintBg: AppTheme.accentBlueBg,
-                    label: 'Clients',
-                    value: '${dashboard.todayCustomersCount}',
-                    onTap: onOpenClients,
-                  ),
-                ),
-                vDivider,
-                Expanded(
-                  child: DsStatTile(
-                    icon: PhosphorIconsRegular.receipt,
-                    tint: AppTheme.accentViolet,
-                    tintBg: AppTheme.accentVioletBg,
-                    label: 'Bills',
-                    value: '${dashboard.todayBillCount}',
-                    caption: avgTicket > 0 ? 'avg ${_formatCurrency(avgTicket)}' : null,
-                    onTap: onOpenBilling,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: AppTheme.borderSubtle),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: DsStatTile(
-                    icon: PhosphorIconsRegular.userCheck,
-                    tint: AppTheme.accentOrange,
-                    tintBg: AppTheme.accentOrangeBg,
-                    label: 'Staff in',
-                    value: '${dashboard.todayAttendanceCount}',
-                    onTap: onOpenAttendance,
-                  ),
-                ),
-                vDivider,
-                Expanded(
-                  child: DsStatTile(
-                    icon: PhosphorIconsRegular.package,
-                    tint: AppTheme.accentRose,
-                    tintBg: AppTheme.accentRoseBg,
-                    label: 'Low stock',
-                    value: '$lowStock',
-                    tone: lowStock > 0 ? AppTheme.accentRed : null,
-                    onTap: onOpenServices ?? onOpenReports,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ─── Needs attention ──────────────────────────────────────────────────────
 
   /// The things waiting on the owner, each one tap from where it's dealt
@@ -603,7 +583,7 @@ class OwnerDashboardTab extends ConsumerWidget {
             'Owed by $dueClients client${dueClients == 1 ? '' : 's'}', AppTheme.accentAmber, onOpenDues),
       if (lowStock > 0)
         _attentionRow(PhosphorIconsRegular.package, '$lowStock product${lowStock == 1 ? '' : 's'} low on stock',
-            'Restock before they run out', AppTheme.accentRed, onOpenServices),
+            'Restock before they run out', AppTheme.accentRed, onOpenProducts ?? onOpenServices),
       if (overdue > 0)
         _attentionRow(PhosphorIconsRegular.clockCounterClockwise, '$overdue client${overdue == 1 ? '' : 's'} due for a visit',
             'No visit in 21 days or more', AppTheme.primaryBlue, onOpenClients),
@@ -622,7 +602,6 @@ class OwnerDashboardTab extends ConsumerWidget {
           ],
         ),
       ),
-      const SizedBox(height: 18),
     ];
   }
 
@@ -665,11 +644,11 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   Widget _billRow(Bill bill) {
     final name = (bill.customerName?.isNotEmpty ?? false) ? bill.customerName! : 'Walk-in';
-    final services = bill.items.length;
+    final services = bill.itemCount;
     return DsListRow(
       leading: DsAvatar(name),
       title: name,
-      subtitle: '${bill.invoiceNumber}  ·  ${_timeLabel(bill.createdAt)}'
+      subtitle: '${bill.invoiceNumber}  ·  ${billWhenLabel(bill.createdAt, DateTime.now())}'
           '${services > 0 ? '  ·  $services item${services == 1 ? '' : 's'}' : ''}',
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -855,123 +834,103 @@ class OwnerDashboardTab extends ConsumerWidget {
     );
   }
 
-  Widget _buildTargetCard(
-    BuildContext context,
-    WidgetRef ref,
-    DashboardSummary dashboard,
-    AppData state,
-  ) {
-    final actual = dashboard.todaySales;
-    final target = state.settings?.dailyRevenueTarget ?? 0;
-
-    // No target set: say so and offer to set one. This used to fall back to
-    // "this month's daily average" and draw progress against it, so a salon
-    // with no goal was told "Target reached" on almost any normal day.
+  /// The daily target as one line under the takings: a thin bar and what is
+  /// left, or an offer to set one. Tapping either opens the same dialog.
+  Widget _buildTargetLine(BuildContext context, WidgetRef ref, double actual, double target) {
+    void edit() => _showDailyTargetDialog(context, ref, target);
     if (target <= 0) {
-      return DsCard(
-        onTap: () => _showDailyTargetDialog(context, ref, target),
-        child: Row(
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Daily target', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                  SizedBox(height: 2),
-                  Text('Set a goal to track each day against', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
-                ],
-              ),
-            ),
-            const Text('Set target', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-            const SizedBox(width: 2),
-            const Icon(PhosphorIconsRegular.caretRight, size: 14, color: AppTheme.slateDark),
-          ],
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: edit,
+          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8)),
+          icon: const Icon(PhosphorIconsRegular.target, size: 16),
+          label: const Text('Set a daily target'),
         ),
       );
     }
-
-    final progress = (actual / target).clamp(0.0, 1.0);
-    final remaining = (target - actual).clamp(0.0, double.infinity);
-    final isAchieved = actual >= target;
-
-    return DsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DsSectionTitle(
-            'Daily target',
-            actionLabel: 'Edit',
-            onAction: () => _showDailyTargetDialog(context, ref, target),
-          ),
-          const SizedBox(height: 12),
-          Text.rich(
-            TextSpan(
+    final reached = actual >= target;
+    return InkWell(
+      onTap: edit,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                TextSpan(
-                  text: _formatCurrency(actual),
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: -0.4),
+                Expanded(
+                  child: Text(
+                    reached
+                        ? 'Daily target of ${_formatCurrency(target)} reached'
+                        : '${_formatCurrency(target - actual)} to go to the ${_formatCurrency(target)} target',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: reached ? FontWeight.w600 : FontWeight.w500,
+                      color: reached ? AppTheme.accentGreen : AppTheme.slateMedium,
+                    ),
+                  ),
                 ),
-                TextSpan(
-                  text: '  of ${_formatCurrency(target)}',
-                  style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
-                ),
+                const Text('Edit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          DsProgressBar(value: progress),
-          const SizedBox(height: 8),
-          Text(
-            isAchieved ? 'Target reached' : '${_formatCurrency(remaining)} to go',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: isAchieved ? FontWeight.w600 : FontWeight.w400,
-              color: isAchieved ? AppTheme.accentGreen : AppTheme.slateLight,
-            ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            DsProgressBar(value: (actual / target).clamp(0.0, 1.0)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildPaymentsCard(DashboardSummary dashboard) {
-    final cash = dashboard.todayCash;
-    final upi = dashboard.todayUpi;
+  /// Money handed over today, by method, and what is still owed on today's
+  /// bills - one row inside the takings card rather than a second card.
+  Widget _buildMoneyIn(DashboardSummary dashboard) {
     // Card isn't offered at checkout any more, but a pay-later balance can
-    // still be settled by card (Clients > Pending > Collect), so its row
-    // shows on a day that actually has some.
+    // still be settled by card, so it shows on a day that has some.
     final card = dashboard.todayCard;
-    // Billed today but not handed over - money owed, so it stays out of
-    // the collected total.
+    // Billed today but not handed over - owed, so not in the collected money.
     final pending = dashboard.todayOutstanding;
-    final collected = cash + upi + card;
-
-    return DsCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DsSectionTitle('Payments today'),
-          const SizedBox(height: 6),
-          DsValueRow(label: 'Cash', value: _formatCurrency(cash), dot: AppTheme.primaryBlue),
-          DsValueRow(label: 'UPI', value: _formatCurrency(upi), dot: const Color(0xFF7B93B4)),
-          if (card > 0) DsValueRow(label: 'Card', value: _formatCurrency(card), dot: const Color(0xFFC3D0E2)),
-          const Divider(height: 12, color: AppTheme.borderSubtle),
-          DsValueRow(label: 'Collected', value: _formatCurrency(collected), emphasise: true),
-          DsValueRow(
-            dot: AppTheme.accentAmber,
-            label: 'Still to collect',
-            value: _formatCurrency(pending),
-            valueColor: pending > 0 ? AppTheme.accentAmber : AppTheme.slateLight,
+    Widget figure(String label, double v, {Color? color}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+              const SizedBox(height: 2),
+              Text(
+                _formatCurrency(v),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: color ?? AppTheme.slateDark,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          // Neither of these is more money: credit spent was paid for when it
-          // was sold, and a package sold today is already in Cash or UPI.
-          if (dashboard.todayPackageUsed > 0)
-            DsValueRow(label: 'Paid from packages', value: _formatCurrency(dashboard.todayPackageUsed)),
-          if (dashboard.todayPackageSold > 0)
-            DsValueRow(label: 'Includes packages sold', value: _formatCurrency(dashboard.todayPackageSold)),
+        );
+    // Neither package line is more money: credit spent was paid for when it
+    // was sold, and a package sold today is already in Cash or UPI.
+    final notes = [
+      if (dashboard.todayPackageUsed > 0) '${_formatCurrency(dashboard.todayPackageUsed)} paid from packages',
+      if (dashboard.todayPackageSold > 0) 'includes ${_formatCurrency(dashboard.todayPackageSold)} of packages sold',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            figure('Cash', dashboard.todayCash),
+            figure('UPI', dashboard.todayUpi),
+            if (card > 0) figure('Card', card),
+            figure('To collect', pending, color: pending > 0 ? AppTheme.accentAmber : null),
+          ],
+        ),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(notes.join('  ·  '), style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
         ],
-      ),
+      ],
     );
   }
 }

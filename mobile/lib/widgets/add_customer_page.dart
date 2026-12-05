@@ -4,8 +4,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/app_data_provider.dart';
 import '../data/models.dart';
+import '../data/privacy_notice.dart';
 import '../theme.dart';
 import 'birthday_picker.dart';
+import 'open_link.dart';
 
 /// Add Customer, as its own page.
 ///
@@ -46,6 +48,9 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  // Allergies, colour formula, how they like it - the things a stylist
+  // should know before starting.
+  final _notesController = TextEditingController();
   // "MM-DD" once both day and month are picked - see data/birthday.dart.
   String? _birthday;
   // 'MALE' / 'FEMALE', or null if not picked - the codes Reports' gender
@@ -67,6 +72,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       if (parts.length > 2) _middleNameController.text = parts.sublist(1, parts.length - 1).join(' ');
       _phoneController.text = e.phone;
       _emailController.text = e.email ?? '';
+      _notesController.text = e.notes ?? '';
       _gender = switch ((e.gender ?? '').toUpperCase()) {
         'FEMALE' || 'F' => 'FEMALE',
         'MALE' || 'M' => 'MALE',
@@ -99,6 +105,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     }
     _phoneController.dispose();
     _emailController.dispose();
+    _notesController.dispose();
     super.dispose();
   }
 
@@ -133,14 +140,11 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
 
   Future<void> _submit() async {
     final first = _tidy(_firstNameController.text);
-    final last = _tidy(_lastNameController.text);
     final phone = _phoneController.text.trim();
     // Says exactly what is missing rather than a generic "required".
-    // Clients saved before the name was split may have only one name, so
-    // a last name is only insisted on for new clients.
+    // A last name is optional: plenty of clients give one name at the desk.
     final missing = [
       if (first.isEmpty) 'first name',
-      if (last.isEmpty && !widget.isEdit) 'last name',
       if (phone.isEmpty) 'phone number',
     ];
     if (missing.isNotEmpty) {
@@ -170,6 +174,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
               gender: _gender,
               birthday: _birthday,
               whatsappOptIn: _whatsappOptIn,
+              notes: _notesController.text,
             )
           : await notifier.addCustomer(
             name: name,
@@ -178,6 +183,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
             gender: _gender,
             birthday: _birthday,
             whatsappOptIn: _whatsappOptIn,
+            notes: _notesController.text,
             registeredAtBranchId:
                 widget.branches.isNotEmpty ? widget.branches.first.id : null,
           );
@@ -350,13 +356,24 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.textMuted,
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          // Phone first: it's what a client is looked up by at the counter
+          // and what WhatsApp goes to.
+          _field(
+            controller: _phoneController,
+            label: 'Phone Number *',
+            hint: '10-digit mobile',
+            icon: PhosphorIconsRegular.phone,
+            keyboardType: TextInputType.phone,
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 14),
           _field(
@@ -377,7 +394,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           const SizedBox(height: 14),
           _field(
             controller: _lastNameController,
-            label: widget.isEdit ? 'Last Name' : 'Last Name *',
+            label: 'Last Name',
             hint: 'e.g. Sharma',
             icon: PhosphorIconsRegular.user,
             textCapitalization: TextCapitalization.words,
@@ -386,7 +403,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           const Text(
             'Gender',
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppTheme.slateMedium,
               letterSpacing: 0.1,
@@ -399,15 +416,6 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
               const SizedBox(width: 10),
               Expanded(child: _genderOption('MALE', 'Male')),
             ],
-          ),
-          const SizedBox(height: 14),
-          _field(
-            controller: _phoneController,
-            label: 'Phone Number *',
-            hint: '10-digit mobile',
-            icon: PhosphorIconsRegular.phone,
-            keyboardType: TextInputType.phone,
-            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 14),
           _field(
@@ -425,7 +433,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           const Text(
             'Birthday',
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: AppTheme.slateMedium,
               letterSpacing: 0.1,
@@ -433,12 +441,70 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           ),
           const SizedBox(height: 6),
           BirthdayPicker(initial: _birthday, onChanged: (b) => _birthday = b),
+          const SizedBox(height: 14),
+          _field(
+            controller: _notesController,
+            label: 'Notes',
+            hint: 'Allergies, colour formula, preferences',
+            icon: PhosphorIconsRegular.notePencil,
+            textCapitalization: TextCapitalization.sentences,
+            maxLines: 3,
+            action: TextInputAction.newline,
+          ),
           const SizedBox(height: 8),
           WhatsAppOptInTile(
             value: _whatsappOptIn,
             onChanged: (v) => setState(() => _whatsappOptIn = v),
             recordedAt: widget.existing?.whatsappConsentAt,
             recordedBy: widget.existing?.whatsappConsentByName,
+          ),
+          // DPDP: tell the client what is kept and why when it is taken.
+          if (!widget.isEdit) ...[
+            const SizedBox(height: 12),
+            _privacyNotice(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _privacyNotice() {
+    final salon = ref.watch(appDataProvider).valueOrNull?.settings?.salonName ?? 'The salon';
+    final text = privacyNoticeText(salon);
+    final number = whatsappNumber(_phoneController.text);
+    return Container(
+      key: const Key('privacyNotice'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+      decoration: BoxDecoration(
+        color: AppTheme.bgSubtle,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Tell the client',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+          const SizedBox(height: 4),
+          Text(text, style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppTheme.slateMedium)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('sendPrivacyNotice'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 44)),
+              // Needs the phone typed above; WhatsApp opens from the owner's own phone.
+              onPressed: number == null
+                  ? null
+                  : () {
+                      if (!openLink('https://wa.me/$number?text=${Uri.encodeComponent(text)}')) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text("Couldn't open WhatsApp on this device")),
+                        );
+                      }
+                    },
+              icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 16),
+              label: Text(number == null ? 'Add a phone to send on WhatsApp' : 'Send this on WhatsApp'),
+            ),
           ),
         ],
       ),
@@ -450,7 +516,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
   Widget _genderOption(String code, String label) {
     final selected = _gender == code;
     return Material(
-      color: selected ? AppTheme.primaryLight : const Color(0xFFF8FAFC),
+      color: selected ? AppTheme.primaryLight : AppTheme.bgSubtle,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
@@ -492,6 +558,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     TextInputAction action = TextInputAction.next,
     ValueChanged<String>? onChanged,
     ValueChanged<String>? onSubmitted,
+    int maxLines = 1,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,7 +566,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
         Text(
           label,
           style: const TextStyle(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: AppTheme.slateMedium,
             letterSpacing: 0.1,
@@ -508,7 +575,9 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
         const SizedBox(height: 6),
         TextField(
           controller: controller,
-          keyboardType: keyboardType,
+          keyboardType: maxLines > 1 ? TextInputType.multiline : keyboardType,
+          maxLines: maxLines,
+          minLines: 1,
           textCapitalization: textCapitalization,
           textInputAction: action,
           onChanged: onChanged,
@@ -527,7 +596,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
             ),
             prefixIcon: Icon(icon, size: 18, color: AppTheme.slateLight),
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: AppTheme.bgSubtle,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
             border: OutlineInputBorder(
@@ -598,7 +667,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           child: Text(
             text,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               color: AppTheme.primaryDarker,
               height: 1.45,
@@ -652,23 +721,8 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
               // Matches the Add Customer button in the directory that opens
               // this page, so the action keeps its identity across the push.
               decoration: BoxDecoration(
-                gradient: _submitting
-                    ? null
-                    : const LinearGradient(
-                        colors: [AppTheme.primaryBlue, Color(0xFF2F4E79)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                color: _submitting ? null : AppTheme.primaryBlue,
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: _submitting
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: AppTheme.primaryBlue.withValues(alpha: 0.06),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
               ),
               child: ElevatedButton(
                 onPressed: _submitting ? null : _submit,

@@ -70,7 +70,7 @@ class _InsightsBackfillBannerState extends ConsumerState<InsightsBackfillBanner>
                 const SizedBox(height: 2),
                 Text(
                   _error ?? 'Charts start from your newest bills. Add the last 12 months once so trends and profit are complete.',
-                  style: TextStyle(fontSize: 11.5, color: _error != null ? AppTheme.accentRed : AppTheme.slateMedium),
+                  style: TextStyle(fontSize: 12, color: _error != null ? AppTheme.accentRed : AppTheme.slateMedium),
                 ),
               ],
             ),
@@ -157,7 +157,7 @@ class _ProfitLossCardState extends ConsumerState<ProfitLossCard> {
               Expanded(
                 child: Text.rich(TextSpan(children: [
                   TextSpan(text: label),
-                  if (note != null) TextSpan(text: '  $note', style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                  if (note != null) TextSpan(text: '  $note', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                 ])),
               ),
               Text(
@@ -217,7 +217,7 @@ class _ProfitLossCardState extends ConsumerState<ProfitLossCard> {
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
                         'Payroll not run for this month yet - staff pay is the commission earned so far.',
-                        style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                       ),
                     ),
                 ],
@@ -648,7 +648,7 @@ class StockHealthCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-            Text(hint, style: const TextStyle(fontSize: 11, color: AppTheme.slateLight)),
+            Text(hint, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
             const SizedBox(height: 10),
             ...rows,
           ],

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/auth/auth_provider.dart';
 import '../firebase/firestore_app_data.dart';
@@ -45,6 +46,7 @@ class InsightsData {
 
 class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
   SalonFirestore? _fs;
+  String? _salonId;
 
   @override
   Future<InsightsData> build() async {
@@ -55,20 +57,46 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
     final app = SalonAuth.currentApp(auth.salonId!);
     if (app == null) throw Exception('Not signed in');
     final fs = _fs = SalonFirestore(app);
+    _salonId = auth.salonId;
     return _load(fs);
   }
 
-  Future<InsightsData> _load(SalonFirestore fs) async {
+  /// [fresh] skips the cache: the backfill has just rewritten past months.
+  Future<InsightsData> _load(SalonFirestore fs, {bool fresh = false}) async {
     final now = DateTime.now();
     final from = DateTime(now.year, now.month - 11, 1);
     final dayFrom = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 29));
+
+    // Finished months come from the device's cache when this device last
+    // read them after they ended (monthCachePlan). Day totals are always
+    // read fresh: a due cleared later changes its bill's day.
+    final prefsKey = 'stylux.reportsSettled.${_salonId ?? ''}';
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {}
+    final saved = fresh ? null : prefs?.getStringList(prefsKey);
+    final plan = monthCachePlan(
+      settledThrough: saved == null || saved.isEmpty ? null : saved.first,
+      settledKeys: saved == null || saved.isEmpty ? const {} : saved.skip(1).toSet(),
+      fromKey: monthKey(from),
+    );
     final results = await Future.wait([
-      fs.listMonthlyStats(from),
+      fs.listMonthlyStats(from, cachedThrough: plan.cachedThrough, mustHave: plan.mustHave),
       fs.listDailyStatsSince(dayFrom),
       fs.monthlyBackfillDone(),
     ]);
     final monthDocs = results[0] as Map<String, Map<String, dynamic>>;
     final dayDocs = results[1] as Map<String, Map<String, dynamic>>;
+
+    // Every month before this one is now known as of after it ended.
+    final settledThrough = monthKey(DateTime(now.year, now.month - 1, 1));
+    try {
+      await prefs?.setStringList(prefsKey, [
+        settledThrough,
+        for (final k in monthDocs.keys) if (k.compareTo(settledThrough) <= 0) k,
+      ]);
+    } catch (_) {}
 
     DateTime? liveSince;
     for (final d in monthDocs.values) {
@@ -106,7 +134,7 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
       windowStart: windowStart,
     );
     await fs.saveMonthlyBackfill(byMonth, cutoff);
-    state = AsyncData(await _load(fs));
+    state = AsyncData(await _load(fs, fresh: true));
   }
 
   Future<void> refresh() async {

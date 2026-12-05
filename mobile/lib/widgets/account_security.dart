@@ -31,8 +31,6 @@ class AccountAndLegalCard extends ConsumerWidget {
           _label('Password'),
           _row(
             icon: PhosphorIconsRegular.lockKey,
-            tint: AppTheme.accentBlue,
-            tintBg: AppTheme.accentBlueBg,
             title: 'Change password',
             subtitle: 'Enter your current password and a new one',
             onTap: () => showChangePasswordDialog(context, ref),
@@ -40,8 +38,6 @@ class AccountAndLegalCard extends ConsumerWidget {
           _divider(),
           _row(
             icon: PhosphorIconsRegular.envelopeSimple,
-            tint: AppTheme.accentViolet,
-            tintBg: AppTheme.accentVioletBg,
             title: 'Forgot it? Get a reset link',
             subtitle: email == null || email.isEmpty ? 'Sent to your sign-in email' : 'Sent to $email',
             onTap: () => confirmSendMyResetEmail(context, ref),
@@ -49,8 +45,6 @@ class AccountAndLegalCard extends ConsumerWidget {
           _label('Legal'),
           _row(
             icon: PhosphorIconsRegular.shieldCheck,
-            tint: AppTheme.accentGreen,
-            tintBg: AppTheme.accentGreenBg,
             title: 'Privacy policy',
             subtitle: 'What is stored and who can see it',
             onTap: () => openPrivacyPolicy(context),
@@ -58,13 +52,27 @@ class AccountAndLegalCard extends ConsumerWidget {
           _divider(),
           _row(
             icon: PhosphorIconsRegular.info,
-            tint: AppTheme.accentOrange,
-            tintBg: AppTheme.accentOrangeBg,
             title: 'Disclaimer',
             subtitle: 'What the app does and does not promise',
             onTap: () => openDisclaimer(context),
           ),
-          const SizedBox(height: 4),
+          // Log out last, as a plain row - it was a big pink button below
+          // this card, the loudest thing on the page for the rarest action.
+          const Divider(height: 1, color: AppTheme.borderSubtle),
+          InkWell(
+            key: const Key('profileLogout'),
+            onTap: () => _confirmLogout(context, ref),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  SizedBox(width: 24, child: Icon(PhosphorIconsRegular.signOut, size: 20, color: AppTheme.accentRed)),
+                  SizedBox(width: 14),
+                  Text('Log out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.accentRed)),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -73,8 +81,8 @@ class AccountAndLegalCard extends ConsumerWidget {
   static Widget _label(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
         child: Text(
-          text.toUpperCase(),
-          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: Color(0xFF94A3B8)),
+          text,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
         ),
       );
 
@@ -85,8 +93,6 @@ class AccountAndLegalCard extends ConsumerWidget {
 
   static Widget _row({
     required IconData icon,
-    required Color tint,
-    required Color tintBg,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
@@ -97,12 +103,7 @@ class AccountAndLegalCard extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: tintBg, borderRadius: BorderRadius.circular(10)),
-              child: Icon(icon, size: 17, color: tint),
-            ),
+            SizedBox(width: 24, child: Icon(icon, size: 20, color: AppTheme.slateLight)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -119,12 +120,41 @@ class AccountAndLegalCard extends ConsumerWidget {
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, size: 20, color: Color(0xFF94A3B8)),
+            const Icon(Icons.chevron_right, size: 20, color: AppTheme.slateLight),
           ],
         ),
       ),
     );
   }
+}
+
+/// Asks, closes any pages open on top, then signs out. Logging out only
+/// swaps the route GoRouter owns underneath; a page pushed on top of it
+/// (this profile is one) would stay, showing an account no longer signed in.
+void _confirmLogout(BuildContext context, WidgetRef ref) {
+  showDialog(
+    context: context,
+    builder: (ctx) => AppDialog(
+      icon: PhosphorIconsRegular.signOut,
+      iconColor: AppTheme.accentRed,
+      iconBackground: AppTheme.accentRedBg,
+      title: 'Log out?',
+      child: const Text(
+        'You will need your email and password to sign in again.',
+        style: TextStyle(fontSize: 14, color: AppTheme.slateMedium),
+      ),
+      actions: AppDialogActions(
+        submitLabel: 'Log out',
+        submitColor: AppTheme.accentRed,
+        onCancel: () => Navigator.pop(ctx),
+        onSubmit: () {
+          Navigator.pop(ctx);
+          Navigator.of(context).popUntil((r) => r.isFirst);
+          ref.read(authControllerProvider.notifier).logout();
+        },
+      ),
+    ),
+  );
 }
 
 void _toast(BuildContext context, String text, {bool error = false}) {

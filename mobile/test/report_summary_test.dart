@@ -10,6 +10,8 @@ void main() {
     expect(changeVsLastMonth(1120, 1000, sep), '12% more than September');
     expect(changeVsLastMonth(920, 1000, sep), '8% less than September');
     expect(changeVsLastMonth(1001, 1000, sep), 'Same as September');
+    expect(changeVsLastMonth(155, 100, sep, perDay: true), '55% more a day than September');
+    expect(changeVsLastMonth(100, 100, sep, perDay: true), 'Same per day as September');
     expect(changeVsLastMonth(500, 0, sep), 'Nothing in September to compare with');
     expect(changeVsLastMonth(0, 0, sep), 'Nothing in September either');
     expect(changeDirection(1120, 1000), 1);

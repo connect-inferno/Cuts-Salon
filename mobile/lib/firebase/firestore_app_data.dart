@@ -232,6 +232,7 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       address: s.address,
       gstEnabled: s.gstEnabled,
       gstRate: s.gstRate,
+      gstin: s.gstin,
       lateAttendancePenalty: s.lateAttendancePenalty,
       dailyRevenueTarget: s.dailyRevenueTarget,
       whatsappEnabled: s.whatsappEnabled,
@@ -282,7 +283,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     // urgently: the query is uncapped, so it grows every month forever.
     // See data/salary_provider.dart.
     fs.listPendingCommissions(employeeId: selfId),
-    fs.listAttendance(employeeId: selfId),
+    fs.listAttendance(employeeId: selfId, since: SalonFirestore.attendanceWindowStart(DateTime.now())),
     fs.isWhatsAppReady(),
     // Owner only, for the same reason as the pending count above.
     auth.isOwner ? fs.listClientPackages() : Future.value(const <ClientPackage>[]),

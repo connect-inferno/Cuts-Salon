@@ -116,7 +116,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
         hintStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
         prefixIcon: icon == null ? null : Icon(icon, size: 18, color: AppTheme.slateLight),
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: AppTheme.bgSubtle,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         border: border,
@@ -170,7 +170,7 @@ class WhatsAppOptInTile extends StatelessWidget {
           'Bill after each visit, birthday wishes and visit reminders. Ask the client first.',
           if (_recordedLine != null) _recordedLine!,
         ].join('\n'),
-        style: const TextStyle(fontSize: 11, color: AppTheme.slateLight),
+        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
       ),
     );
   }

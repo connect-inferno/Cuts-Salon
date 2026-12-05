@@ -173,8 +173,23 @@ void main() {
 
   testWidgets('takings answer compares with last month', (tester) async {
     await _pump(tester, 1180);
+    await _open(tester, ReportSection.takings, wide: true);
     expect(find.text('₹58,000'), findsWidgets);
-    expect(find.textContaining('more than ${reportMonthName(_lastMonth)}'), findsOneWidget);
+    // The running month compares per day, the same way the Overview does.
+    expect(find.textContaining('a day than ${reportMonthName(_lastMonth)}'), findsOneWidget);
+  });
+
+  testWidgets('overview opens first with the scorecard and what to work on', (tester) async {
+    await _pump(tester, 360);
+    expect(find.textContaining('figures better'), findsOneWidget);
+    expect(find.text('Average bill'), findsOneWidget);
+    expect(find.text('What to work on'), findsOneWidget);
+    // Tapping a finding opens the section it is about.
+    final advice = find.textContaining('bills include a product');
+    await tester.ensureVisible(advice);
+    await tester.tap(advice);
+    await tester.pumpAndSettle();
+    expect(find.text('Takings in ${reportMonthName(_thisMonth)}'), findsOneWidget);
   });
 
   testWidgets('profit is takings without GST minus costs', (tester) async {

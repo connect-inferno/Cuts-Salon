@@ -63,7 +63,7 @@ class CustomLineChart extends StatelessWidget {
                 return Text(
                   label,
                   style: const TextStyle(
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.slateLight,
                   ),
@@ -245,7 +245,7 @@ class CustomBarChart extends StatelessWidget {
                           Text(
                             '${formatInr((val / 1000))}k',
                             style: const TextStyle(
-                              fontSize: 9,
+                              fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: AppTheme.slateDark,
                             ),
@@ -265,7 +265,7 @@ class CustomBarChart extends StatelessWidget {
                           Text(
                             label,
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.slateLight,
                             ),

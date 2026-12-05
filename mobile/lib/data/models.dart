@@ -415,6 +415,9 @@ class Bill {
 
   bool get isFullyPaid => amountDue == 0;
 
+  /// Units on the bill (2 shampoos = 2 items) - the one count every screen shows.
+  int get itemCount => items.fold<int>(0, (s, i) => s + i.quantity);
+
   /// PAID - nothing owed. PARTIAL - something was collected but not all.
   /// PENDING - nothing has been collected at all.
   String get paymentStatus {
@@ -717,6 +720,9 @@ class SalonSettings {
   // lose it) - the configured rate survives a disable/enable round trip.
   final bool gstEnabled;
   final double gstRate;
+  /// The salon's GST number (data/gstin.dart). GST can only be switched on
+  /// with one, and it is printed on bills.
+  final String? gstin;
   final double lateAttendancePenalty;
   /// What the salon aims to take in a day. 0 means "never set", which is
   /// what makes the dashboard fall back to the running daily average rather
@@ -747,6 +753,7 @@ class SalonSettings {
     this.address,
     this.gstEnabled = false,
     required this.gstRate,
+    this.gstin,
     required this.lateAttendancePenalty,
     this.dailyRevenueTarget = 0,
     this.whatsappEnabled = false,
@@ -776,6 +783,7 @@ class SalonSettings {
       // Same default as FSSettings.fromFirestore - see the comment there for
       // why an absent flag now means off rather than "on iff a rate was set".
       gstEnabled: json['gstEnabled'] ?? false,
+      gstin: json['gstin'],
       lateAttendancePenalty: _num(json['lateAttendancePenalty']),
       dailyRevenueTarget: _num(json['dailyRevenueTarget']),
       whatsappEnabled: json['whatsappEnabled'] ?? false,

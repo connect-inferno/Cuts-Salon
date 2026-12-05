@@ -5,7 +5,9 @@ import '../data/app_data.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import 'app_sub_page.dart';
+import '../data/gstin.dart';
 import 'dues_view.dart';
+import 'open_link.dart';
 
 /// Bill history for the Billing section.
 ///
@@ -480,7 +482,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         : (partial ? AppTheme.accentAmberBg : AppTheme.accentRedBg);
     final statusLabel = paid ? 'Paid' : (partial ? 'Part paid' : 'Unpaid');
 
-    final itemCount = bill.items.fold<int>(0, (s, i) => s + i.quantity);
+    final itemCount = bill.itemCount;
 
     return InkWell(
       onTap: () => showBillDetailSheet(
@@ -530,7 +532,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                       Text(
                         '${bill.invoiceNumber}  ·  $itemCount item${itemCount == 1 ? '' : 's'}  ·  ${_timeAgo(bill.createdAt)}',
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: AppTheme.slateLight,
                         ),
@@ -563,7 +565,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                       child: Text(
                         statusLabel,
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: statusColor,
                         ),
@@ -590,7 +592,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                         '${_rupees(bill.amountDue)} still due'
                         '${partial ? ' · ${_rupees(bill.amountPaid)} collected' : ''}',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFFB45309),
                         ),
@@ -642,6 +644,8 @@ Future<void> showBillDetailSheet(
               '${(when.hour % 12 == 0 ? 12 : when.hour % 12)}:'
               '${when.minute.toString().padLeft(2, '0')} '
               '${when.hour < 12 ? 'AM' : 'PM'}';
+      // Erased clients have no number left, and walk-ins never had one.
+      final whatsapp = customerMatch.isEmpty ? null : whatsappNumber(customerMatch.first.phone);
 
       return SafeArea(
         child: ConstrainedBox(
@@ -657,7 +661,7 @@ Future<void> showBillDetailSheet(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppTheme.borderSubtle,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -684,7 +688,7 @@ Future<void> showBillDetailSheet(
                           Text(
                             '${bill.invoiceNumber}  ·  $dateLabel',
                             style: const TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w500,
                               color: AppTheme.slateLight,
                             ),
@@ -698,7 +702,7 @@ Future<void> showBillDetailSheet(
                       child: Container(
                         padding: const EdgeInsets.all(7),
                         decoration: const BoxDecoration(
-                          color: Color(0xFFF1F5F9),
+                          color: AppTheme.bgMuted,
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(PhosphorIconsBold.x, size: 15, color: AppTheme.slateMedium),
@@ -712,6 +716,20 @@ Future<void> showBillDetailSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // A bill with GST is a tax invoice: say so, with the
+                        // salon's GSTIN and the SAC code for its services.
+                        if (bill.taxAmount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              [
+                                'Tax Invoice',
+                                if ((state.settings?.gstin ?? '').isNotEmpty) 'GSTIN ${state.settings!.gstin}',
+                                'SAC $kSalonServiceSac',
+                              ].join('  ·  '),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
+                            ),
+                          ),
                         for (final item in bill.items) _billItemRow(item, state),
                         const Divider(height: 24, color: AppTheme.borderSubtle),
                         _totalRow('Subtotal', _rupees(bill.subTotal)),
@@ -721,7 +739,10 @@ Future<void> showBillDetailSheet(
                             '-${_rupees(bill.discountAmount)}',
                             valueColor: AppTheme.accentGreen,
                           ),
-                        if (bill.taxAmount > 0) _totalRow('GST', _rupees(bill.taxAmount)),
+                        if (bill.taxAmount > 0) ...[
+                          _totalRow('CGST', _rupees(splitGst(bill.taxAmount).cgst)),
+                          _totalRow('SGST', _rupees(splitGst(bill.taxAmount).sgst)),
+                        ],
                         const SizedBox(height: 6),
                         _totalRow('Total', _rupees(bill.finalAmount), emphasise: true),
                         const SizedBox(height: 12),
@@ -744,7 +765,7 @@ Future<void> showBillDetailSheet(
                               Expanded(
                                 child: Text(
                                   bill.isFullyPaid
-                                      ? 'Paid in full via ${paymentMethodLabel(bill.paymentMethod)}'
+                                      ? 'Paid in full - ${_paidBy(bill)}'
                                       : bill.amountPaid > 0
                                           ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} still owed'
                                           : 'Nothing paid yet · ${_rupees(bill.amountDue)} owed',
@@ -760,6 +781,29 @@ Future<void> showBillDetailSheet(
                             ],
                           ),
                         ),
+                        if (whatsapp != null) ...[
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: OutlinedButton.icon(
+                              key: const Key('billSendWhatsApp'),
+                              onPressed: () {
+                                final text = billShareText(
+                                  bill,
+                                  state.settings?.salonName ?? '',
+                                  [for (final i in bill.items) _itemName(i, state)],
+                                  dateLabel,
+                                  gstin: state.settings?.gstin,
+                                  address: state.settings?.address,
+                                );
+                                openLink('https://wa.me/$whatsapp?text=${Uri.encodeComponent(text)}');
+                              },
+                              icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 17),
+                              label: const Text('Send on WhatsApp'),
+                            ),
+                          ),
+                        ],
                         if (!bill.isFullyPaid) ...[
                           const SizedBox(height: 10),
                           SizedBox(
@@ -793,11 +837,60 @@ Future<void> showBillDetailSheet(
   );
 }
 
+String _itemName(BillItem item, AppData state) =>
+    item.serviceName ??
+    item.productName ??
+    _lookupItemName(item, state) ??
+    (item.type == 'SERVICE' ? 'Service' : 'Product');
+
+/// The bill as a WhatsApp message the owner sends from their own phone -
+/// a copy for the client, or a resend. Lines, total, and paid or owed.
+String billShareText(
+  Bill bill,
+  String salonName,
+  List<String> lineNames,
+  String dateLabel, {
+  String? gstin,
+  String? address,
+}) {
+  final taxed = bill.taxAmount > 0;
+  final gst = splitGst(bill.taxAmount);
+  final lines = [
+    for (var i = 0; i < bill.items.length; i++)
+      '${lineNames[i]}${bill.items[i].quantity > 1 ? ' x${bill.items[i].quantity}' : ''}  '
+          '${_rupees(bill.items[i].unitPrice * bill.items[i].quantity - bill.items[i].discountAmount)}',
+  ];
+  return [
+    if (salonName.isNotEmpty) 'Thank you for visiting $salonName!',
+    // A bill with GST goes out as a tax invoice: who issued it, from where,
+    // and the SAC code for the services on it.
+    if (taxed) 'Tax Invoice',
+    if (taxed && address != null && address.isNotEmpty) address,
+    if (gstin != null && gstin.isNotEmpty) 'GSTIN $gstin',
+    '${taxed ? 'Invoice' : 'Bill'} ${bill.invoiceNumber} - $dateLabel',
+    if (taxed) 'SAC $kSalonServiceSac (salon services)',
+    '',
+    ...lines,
+    if (bill.discountAmount > 0) 'Discount  -${_rupees(bill.discountAmount)}',
+    if (taxed) 'CGST  ${_rupees(gst.cgst)}',
+    if (taxed) 'SGST  ${_rupees(gst.sgst)}',
+    'Total  ${_rupees(bill.finalAmount)}',
+    bill.isFullyPaid
+        ? 'Paid by ${paymentMethodLabel(bill.paymentMethod)}'
+        : 'Paid ${_rupees(bill.amountPaid)} - still to pay ${_rupees(bill.amountDue)}',
+  ].join('\n');
+}
+
+/// "Cash ₹200 + UPI ₹100" - every way this bill was paid, so a split bill
+/// doesn't read as one method.
+String _paidBy(Bill bill) {
+  final by = bill.collectedByMethod;
+  if (by.length <= 1) return paymentMethodLabel(by.keys.firstOrNull ?? bill.paymentMethod);
+  return [for (final e in by.entries) '${paymentMethodLabel(e.key)} ${_rupees(e.value)}'].join(' + ');
+}
+
 Widget _billItemRow(BillItem item, AppData state) {
-  final name = item.serviceName ??
-      item.productName ??
-      _lookupItemName(item, state) ??
-      (item.type == 'SERVICE' ? 'Service' : 'Product');
+  final name = _itemName(item, state);
 
   var staffName = item.employeeName;
   if (staffName == null || staffName.isEmpty) {
@@ -817,7 +910,7 @@ Widget _billItemRow(BillItem item, AppData state) {
           height: 34,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: item.type == 'SERVICE' ? AppTheme.primaryLight : const Color(0xFFEEF2F7),
+            color: item.type == 'SERVICE' ? AppTheme.primaryLight : AppTheme.primaryLight,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
@@ -843,7 +936,7 @@ Widget _billItemRow(BillItem item, AppData state) {
                 Text(
                   'by $staffName',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.slateLight,
                   ),

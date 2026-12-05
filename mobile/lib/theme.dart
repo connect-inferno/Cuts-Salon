@@ -34,14 +34,20 @@ class AppTheme {
   static const Color primaryLight = Color(0xFFEEF2F7);
   static const Color primarySoft = Color(0xFFDCE4EF);
 
-  // Neutrals.
-  static const Color slateDark = Color(0xFF0F172A);
-  static const Color slateMedium = Color(0xFF475467);
-  static const Color slateLight = Color(0xFF667085);
-  static const Color textMuted = Color(0xFF98A2B3);
-  static const Color borderSubtle = Color(0xFFE6E9EF);
-  static const Color borderStrong = Color(0xFFD0D5DD);
-  static const Color bgSurface = Color(0xFFF4F6F9);
+  // Neutrals: clean, near-white greys with only a breath of warmth - not
+  // the cold blue-slate of an office tool, and not beige (tried 2026-11-25,
+  // read as dated). Navy stays the one action colour.
+  static const Color slateDark = Color(0xFF18181B);
+  static const Color slateMedium = Color(0xFF3F3F46);
+  static const Color slateLight = Color(0xFF5F5F66);
+  static const Color textMuted = Color(0xFF63636A); // 5.1:1+ on white, the page grey and navy tint
+  static const Color borderSubtle = Color(0xFFE7E7E4);
+  static const Color borderStrong = Color(0xFFD4D4D0);
+  static const Color bgSurface = Color(0xFFF5F5F4);
+  // Light steps either side of the page: input and row fills, and
+  // pressed / sunken areas (once the cool #F8FAFC and #F1F5F9).
+  static const Color bgSubtle = Color(0xFFFAFAF9);
+  static const Color bgMuted = Color(0xFFEEEEEC);
   static const Color cardBg = Color(0xFFFFFFFF);
 
   // Status.
@@ -66,26 +72,25 @@ class AppTheme {
   static const Color tintRose = Color(0xFF1E3A5F);
   static const Color tintRoseBg = Color(0xFFEEF2F7);
 
-  // Soft accents: one per kind of figure, always a pastel tile with a
-  // deeper icon - colour that tells figures apart without shouting.
-  static const Color accentBlue = Color(0xFF2F6FED);
-  static const Color accentBlueBg = Color(0xFFEAF1FE);
-  static const Color accentViolet = Color(0xFF7C5CFA);
-  static const Color accentVioletBg = Color(0xFFF1EDFE);
-  static const Color accentOrange = Color(0xFFE07B1F);
-  static const Color accentOrangeBg = Color(0xFFFEF3E7);
-  static const Color accentRose = Color(0xFFE5484D);
-  static const Color accentRoseBg = Color(0xFFFDEDED);
+  // Icon-tile colours (once blue / violet / orange / rose). All the same
+  // quiet navy now: a rainbow of tiles read as a generic dashboard. The
+  // names stay so every screen picks this up without edits.
+  static const Color accentBlue = primaryBlue;
+  static const Color accentBlueBg = primaryLight;
+  static const Color accentViolet = primaryBlue;
+  static const Color accentVioletBg = primaryLight;
+  static const Color accentOrange = primaryBlue;
+  static const Color accentOrangeBg = primaryLight;
+  static const Color accentRose = primaryBlue;
+  static const Color accentRoseBg = primaryLight;
 
-  /// Muted (background, foreground) pairs for initials avatars, picked by
-  /// name so a person keeps the same colour everywhere.
+  /// Initials avatars: navy and slate only, picked by name so a person
+  /// keeps the same shade everywhere.
   static const List<(Color, Color)> avatarPalette = [
-    (Color(0xFFEAF1FE), Color(0xFF2456C4)),
-    (Color(0xFFF1EDFE), Color(0xFF5B3FD0)),
-    (Color(0xFFFEF3E7), Color(0xFFB35C10)),
-    (Color(0xFFFDEDED), Color(0xFFC03035)),
-    (Color(0xFFE8F4F8), Color(0xFF1F6F8B)),
     (Color(0xFFEEF2F7), Color(0xFF1E3A5F)),
+    (Color(0xFFE3E9F1), Color(0xFF172E4C)),
+    (Color(0xFFEEEEEC), Color(0xFF3F3F46)),
+    (Color(0xFFE7E7E4), Color(0xFF27272A)),
   ];
 
   /// A person's avatar colours - stable for a given name.
@@ -261,7 +266,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFFAFAFA),
+        fillColor: bgSubtle,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

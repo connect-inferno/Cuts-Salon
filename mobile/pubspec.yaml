@@ -105,6 +105,7 @@ flutter:
     - assets/images/stylux_icon.png
     - assets/images/stylux_mark.png
     - assets/menus/cuts.json
+    - assets/menus/instyle.json
 
   # Plus Jakarta Sans bundled locally (static instances cut from the
   # variable font) instead of fetched at runtime via google_fonts - a CDN

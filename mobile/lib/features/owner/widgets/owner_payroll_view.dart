@@ -242,7 +242,7 @@ class OwnerPayrollView extends ConsumerWidget {
                 Text(
                   'Base ${_rupees(row.employee.baseSalary)} · commission ${_rupees(row.commission)}',
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.slateLight,
                   ),
@@ -275,7 +275,7 @@ class OwnerPayrollView extends ConsumerWidget {
                 child: Text(
                   row.alreadyPaid ? 'Slip made' : 'Pending',
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: row.alreadyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
                   ),

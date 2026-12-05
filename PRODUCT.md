@@ -38,7 +38,7 @@ Each salon gets its own isolated Firebase project, so one salon's data, logins a
 
 ## Brand Commitments
 
-- Name: Stylux. Deep navy brand on cool slate neutrals; colour flat and sparing. No gradients, coloured glows or rainbow icon tiles (removed on purpose). Amber/red/muted green are for status only. Tokens in mobile/lib/theme.dart; building blocks in mobile/lib/widgets/ds.dart.
+- Name: Stylux. Calm premium salon: deep navy brand on clean near-white neutral greys (no beige); colour flat and sparing. No gradients, coloured glows or rainbow icon tiles (removed on purpose). Amber/red/muted green are for status only. Tokens in mobile/lib/theme.dart; building blocks in mobile/lib/widgets/ds.dart.
 - Plain, friendly English wording ("Pay later", "Not in yet"); stored codes are never shown raw.
 
 ## Evidence on Hand

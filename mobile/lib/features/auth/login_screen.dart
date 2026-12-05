@@ -145,7 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.bgSubtle,
       body: Stack(
         children: [
           SafeArea(
@@ -166,7 +166,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         // Flat brand tile - the glow, gradient and the
                         // ambient background blob were decoration only.
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E3A5F),
+                          color: AppTheme.primaryBlue,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Center(
@@ -192,7 +192,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           fontSize: 26,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.5,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.slateDark,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -201,7 +201,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.slateLight,
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -211,7 +211,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFE4E8EF)),
+                          border: Border.all(color: AppTheme.borderSubtle),
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 26.0),
                         child: Form(
@@ -220,11 +220,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               const Text(
-                                'Sign in to your salon dashboard',
+                                'Welcome back',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.slateDark,
                                   letterSpacing: -0.3,
                                 ),
                               ),
@@ -246,30 +246,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.slateDark,
                                 ),
                                 decoration: InputDecoration(
                                   hintText: 'you@yoursalon.com',
-                                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
                                   prefixIcon: const Icon(
                                     PhosphorIconsRegular.envelopeSimple,
                                     size: 19,
-                                    color: Color(0xFF94A3B8),
+                                    color: AppTheme.slateLight,
                                   ),
                                   filled: true,
-                                  fillColor: const Color(0xFFF8FAFC),
+                                  fillColor: AppTheme.bgSubtle,
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                                   ),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+                                    borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                                   ),
                                 ),
                                 validator: (value) {
@@ -302,7 +302,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF1E3A5F),
+                                        color: AppTheme.primaryBlue,
                                       ),
                                     ),
                                   ),
@@ -317,21 +317,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.slateDark,
                                 ),
                                 decoration: InputDecoration(
                                   hintText: 'Enter your password',
-                                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
                                   prefixIcon: const Icon(
                                     PhosphorIconsRegular.lock,
                                     size: 19,
-                                    color: Color(0xFF94A3B8),
+                                    color: AppTheme.slateLight,
                                   ),
                                   suffixIcon: IconButton(
                                     icon: Icon(
                                       _obscurePassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
                                       size: 19,
-                                      color: const Color(0xFF94A3B8),
+                                      color: AppTheme.slateLight,
                                     ),
                                     onPressed: () {
                                       setState(() {
@@ -340,19 +340,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     },
                                   ),
                                   filled: true,
-                                  fillColor: const Color(0xFFF8FAFC),
+                                  fillColor: AppTheme.bgSubtle,
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                                   ),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: Color(0xFF1E3A5F), width: 1.5),
+                                    borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                                   ),
                                 ),
                                 validator: (value) {
@@ -369,7 +369,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               Container(
                                 height: 50,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF1E3A5F),
+                                  color: AppTheme.primaryBlue,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Material(
@@ -419,15 +419,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   Icon(
                                     PhosphorIconsFill.shieldCheck,
                                     size: 14,
-                                    color: Color(0xFF64748B),
+                                    color: AppTheme.slateLight,
                                   ),
                                   SizedBox(width: 6),
                                   Text(
-                                    'Secure access for authorized personnel only.',
+                                    'Only your salon\'s team can sign in here.',
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w500,
-                                      color: Color(0xFF64748B),
+                                      color: AppTheme.slateLight,
                                     ),
                                   ),
                                 ],
@@ -446,7 +446,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: () => openPrivacyPolicy(context),
                             child: const Text('Privacy policy', style: TextStyle(fontSize: 12.5)),
                           ),
-                          const Text('·', style: TextStyle(color: Color(0xFF94A3B8))),
+                          const Text('·', style: TextStyle(color: AppTheme.textMuted)),
                           TextButton(
                             onPressed: () => openDisclaimer(context),
                             child: const Text('Disclaimer', style: TextStyle(fontSize: 12.5)),
@@ -459,28 +459,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
+                            color: AppTheme.bgSubtle,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            border: Border.all(color: AppTheme.borderSubtle),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(PhosphorIconsRegular.info, size: 15, color: Color(0xFF64748B)),
+                              const Icon(PhosphorIconsRegular.info, size: 15, color: AppTheme.slateLight),
                               const SizedBox(width: 9),
                               Expanded(
                                 child: RichText(
                                   text: const TextSpan(
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       height: 1.45,
                                       fontWeight: FontWeight.w500,
-                                      color: Color(0xFF64748B),
+                                      color: AppTheme.slateLight,
                                     ),
                                     children: [
                                       TextSpan(
                                         text: 'Using Safari? ',
-                                        style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                                        style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateMedium),
                                       ),
                                       TextSpan(
                                         text: 'Add Stylux to your Home Screen to stay signed in. '

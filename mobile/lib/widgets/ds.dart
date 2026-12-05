@@ -46,8 +46,8 @@ class _DsCardState extends State<DsCard> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: lifted
             ? [
-                BoxShadow(color: const Color(0xFF101828).withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2)),
-                BoxShadow(color: const Color(0xFF101828).withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 8)),
+                BoxShadow(color: AppTheme.slateDark.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2)),
+                BoxShadow(color: AppTheme.slateDark.withValues(alpha: 0.08), blurRadius: 18, offset: const Offset(0, 8)),
               ]
             : AppTheme.cardShadow,
       ),
@@ -89,12 +89,11 @@ class DsSectionLabel extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              text.toUpperCase(),
+              text,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.slateLight,
-                letterSpacing: 0.9,
               ),
             ),
           ),
@@ -286,7 +285,7 @@ class DsStat extends StatelessWidget {
           ),
           if (caption != null) ...[
             const SizedBox(height: 4),
-            Text(caption!, style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+            Text(caption!, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
           ],
         ],
       ),
@@ -434,7 +433,7 @@ class DsStatTile extends StatelessWidget {
                     if (caption != null)
                       TextSpan(
                         text: '  $caption',
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
                       ),
                   ]),
                   maxLines: 1,
@@ -471,7 +470,7 @@ class DsPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(color: color.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
     );
   }
 }

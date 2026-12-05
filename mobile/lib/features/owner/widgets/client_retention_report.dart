@@ -54,11 +54,13 @@ class RecencyBandInfo {
   static RecencyBandInfo of(RecencyBand band) => switch (band) {
         RecencyBand.active => const RecencyBandInfo(
             'Active', 'Under 30 days', 'Visited recently - nothing to do.',
-            AppTheme.primaryBlue, AppTheme.primaryLight),
+            AppTheme.slateLight, AppTheme.bgSurface),
         RecencyBand.green => const RecencyBandInfo(
             'Due for a visit', '30-44 days',
             'About a month since they came in. A friendly reminder usually brings them back.',
-            AppTheme.accentGreen, AppTheme.accentGreenBg),
+            // Navy, not green: a client who hasn't been back isn't good news,
+            // and the client list uses the same scale.
+            AppTheme.primaryBlue, AppTheme.primaryLight),
         RecencyBand.yellow => const RecencyBandInfo(
             'Slipping away', '45-59 days',
             'Six weeks or more. Ask when they would like to come in next.',
@@ -262,7 +264,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.borderSubtle),
           boxShadow: AppTheme.cardShadow,
         ),
         padding: const EdgeInsets.all(18),
@@ -283,7 +285,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.slateDark,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -292,9 +294,9 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.slateLight,
                   ),
                 ),
               ],
@@ -311,7 +313,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               child: Text(
                 badge,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.primaryBlue,
                 ),
@@ -343,7 +345,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                 style: const TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.slateDark,
                   letterSpacing: -1.2,
                 ),
               ),
@@ -360,7 +362,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.slateLight,
                       height: 1.3,
                     ),
                   ),
@@ -390,7 +392,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   // has visited.
                   if (s.visited == 0)
                     const Expanded(
-                      child: ColoredBox(color: Color(0xFFE2E8F0)),
+                      child: ColoredBox(color: AppTheme.borderSubtle),
                     ),
                 ],
               ),
@@ -416,7 +418,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               if (s.never > 0)
                 Expanded(
                   child: _legend(
-                    const Color(0xFFCBD5E1),
+                    AppTheme.borderStrong,
                     'Not yet billed',
                     '${s.never}',
                   ),
@@ -447,7 +449,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: AppTheme.slateDark,
                   ),
                 ),
                 Text(
@@ -455,9 +457,9 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
+                    color: AppTheme.slateLight,
                     height: 1.25,
                   ),
                 ),
@@ -499,7 +501,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                              color: AppTheme.slateDark,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -521,9 +523,9 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                             ClientRetentionStats.ladderLabels[i],
                             maxLines: 1,
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF64748B),
+                              color: AppTheme.slateLight,
                             ),
                           ),
                         ],
@@ -537,9 +539,9 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
           const Text(
             'Visits per client',
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF94A3B8),
+              color: AppTheme.textMuted,
             ),
           ),
         ],
@@ -607,7 +609,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
               Text(info.range,
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
             ],
           ),
         ),
@@ -617,7 +619,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
           width: 40,
           child: Text('$pct%',
               textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
         ),
       ],
     );
@@ -659,7 +661,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                     child: Text(info.range,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: info.color)),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: info.color)),
                   ),
                 ],
               ),
@@ -670,7 +672,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               Text(info.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
             ],
           ),
         ),
@@ -829,7 +831,7 @@ class _RecencyDonut extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 26, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.8)),
               const Text('to contact',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
             ],
           ),
         ),
@@ -853,7 +855,7 @@ class _DonutPainter extends CustomPainter {
 
     final total = segments.fold<int>(0, (s, e) => s + e.$1);
     if (total == 0) {
-      canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = const Color(0xFFE2E8F0));
+      canvas.drawArc(rect, 0, 2 * math.pi, false, paint..color = AppTheme.borderSubtle);
       return;
     }
     final drawn = segments.where((e) => e.$1 > 0).toList();
