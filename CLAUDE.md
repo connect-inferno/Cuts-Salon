@@ -302,6 +302,14 @@ fills in ~10 days, so anything summed from them under-reports.
   field, and only once the client has `erasedAt`. Devices that cached the
   bills earlier still hold the old name in their cache, so `loadAppData`
   shows erased clients' bills as "Removed client" regardless.
+- **Retention clean-up** (DPDP: keep personal data only while needed):
+  the Archived clients page shows a card when clients have had no visit
+  (or, never visited, were added) in `kClientRetentionYears` = 3 years,
+  owe nothing, have no unused package credit and aren't erased
+  (`clientsPastRetention`, `lib/data/client_retention.dart`). One confirmed
+  tap runs `AppDataNotifier.eraseClientsPastRetention`: archive if needed,
+  then the normal erase for each, one reload at the end. Never automatic,
+  since it can't be undone. Uses the existing erase rules - no rules change.
 - **DPDP notice and access:** Add client shows "Tell the client"
   (`privacyNoticeText` in `lib/data/privacy_notice.dart`: what is kept, why,
   and their rights), with "Send this on WhatsApp" once a phone is typed (a
