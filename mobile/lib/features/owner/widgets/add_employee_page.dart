@@ -40,6 +40,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
   final _productCommController = TextEditingController(text: '5');
 
   late String _branchId = widget.assignableBranches.first.id;
+  // Front desk: bills, dues, clients and packages for their branch only.
+  bool _receptionist = false;
   bool _obscurePassword = true;
   bool _submitting = false;
 
@@ -118,6 +120,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             email: email,
             password: password,
             branchId: _branchId,
+            role: _receptionist ? 'RECEPTIONIST' : 'EMPLOYEE',
           );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -237,6 +240,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       icon: PhosphorIconsBold.identificationCard,
       title: 'Who they are',
       children: [
+        _rolePicker(),
         _field(
           controller: _nameController,
           label: 'Full Name *',
@@ -395,6 +399,56 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     );
   }
 
+  void _setReceptionist(bool on) {
+    if (on == _receptionist) return;
+    setState(() => _receptionist = on);
+    // Sensible starting values for the job; the owner can still change them.
+    _roleController.text = on ? 'Receptionist' : 'Hair Stylist';
+    _serviceCommController.text = on ? '0' : '15';
+    _productCommController.text = on ? '0' : '5';
+  }
+
+  Widget _rolePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Job *',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateMedium),
+        ),
+        const SizedBox(height: 7),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _choiceChip(
+              label: 'Stylist',
+              icon: PhosphorIconsRegular.scissors,
+              selectedIcon: PhosphorIconsFill.scissors,
+              selected: !_receptionist,
+              onTap: () => _setReceptionist(false),
+            ),
+            _choiceChip(
+              label: 'Receptionist',
+              icon: PhosphorIconsRegular.receipt,
+              selectedIcon: PhosphorIconsFill.receipt,
+              selected: _receptionist,
+              onTap: () => _setReceptionist(true),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _receptionist
+              ? 'Makes bills, takes dues, adds clients and sells packages for their branch. '
+                  "Can't see Reports, anyone's pay or settings."
+              : 'Sees their own work, attendance and pay. Does not make bills.',
+          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, height: 1.35),
+        ),
+      ],
+    );
+  }
+
   /// Chips rather than a dropdown: a salon has a handful of branches, and a
   /// Wrap grows down the page instead of overflowing sideways.
   Widget _branchPicker() {
@@ -422,9 +476,23 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     );
   }
 
-  Widget _branchChip(Branch branch, {required bool selected}) {
+  Widget _branchChip(Branch branch, {required bool selected}) => _choiceChip(
+        label: branch.name,
+        icon: PhosphorIconsRegular.storefront,
+        selectedIcon: PhosphorIconsFill.storefront,
+        selected: selected,
+        onTap: () => setState(() => _branchId = branch.id),
+      );
+
+  Widget _choiceChip({
+    required String label,
+    required IconData icon,
+    required IconData selectedIcon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     return InkWell(
-      onTap: () => setState(() => _branchId = branch.id),
+      onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
@@ -440,15 +508,13 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              selected
-                  ? PhosphorIconsFill.storefront
-                  : PhosphorIconsRegular.storefront,
+              selected ? selectedIcon : icon,
               size: 14,
               color: selected ? AppTheme.primaryBlue : AppTheme.slateLight,
             ),
             const SizedBox(width: 7),
             Text(
-              branch.name,
+              label,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w600,

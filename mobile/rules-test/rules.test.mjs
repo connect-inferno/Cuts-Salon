@@ -33,6 +33,8 @@ async function seed() {
     await setDoc(doc(db, 'employees/emp1'), emp('EMPLOYEE', true));
     await setDoc(doc(db, 'employees/emp2'), emp('EMPLOYEE', true));
     await setDoc(doc(db, 'employees/gone'), emp('EMPLOYEE', false));
+    await setDoc(doc(db, 'employees/rec1'), emp('RECEPTIONIST', true, { branchId: 'br1' }));
+    await setDoc(doc(db, 'employees/recGone'), emp('RECEPTIONIST', false, { branchId: 'br1' }));
     await setDoc(doc(db, 'settings/main'), { salonName: 'Test' });
     for (const id of ['emp1', 'emp2']) {
       await setDoc(doc(db, `salaryRecords/s_${id}`), { employeeId: id, month: 9, year: 2026 });
@@ -294,6 +296,101 @@ console.log('Client packages');
   await t('expired credit cannot be spent', assertFails(updateDoc(doc(owner, 'clientPackages/old'), { balance: 100 })));
   await t('staff cannot spend credit', assertFails(updateDoc(doc(staff, 'clientPackages/live'), { balance: 100 })));
   await t('a package cannot be deleted', assertFails(deleteDoc(doc(owner, 'clientPackages/live'))));
+}
+
+console.log('Receptionist (rec1, branch br1)');
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'bills/onBr1'), { customerId: 'cu1', branchId: 'br1', finalAmount: 500, amountPaid: 0 });
+    await setDoc(doc(db, 'bills/onBr2'), { customerId: 'cu1', branchId: 'br2', finalAmount: 500, amountPaid: 0 });
+    await setDoc(doc(db, 'clientPackages/recLive'), {
+      customerId: 'cu1', paidAmount: 5000, creditValue: 6000, balance: 6000, paymentMethod: 'UPI',
+      soldAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + 86400000),
+    });
+  });
+  const db = env.authenticatedContext('rec1').firestore();
+  // What createBill writes for her, in one batch.
+  const recBill = (id, extra = {}, itemExtra = {}) => {
+    const b = writeBatch(db);
+    b.set(doc(db, `bills/${id}`), {
+      invoiceNumber: 'INV-0006', customerId: 'cu1', customerName: 'Client', branchId: 'br1', subTotal: 200, discountAmount: 0,
+      taxAmount: 0, finalAmount: 200, paymentMethod: 'CASH', amountPaid: 200, createdBy: 'rec1', createdAt: serverTimestamp(),
+      settled: false, firstVisit: false, reminderReturn: false, ...extra,
+    });
+    b.set(doc(db, `bills/${id}/items/i1`), { type: 'SERVICE', serviceId: 'sv1', employeeId: 'emp1', unitPrice: 200, quantity: 1, calculatedCommission: 0, ...itemExtra });
+    return b.commit();
+  };
+  await t('can bill her own branch', assertSucceeds(recBill('rb1')));
+  await t('cannot bill another branch', assertFails(recBill('rb2', { branchId: 'br2' })));
+  await t('cannot bill in someone else\'s name', assertFails(recBill('rb3', { createdBy: 'owner1' })));
+  await t('cannot save a bill as already settled', assertFails(recBill('rb4', { settled: true })));
+  await t('cannot backdate a bill', assertFails(recBill('rb5', { createdAt: Timestamp.fromDate(new Date(2026, 0, 1)) })));
+  await t('cannot put commission on a line', assertFails(recBill('rb6', {}, { calculatedCommission: 50 })));
+  await t('cannot add a line to a bill afterwards', assertFails(setDoc(doc(db, 'bills/rb1/items/late'), { employeeId: 'emp1', unitPrice: 999, calculatedCommission: 0 })));
+  await t('cannot edit her bill', assertFails(updateDoc(doc(db, 'bills/rb1'), { finalAmount: 1 })));
+  await t('cannot mark her bill settled', assertFails(updateDoc(doc(db, 'bills/rb1'), { settled: true })));
+  await t('cannot write a commission', assertFails(setDoc(doc(db, 'commissionRecords/rc'), { employeeId: 'emp1', amount: 20, status: 'PENDING' })));
+  await t('can read the invoice counter', assertSucceeds(getDoc(doc(db, 'counters/invoices'))));
+  await t('can bump the invoice counter by one', assertSucceeds(updateDoc(doc(db, 'counters/invoices'), { last: 7 })));
+  await t('cannot skip invoice numbers', assertFails(updateDoc(doc(db, 'counters/invoices'), { last: 70 })));
+  await t('can take a sold product out of stock', assertSucceeds(updateDoc(doc(db, 'inventoryItems/i1'), { stockCount: 3 })));
+  await t('cannot add stock', assertFails(updateDoc(doc(db, 'inventoryItems/i1'), { stockCount: 30 })));
+  await t('cannot change a price', assertFails(updateDoc(doc(db, 'inventoryItems/i1'), { price: 1 })));
+  await t('cannot change a service', assertFails(updateDoc(doc(db, 'services/sv1'), { price: 1 })));
+  await t('can add a client', assertSucceeds(setDoc(doc(db, 'customers/recNew'), { name: 'Walk-in', phone: '3' })));
+  await t('can edit a client', assertSucceeds(updateDoc(doc(db, 'customers/recNew'), { phone: '4', visitCount: 1 })));
+  await t('cannot erase a client', assertFails(updateDoc(doc(db, 'customers/recNew'), { name: 'Removed client', erasedAt: serverTimestamp() })));
+  await t('can collect a due on her branch', assertSucceeds(setDoc(doc(db, 'bills/onBr1/payments/rp1'), { billId: 'onBr1', amount: 100, method: 'CASH', receivedBy: 'rec1' })));
+  await t('cannot collect a due on another branch', assertFails(setDoc(doc(db, 'bills/onBr2/payments/rp2'), { billId: 'onBr2', amount: 100, method: 'CASH', receivedBy: 'rec1' })));
+  await t('cannot collect a due in someone else\'s name', assertFails(setDoc(doc(db, 'bills/onBr1/payments/rp3'), { billId: 'onBr1', amount: 100, method: 'CASH', receivedBy: 'owner1' })));
+  await t('can add a payment to the day', assertSucceeds(setDoc(doc(db, 'dailyStats/2026-10-01'), { outstanding: -100, collected_CASH: 100 }, { merge: true })));
+  await t('cannot add sales to the day', assertFails(setDoc(doc(db, 'dailyStats/2026-10-01'), { sales: 9999 }, { merge: true })));
+  await t('cannot read the day\'s takings', assertFails(getDoc(doc(db, 'dailyStats/2026-10-01'))));
+  await t('can add a package sale to the month', assertSucceeds(setDoc(doc(db, 'monthlyStats/2026-10'), { packageSales: 5000 }, { merge: true })));
+  await t('cannot add sales to the month', assertFails(setDoc(doc(db, 'monthlyStats/2026-10'), { sales: 9999 }, { merge: true })));
+  await t('cannot read monthly takings', assertFails(getDoc(doc(db, 'monthlyStats/2026-10'))));
+  const sale = (extra = {}) => ({
+    customerId: 'cu1', branchId: 'br1', paidAmount: 5000, creditValue: 6000, balance: 6000, paymentMethod: 'UPI',
+    months: 6, soldBy: 'rec1', soldAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 86400000), ...extra,
+  });
+  await t('can sell a package at her branch', assertSucceeds(setDoc(doc(db, 'clientPackages/rs1'), sale())));
+  await t('cannot sell a package for another branch', assertFails(setDoc(doc(db, 'clientPackages/rs2'), sale({ branchId: 'br2' }))));
+  await t('cannot sell a package above its value', assertFails(setDoc(doc(db, 'clientPackages/rs3'), sale({ balance: 9000 }))));
+  await t('can read a client balance', assertSucceeds(getDoc(doc(db, 'clientPackages/recLive'))));
+  await t('can spend credit', assertSucceeds(updateDoc(doc(db, 'clientPackages/recLive'), { balance: 5000 })));
+  await t('cannot top credit up', assertFails(updateDoc(doc(db, 'clientPackages/recLive'), { balance: 5500 })));
+  await t("cannot read anyone's pay", assertFails(getDoc(doc(db, 'employeePay/emp1'))));
+  await t('cannot list pay', assertFails(getDocs(collection(db, 'employeePay'))));
+  await t("cannot read a stylist's commissions", assertFails(getDocs(query(collection(db, 'commissionRecords'), where('employeeId', '==', 'emp1')))));
+  await t("cannot read a stylist's targets", assertFails(getDocs(query(collection(db, 'salesTargets'), where('employeeId', '==', 'emp1')))));
+  await t('cannot read expenses', assertFails(getDocs(collection(db, 'expenses'))));
+  await t('cannot change settings', assertFails(setDoc(doc(db, 'settings/main'), { gstRate: 0 }, { merge: true })));
+  await t('cannot hire', assertFails(setDoc(doc(db, 'employees/emp9'), { role: 'EMPLOYEE', active: true })));
+  await t('cannot make herself owner', assertFails(updateDoc(doc(db, 'employees/rec1'), { role: 'OWNER' })));
+  await t('cannot confirm a payment request', assertFails(updateDoc(doc(db, 'paymentRequests/pr_emp1'), { status: 'APPROVED' })));
+  await t('can read bills', assertSucceeds(getDocs(collection(db, 'bills'))));
+  await t('can read clients', assertSucceeds(getDocs(collection(db, 'customers'))));
+  const gone = env.authenticatedContext('recGone').firestore();
+  await t('a deactivated receptionist cannot bill', assertFails(setDoc(doc(gone, 'bills/rg1'), {
+    branchId: 'br1', createdBy: 'recGone', settled: false, createdAt: serverTimestamp(),
+  })));
+
+  // The owner's app finishing rb1 (SalonFirestore.settleReceptionBills).
+  const owner = env.authenticatedContext('owner1').firestore();
+  const settle = (billExtra = {}) => {
+    const b = writeBatch(owner);
+    b.update(doc(owner, 'bills/rb1/items/i1'), { calculatedCommission: 30 });
+    b.set(doc(owner, 'commissionRecords/rbc1'), { employeeId: 'emp1', billId: 'rb1', amount: 30, status: 'PENDING' });
+    b.update(doc(owner, 'bills/rb1'), { settled: true, ...billExtra });
+    return b.commit();
+  };
+  await t('owner cannot change amounts while settling', assertFails(settle({ finalAmount: 1 })));
+  await t("owner can settle a receptionist's bill", assertSucceeds(settle()));
+  await t('owner cannot change commission once settled', assertFails(updateDoc(doc(owner, 'bills/rb1/items/i1'), { calculatedCommission: 99 })));
+  await t('owner cannot unsettle a bill', assertFails(updateDoc(doc(owner, 'bills/rb1'), { settled: false })));
+  await t("owner cannot change an owner bill's line", assertFails(updateDoc(doc(owner, 'bills/b2/items/it1'), { calculatedCommission: 1 })));
+  await t('owner cannot mark an owner bill settled', assertFails(updateDoc(doc(owner, 'bills/b4'), { settled: true })));
 }
 
 console.log('Deactivated employee 2 (just deactivated by owner)');

@@ -175,6 +175,7 @@ void main() {
         tester.widget<TextField>(find.byType(TextField).at(4));
 
     expect(passwordField().obscureText, isTrue);
+    await tester.ensureVisible(find.byTooltip('Show password'));
     await tester.tap(find.byTooltip('Show password'));
     await tester.pump();
     expect(passwordField().obscureText, isFalse);
@@ -182,6 +183,21 @@ void main() {
     await tester.tap(find.byTooltip('Hide password'));
     await tester.pump();
     expect(passwordField().obscureText, isTrue);
+  });
+
+  testWidgets('choosing Receptionist says what the job can do and fills the title', (tester) async {
+    await _pump(tester);
+
+    expect(find.text('Sees their own work, attendance and pay. Does not make bills.'), findsOneWidget);
+    await tester.tap(find.text('Receptionist'));
+    await tester.pump();
+
+    expect(find.textContaining('Makes bills, takes dues'), findsOneWidget);
+    // The job title box now says Receptionist, and commission starts at 0.
+    expect(find.widgetWithText(TextField, 'Receptionist'), findsOneWidget);
+    final values = tester.widgetList<TextField>(find.byType(TextField)).map((f) => f.controller?.text).toList();
+    expect(values, isNot(contains('15')));
+    expect(values.where((v) => v == '0').length, 2);
   });
 
   group('branch', () {

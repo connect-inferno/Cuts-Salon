@@ -737,13 +737,16 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                         isSelected: _activeFilter == 'Recent',
                         onTap: () => setState(() => _activeFilter = 'Recent'),
                       ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: 'Archived ($archivedCount)',
-                        icon: PhosphorIconsRegular.archive,
-                        isSelected: showingArchived,
-                        onTap: () => setState(() => _activeFilter = 'Archived'),
-                      ),
+                      // Archived clients are the owner's (unarchive, erase).
+                      if (ref.watch(authControllerProvider).isOwner) ...[
+                        const SizedBox(width: 8),
+                        _buildFilterChip(
+                          label: 'Archived ($archivedCount)',
+                          icon: PhosphorIconsRegular.archive,
+                          isSelected: showingArchived,
+                          onTap: () => setState(() => _activeFilter = 'Archived'),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1148,7 +1151,8 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
                       onPressed: () => _exportClientData(cust),
                       icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 20, color: AppTheme.slateDark),
                     ),
-                  if (ref.watch(authControllerProvider).isOwner)
+                  // The owner or the front desk - staff don't edit clients.
+                  if (ref.watch(authControllerProvider).canBill)
                     TextButton.icon(
                       key: const Key('editClient'),
                       onPressed: () => _openEditClient(context, ref, cust),
@@ -1322,6 +1326,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                     _openEditClient(context, ref, cust);
                   },
                 ),
+                // Removing (and later erasing) a client is the owner's call.
+                if (ref.read(authControllerProvider).isOwner) ...[
                 const Divider(height: 18, color: AppTheme.bgMuted),
                 ListTile(
                   leading: const Icon(PhosphorIconsRegular.archive, color: AppTheme.accentRed),
@@ -1332,6 +1338,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                     _confirmArchiveCustomer(context, ref, cust);
                   },
                 ),
+                ],
               ],
             ),
           ),
