@@ -7,6 +7,7 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
+import '../../../data/branch_menu.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_page_header.dart';
 import '../../auth/auth_provider.dart';
@@ -218,9 +219,12 @@ class ServicePickerPage extends ConsumerStatefulWidget {
   /// quantity each, instead of the service menu. They used to share this
   /// screen as one more category, easy to miss.
   final bool productsOnly;
+  /// The bill's branch: only its services, at its prices (data/branch_menu.dart).
+  final String? branchId;
 
   const ServicePickerPage({
     this.productsOnly = false,
+    this.branchId,
     super.key,
     required this.clientName,
     required this.audience,
@@ -281,7 +285,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     if (state == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
     final query = _search.text.trim().toLowerCase();
-    final shown = state.services.where((s) => audiencesOverlap(s.audience, _audience)).toList();
+    final shown = servicesAt(state.services, widget.branchId).where((s) => audiencesOverlap(s.audience, _audience)).toList();
     final groups = groupServices(shown);
     final popular = popularServices(state.bills, shown);
 
@@ -609,7 +613,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
 
   Widget _buildDock(AppData state) {
     var total = 0.0;
-    for (final s in state.services.where((s) => widget.services.contains(s.id))) {
+    for (final s in servicesAt(state.services, widget.branchId).where((s) => widget.services.contains(s.id))) {
       total += widget.prices[s.id] ?? s.price;
     }
     for (final p in state.inventory) {

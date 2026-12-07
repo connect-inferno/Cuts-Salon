@@ -395,6 +395,10 @@ class FSService {
   /// Settled on the bill rather than fixed here - see SalonService.priceVaries.
   final bool priceVaries;
   final List<double> priceOptions;
+  /// Branches that offer it (empty/absent = all) and a branch's own price
+  /// where it differs - see SalonService.branchIds / branchPrices.
+  final List<String> branchIds;
+  final Map<String, double> branchPrices;
 
   FSService({
     required this.id,
@@ -407,6 +411,8 @@ class FSService {
     this.audience,
     this.priceVaries = false,
     this.priceOptions = const [],
+    this.branchIds = const [],
+    this.branchPrices = const {},
   });
 
   factory FSService.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -422,6 +428,10 @@ class FSService {
       audience: d['audience'],
       priceVaries: d['priceVaries'] ?? false,
       priceOptions: [for (final o in d['priceOptions'] as List? ?? const []) _num(o)],
+      branchIds: [for (final b in d['branchIds'] as List? ?? const []) b as String],
+      branchPrices: {
+        for (final e in (d['branchPrices'] as Map? ?? const {}).entries) e.key as String: _num(e.value),
+      },
     );
   }
 
@@ -434,6 +444,8 @@ class FSService {
         if (audience != null) 'audience': audience,
         if (priceVaries) 'priceVaries': true,
         if (priceOptions.isNotEmpty) 'priceOptions': priceOptions,
+        if (branchIds.isNotEmpty) 'branchIds': branchIds,
+        if (branchPrices.isNotEmpty) 'branchPrices': branchPrices,
       };
 }
 

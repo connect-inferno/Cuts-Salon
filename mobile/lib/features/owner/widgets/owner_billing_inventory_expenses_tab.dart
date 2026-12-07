@@ -20,12 +20,14 @@ import '../../../widgets/bill_history_view.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../router.dart';
 import '../../../widgets/app_sub_page.dart';
+import '../../../widgets/branch_button.dart';
 import 'owner_packages_page.dart' show packageDate;
 import 'owner_reports_page.dart';
 import 'service_picker_page.dart';
 import '../../../data/money.dart';
 import '../../../data/gstin.dart';
 import '../../../data/service_menu.dart';
+import '../../../data/branch_menu.dart';
 import '../../auth/auth_provider.dart';
 
 T? _firstOrNull<T>(Iterable<T> items) => items.isEmpty ? null : items.first;
@@ -82,6 +84,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   // means the whole bill is paid later.
   final _partPaymentController = TextEditingController(); // cash now
   final _upiNowController = TextEditingController();
+  // A discount in rupees; typing one replaces the percent.
+  final _discountRupeesController = TextEditingController();
   bool _submitting = false;
 
   @override
@@ -109,6 +113,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   void dispose() {
     _partPaymentController.dispose();
     _upiNowController.dispose();
+    _discountRupeesController.dispose();
     super.dispose();
   }
 
@@ -122,60 +127,40 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final label = selected.isNotEmpty
         ? selected.first.name
         : (history ? _kAllBranches : state.branches.first.name);
-    return Tooltip(
-      message: history ? 'Show bills from' : 'Branch for this bill',
-      child: InkWell(
-        onTap: () async {
-          if (history) {
-            final names = {for (final b in state.branches) b.id: b.name};
-            final picked = await showSearchablePicker<String>(
-              context: context,
-              title: 'Show bills from',
-              items: [_kAllBranches, ...names.keys],
-              labelOf: (id) => names[id] ?? _kAllBranches,
-              searchHint: 'Search branches',
-            );
-            if (picked != null) setState(() => _historyBranchId = names.containsKey(picked) ? picked : null);
-            return;
-          }
-          final branch = await showSearchablePicker<Branch>(
+    return BranchButton(
+      label: label,
+      tooltip: history ? 'Show bills from' : 'Branch for this bill',
+      onTap: () async {
+        if (history) {
+          final names = {for (final b in state.branches) b.id: b.name};
+          final picked = await showSearchablePicker<String>(
             context: context,
-            title: 'Bill from which branch?',
-            items: state.branches,
-            labelOf: (b) => b.name,
-            subtitleOf: (b) => b.address ?? '',
+            title: 'Show bills from',
+            items: [_kAllBranches, ...names.keys],
+            labelOf: (id) => names[id] ?? _kAllBranches,
             searchHint: 'Search branches',
           );
-          if (branch != null) setState(() => _selectedBranchId = branch.id);
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppTheme.bgSurface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.borderSubtle),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(PhosphorIconsRegular.storefront, size: 15, color: AppTheme.primaryBlue),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(PhosphorIconsBold.caretDown, size: 11, color: AppTheme.slateLight),
-            ],
-          ),
-        ),
-      ),
+          if (picked != null) setState(() => _historyBranchId = names.containsKey(picked) ? picked : null);
+          return;
+        }
+        final branch = await showSearchablePicker<Branch>(
+          context: context,
+          title: 'Bill from which branch?',
+          items: state.branches,
+          labelOf: (b) => b.name,
+          subtitleOf: (b) => b.address ?? '',
+          searchHint: 'Search branches',
+        );
+        if (branch != null) {
+          setState(() {
+            _selectedBranchId = branch.id;
+            // A service that branch doesn't offer comes off the bill.
+            final gone = {for (final s in state.services) if (!offeredAt(s, branch.id)) s.id};
+            _selectedServiceIds.removeWhere(gone.contains);
+            _servicePrices.removeWhere((id, _) => gone.contains(id));
+          });
+        }
+      },
     );
   }
 
@@ -390,7 +375,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
     double subtotal = 0.0;
     for (final id in _selectedServiceIds) {
-      final svc = state.services.where((s) => s.id == id);
+      final svc = _menu(state).where((s) => s.id == id);
       if (svc.isNotEmpty) subtotal += _servicePrices[id] ?? svc.first.price;
     }
     for (final entry in _selectedProductQuantities.entries) {
@@ -402,7 +387,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final gstRate = state.settings?.effectiveGstRate ?? 0;
     final totals = computeBillTotals(
       subTotal: subtotal,
-      discount: subtotal * (_discountPercent / 100),
+      discount: _typed(_discountRupeesController) > 0
+          ? _typed(_discountRupeesController)
+          : subtotal * (_discountPercent / 100),
       gstRate: gstRate,
     );
     final discountAmount = totals.discount;
@@ -637,6 +624,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
+  /// The bill's branch's services, at its prices (data/branch_menu.dart).
+  List<SalonService> _menu(AppData state) => servicesAt(state.services, _selectedBranchId);
+
   void _openServicePicker(BuildContext context, Customer? client, {bool products = false}) {
     pushAppRoute(
       context,
@@ -645,6 +635,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         clientName: client?.name,
         audience: audienceForGender(client?.gender) ?? _serviceAudience,
         onAudienceChanged: (audience) => setState(() => _serviceAudience = audience),
+        branchId: _selectedBranchId,
         services: _selectedServiceIds,
         prices: _servicePrices,
         products: _selectedProductQuantities,
@@ -656,7 +647,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// What's on the bill. The whole menu lives on the pick screen, so this
   /// stays short enough to read at a glance.
   Widget _buildBillCard(BuildContext context, AppData state, Customer? client) {
-    final services = state.services.where((s) => _selectedServiceIds.contains(s.id)).toList();
+    final services = _menu(state).where((s) => _selectedServiceIds.contains(s.id)).toList();
     final products = state.inventory.where((p) => _selectedProductQuantities.containsKey(p.id)).toList();
     final hasItems = services.isNotEmpty || products.isNotEmpty;
 
@@ -749,7 +740,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final client = state.customers.where((c) => c.id == _selectedCustomerId).firstOrNull;
     final popular = popularForSide(
       state.bills,
-      state.services,
+      _menu(state),
       state.customers,
       audienceForGender(client?.gender) ?? _serviceAudience,
     );
@@ -870,7 +861,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           if (discountAmount > 0 || gstRate > 0)
             _totalLine('Subtotal', formatInr(subtotal)),
           if (discountAmount > 0)
-            _totalLine('Discount (${_discountPercent.toStringAsFixed(0)}%)', '-${formatInr(discountAmount)}'),
+            _totalLine(
+                _discountPercent > 0 ? 'Discount (${_discountPercent.toStringAsFixed(0)}%)' : 'Discount',
+                '-${formatInr(discountAmount)}'),
           // GST is opt-in - no row at all until the owner sets a rate in
           // Settings.
           // Split as a tax invoice shows it within one state: half CGST,
@@ -1074,11 +1067,15 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 ),
               ),
               Text(
-                percent > 0 ? '$percent% (${formatInr(discountAmount)} off)' : 'None',
+                discountAmount <= 0
+                    ? 'None'
+                    : percent > 0
+                        ? '$percent% (${formatInr(discountAmount)} off)'
+                        : '${formatInr(discountAmount)} off',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: percent > 0 ? FontWeight.w600 : FontWeight.w400,
-                  color: percent > 0 ? AppTheme.accentGreen : AppTheme.slateLight,
+                  fontWeight: discountAmount > 0 ? FontWeight.w600 : FontWeight.w400,
+                  color: discountAmount > 0 ? AppTheme.accentGreen : AppTheme.slateLight,
                 ),
               ),
             ],
@@ -1097,7 +1094,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _stepButton(PhosphorIconsBold.minus, 'Less discount',
-                        percent <= 0 ? null : () => setState(() => _discountPercent = percent - 1.0)),
+                        percent <= 0 ? null : () => setState(() => _setDiscountPercent(percent - 1.0))),
                     SizedBox(
                       width: 38,
                       child: Text(
@@ -1107,7 +1104,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       ),
                     ),
                     _stepButton(PhosphorIconsBold.plus, 'More discount',
-                        percent >= 25 ? null : () => setState(() => _discountPercent = percent + 1.0)),
+                        percent >= 25 ? null : () => setState(() => _setDiscountPercent(percent + 1.0))),
                   ],
                 ),
               ),
@@ -1119,15 +1116,39 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     child: _choiceChip(
                       label: '$preset%',
                       selected: percent == preset,
-                      onTap: () => setState(() => _discountPercent = percent == preset ? 0 : preset.toDouble()),
+                      onTap: () => setState(() => _setDiscountPercent(percent == preset ? 0 : preset.toDouble())),
                     ),
                   ),
                 ),
             ],
           ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('discountRupees'),
+            controller: _discountRupeesController,
+            keyboardType: TextInputType.number,
+            // Typing an amount replaces the percent; the bill maths caps it
+            // at the bill's value.
+            onChanged: (_) => setState(() => _discountPercent = 0),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+            decoration: const InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              labelText: 'Or amount off',
+              prefixText: '₹ ',
+              hintText: '0',
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  void _setDiscountPercent(double value) {
+    _discountPercent = value;
+    _discountRupeesController.clear();
   }
 
   Widget _stepButton(IconData icon, String tooltip, VoidCallback? onTap) {
@@ -1426,6 +1447,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       _partPaymentController.clear();
                       _upiNowController.clear();
                       _discountPercent = 0.0;
+                      _discountRupeesController.clear();
                       // Land on History rather than bouncing to the dashboard:
                       // the bill that was just written is the top row there, so
                       // the save visibly produced something instead of clearing
@@ -1911,12 +1933,14 @@ class _ServicePriceFields extends StatelessWidget {
   final ValueChanged<bool> onVariesChanged;
   final TextEditingController priceController;
   final TextEditingController optionsController;
+  final String priceLabel;
 
   const _ServicePriceFields({
     required this.varies,
     required this.onVariesChanged,
     required this.priceController,
     required this.optionsController,
+    this.priceLabel = 'Price (₹) *',
   });
 
   @override
@@ -1939,7 +1963,7 @@ class _ServicePriceFields extends StatelessWidget {
             controller: priceController,
             keyboardType: TextInputType.number,
             decoration: appDialogFieldDecoration(
-              label: 'Price (₹) *',
+              label: priceLabel,
               icon: PhosphorIconsRegular.currencyInr,
             ),
           ),
@@ -1970,6 +1994,8 @@ void showAddServiceDialog(
   WidgetRef ref,
   List<ServiceCategory> categories, {
   String? audience,
+  // The Services page's selected branch: the new service is on its menu only.
+  Branch? branch,
 }) {
   final nameController = TextEditingController();
   final priceController = TextEditingController();
@@ -1988,8 +2014,9 @@ void showAddServiceDialog(
               (ctx, setDialogState) => AppDialog(
                 icon: PhosphorIconsRegular.scissors,
                 title: 'Add Service',
-                subtitle:
-                    'Adds it to the service menu everyone can bill against.',
+                subtitle: branch == null
+                    ? 'Adds it to the service menu everyone can bill against.'
+                    : 'Adds it to ${branch.name}\'s menu only.',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -2056,6 +2083,7 @@ void showAddServiceDialog(
                             audience: serviceAudience,
                             priceVaries: priceVaries,
                             priceOptions: options,
+                            branchIds: branch == null ? const [] : [branch.id],
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (context.mounted) {
@@ -2089,11 +2117,17 @@ void showAddServiceDialog(
 /// (retail stock). They used to share one page, with Products and Low stock
 /// as entries in the service categories - adding or restocking a product
 /// meant finding it among the haircuts.
+/// The Services page's rail entry for services another branch offers.
+const String _notHereEntry = '__notHere';
+
 class OwnerInventoryTab extends StatefulWidget {
   final VoidCallback? onOpenNotifications;
   final bool products;
+  /// The branch whose menu is showing (null = all branches), shared with the
+  /// page header's Add so a new service goes on that branch's menu.
+  final ValueNotifier<String?>? branch;
 
-  const OwnerInventoryTab({super.key, this.onOpenNotifications, this.products = false});
+  const OwnerInventoryTab({super.key, this.onOpenNotifications, this.products = false, this.branch});
 
   @override
   State<OwnerInventoryTab> createState() => _OwnerInventoryTabState();
@@ -2109,8 +2143,22 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   // The category open on the right; null opens the first.
   String? _entry;
 
+  /// The branch whose menu is showing (the header's branch button), or null
+  /// for all branches - also when the salon has one, or it's gone.
+  Branch? _branch(AppData state) =>
+      state.branches.length < 2 ? null : state.branches.where((b) => b.id == widget.branch?.value).firstOrNull;
+
+  void _onBranchChanged() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    widget.branch?.addListener(_onBranchChanged);
+  }
+
   @override
   void dispose() {
+    widget.branch?.removeListener(_onBranchChanged);
     _stockController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -2300,9 +2348,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     );
   }
 
-  void _showEditServiceDialog(BuildContext context, WidgetRef ref, SalonService svc) {
+  /// With [branch] (the Services page's branch view) the price is that
+  /// branch's own and Remove takes it off that branch only; [svc] is the
+  /// stored service, not the branch-priced copy.
+  void _showEditServiceDialog(BuildContext context, WidgetRef ref, SalonService svc, {Branch? branch}) {
     final nameController = TextEditingController(text: svc.name);
-    final priceController = TextEditingController(text: svc.price.toStringAsFixed(0));
+    final priceController = TextEditingController(text: priceAt(svc, branch?.id).toStringAsFixed(0));
     final reminderController = TextEditingController(text: svc.reminderDays?.toString() ?? '');
     final categories = ref.read(appDataProvider).valueOrNull?.categories ?? const <ServiceCategory>[];
     final currentCategory = (svc.categoryName ?? '').trim();
@@ -2320,7 +2371,9 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                 (ctx, setDialogState) => AppDialog(
                   icon: PhosphorIconsRegular.pencilSimple,
                   title: 'Edit Service',
-                  subtitle: 'A new price applies to new bills only - past bills keep the price they were charged.',
+                  subtitle: branch == null
+                      ? 'A new price applies to new bills only - past bills keep the price they were charged.'
+                      : 'The price is ${branch.name}\'s own; the rest changes at every branch. Past bills keep their price.',
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2345,22 +2398,34 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                         onVariesChanged: (value) => setDialogState(() => priceVaries = value),
                         priceController: priceController,
                         optionsController: optionsController,
+                        priceLabel: branch == null ? 'Price (₹) *' : 'Price at ${branch.name} (₹) *',
                       ),
                       const SizedBox(height: 4),
                       _serviceReminderField(reminderController, ref),
                       const SizedBox(height: 4),
                       _removeButton(
-                        label: 'Remove from menu',
+                        label: branch == null || onlyAt(svc, branch.id) ? 'Remove from menu' : 'Remove from ${branch.name}',
                         onPressed: submitting
                             ? null
                             : () async {
+                                final fromBranch = branch != null && !onlyAt(svc, branch.id);
+                                final allIds = [for (final b in ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[]) b.id];
                                 final removed = await _confirmRemove(
                                   context,
                                   ref,
-                                  title: 'Remove ${svc.name}?',
-                                  body: 'It disappears from the menu and from billing. '
-                                      'Past bills and reports still show it.',
-                                  remove: () => ref.read(appDataProvider.notifier).removeService(svc.id),
+                                  title: fromBranch ? 'Remove ${svc.name} from ${branch.name}?' : 'Remove ${svc.name}?',
+                                  body: fromBranch
+                                      ? 'It stays on the other branches\' menus. You can add it back from "Not at ${branch.name}". '
+                                          'Past bills still show it.'
+                                      : 'It disappears from the menu and from billing. '
+                                          'Past bills and reports still show it.',
+                                  remove: () => fromBranch
+                                      ? ref.read(appDataProvider.notifier).setServiceBranchMenu(
+                                            svc.id,
+                                            branchIds: branchIdsWith(svc, branch.id, allIds, offered: false),
+                                            branchPrices: branchPricesWith(svc, branch.id, null),
+                                          )
+                                      : ref.read(appDataProvider.notifier).removeService(svc.id),
                                 );
                                 if (removed && ctx.mounted) Navigator.pop(ctx);
                               },
@@ -2389,15 +2454,22 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                         final categoryId = category == null || category == currentCategory
                             ? null
                             : await _serviceCategoryId(ref, category);
+                        // Branch view: the typed price is that branch's own,
+                        // unless the price varies (asked on every bill).
+                        final ownPrice = branch != null && !priceVaries && !svc.priceVaries;
                         await ref.read(appDataProvider.notifier).updateService(
                               svc.id,
                               name: nameController.text,
-                              price: price,
+                              price: ownPrice ? svc.price : price,
                               reminderDays: reminderDays,
                               categoryId: categoryId,
                               audience: serviceAudience,
                               priceVaries: priceVaries,
                               priceOptions: options,
+                              branchIds: svc.branchIds,
+                              branchPrices: branch == null
+                                  ? svc.branchPrices
+                                  : branchPricesWith(svc, branch.id, ownPrice ? price : null),
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (context.mounted) {
@@ -2520,13 +2592,20 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   // under a header that already carries them.
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     final query = _searchController.text.trim().toLowerCase();
-    final shown = state.services.where((s) => audiencesOverlap(s.audience, _audience)).toList();
+    final branch = _branch(state);
+    // A branch's view: its own services at its own prices (data/branch_menu.dart).
+    final menu = branch == null ? state.services : servicesAt(state.services, branch.id);
+    final shown = menu.where((s) => audiencesOverlap(s.audience, _audience)).toList();
     final groups = groupServices(shown);
     final lowStock = state.inventory.where((p) => p.isLowStock).toList();
+    final notHere = branch == null
+        ? const <SalonService>[]
+        : state.services.where((s) => !offeredAt(s, branch.id) && audiencesOverlap(s.audience, _audience)).toList();
 
     // Services only: products have their own page (Menu > Products).
     final entries = [
       for (final g in groups) MenuRailEntry(g.name, g.name),
+      if (notHere.isNotEmpty) MenuRailEntry(_notHereEntry, 'Not at ${branch!.name}'),
     ];
     final opening = entries.firstOrNull?.id;
     final current = entries.any((e) => e.id == _entry) ? _entry : opening;
@@ -2614,6 +2693,19 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     List<ServiceGroup> groups,
     List<InventoryItem> lowStock,
   ) {
+    final branch = _branch(state);
+    if (current == _notHereEntry && branch != null) {
+      final notHere = state.services
+          .where((s) => !offeredAt(s, branch.id) && audiencesOverlap(s.audience, _audience))
+          .toList();
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          _paneTitle('Not at ${branch.name}', '${notHere.length}'),
+          for (final svc in notHere) _notHereRow(context, ref, state, svc, branch),
+        ],
+      );
+    }
     final services = groups.firstWhere((g) => g.name == current).services;
     return ListView(
       padding: const EdgeInsets.only(bottom: 16),
@@ -2621,6 +2713,61 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
         _paneTitle(current, '${services.length}'),
         for (final svc in services) _serviceRow(context, ref, svc),
       ],
+    );
+  }
+
+  /// A service another branch offers: one tap puts it on [branch]'s menu at
+  /// the usual price.
+  Widget _notHereRow(BuildContext context, WidgetRef ref, AppData state, SalonService svc, Branch branch) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle))),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(svc.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                Text(
+                  [svc.categoryName ?? '', servicePriceLabel(svc)].where((p) => p.isNotEmpty).join(' • '),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () async {
+              try {
+                await ref.read(appDataProvider.notifier).setServiceBranchMenu(
+                      svc.id,
+                      branchIds: branchIdsWith(svc, branch.id, [for (final b in state.branches) b.id], offered: true),
+                      branchPrices: svc.branchPrices,
+                    );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('${svc.name} added to ${branch.name}.'), backgroundColor: AppTheme.accentGreen),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
+                  );
+                }
+              }
+            },
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Add here', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2664,12 +2811,22 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
 
   /// Tap to change the name, price or category.
   Widget _serviceRow(BuildContext context, WidgetRef ref, SalonService svc, {bool showCategory = false}) {
+    final state = ref.read(appDataProvider).valueOrNull;
+    final branch = state == null ? null : _branch(state);
     final detail = [
       if (showCategory && svc.categoryName != null) svc.categoryName!,
       if (_audience == null || showCategory) serviceAudienceLabel(svc.audience),
-    ].join(' • ');
+      // All branches: say which ones differ. A branch's view already is its own.
+      if (branch == null) branchNote(svc, state?.branches ?? const []),
+    ].where((part) => part.isNotEmpty).join(' • ');
     return InkWell(
-      onTap: () => _showEditServiceDialog(context, ref, svc),
+      // The stored service, not the branch-priced copy shown here.
+      onTap: () => _showEditServiceDialog(
+        context,
+        ref,
+        state?.services.where((s) => s.id == svc.id).firstOrNull ?? svc,
+        branch: branch,
+      ),
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),

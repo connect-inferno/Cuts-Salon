@@ -242,6 +242,10 @@ class SalonService {
   final bool priceVaries;
   /// The usual prices to offer on the bill, lowest first. Optional.
   final List<double> priceOptions;
+  /// The branches that offer it; empty = every branch (all older services).
+  final List<String> branchIds;
+  /// A branch's own price where it differs from [price] (branch id -> price).
+  final Map<String, double> branchPrices;
 
   SalonService({
     required this.id,
@@ -253,7 +257,23 @@ class SalonService {
     this.audience,
     this.priceVaries = false,
     this.priceOptions = const [],
+    this.branchIds = const [],
+    this.branchPrices = const {},
   });
+
+  SalonService copyWith({double? price, List<String>? branchIds, Map<String, double>? branchPrices}) => SalonService(
+        id: id,
+        name: name,
+        price: price ?? this.price,
+        categoryId: categoryId,
+        categoryName: categoryName,
+        reminderDays: reminderDays,
+        audience: audience,
+        priceVaries: priceVaries,
+        priceOptions: priceOptions,
+        branchIds: branchIds ?? this.branchIds,
+        branchPrices: branchPrices ?? this.branchPrices,
+      );
 
   factory SalonService.fromJson(Map<String, dynamic> json) => SalonService(
         id: json['id'],

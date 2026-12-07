@@ -19,6 +19,8 @@ import '../../widgets/dues_view.dart';
 import '../../widgets/app_page_switcher.dart';
 import '../../widgets/app_settings_page.dart';
 import '../../widgets/app_sub_page.dart';
+import '../../widgets/branch_button.dart';
+import '../../widgets/searchable_picker.dart';
 import '../../data/models.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/pull_to_refresh.dart';
@@ -101,6 +103,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   /// Services - the service menu - with "Add service" in its header.
   /// Opened from the drawer and from Home's setup checklist.
   void _openServices(BuildContext context) {
+    // The branch the page shows, so Add puts a new service on its menu.
+    final branch = ValueNotifier<String?>(null);
     openAppSubPage(
       context,
       title: 'Services',
@@ -110,14 +114,44 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           icon: PhosphorIconsBold.plus,
           label: 'Add',
           tooltip: 'Add a service',
-          onTap: () => showAddServiceDialog(
-            context,
-            ref,
-            ref.read(appDataProvider).valueOrNull?.categories ?? const <ServiceCategory>[],
-          ),
+          onTap: () {
+            final data = ref.read(appDataProvider).valueOrNull;
+            showAddServiceDialog(
+              context,
+              ref,
+              data?.categories ?? const <ServiceCategory>[],
+              branch: data?.branches.where((b) => b.id == branch.value).firstOrNull,
+            );
+          },
         ),
       ],
-      child: const OwnerInventoryTab(),
+      // Which branch's menu: that branch's services and prices only.
+      trailing: Consumer(
+        builder: (context, ref, _) {
+          final branches = ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+          if (branches.length < 2) return const SizedBox.shrink();
+          return ValueListenableBuilder<String?>(
+            valueListenable: branch,
+            builder: (context, id, _) => BranchButton(
+              label: branches.where((b) => b.id == id).firstOrNull?.name ?? 'All branches',
+              tooltip: 'Show the menu of',
+              onTap: () async {
+                const all = '';
+                final names = {for (final b in branches) b.id: b.name};
+                final picked = await showSearchablePicker<String>(
+                  context: context,
+                  title: 'Show the menu of',
+                  items: [all, ...names.keys],
+                  labelOf: (id) => names[id] ?? 'All branches',
+                  searchHint: 'Search branches',
+                );
+                if (picked != null) branch.value = names.containsKey(picked) ? picked : null;
+              },
+            ),
+          );
+        },
+      ),
+      child: OwnerInventoryTab(branch: branch),
     );
   }
 

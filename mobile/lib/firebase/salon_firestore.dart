@@ -547,6 +547,8 @@ class SalonFirestore {
       audience: service.audience,
       priceVaries: service.priceVaries,
       priceOptions: service.priceOptions,
+      branchIds: service.branchIds,
+      branchPrices: service.branchPrices,
     );
   }
 

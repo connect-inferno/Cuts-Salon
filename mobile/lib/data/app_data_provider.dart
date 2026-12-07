@@ -14,6 +14,7 @@ import '../firebase/salon_firestore.dart';
 import 'app_data.dart';
 import 'attendance_qr.dart';
 import 'birthday.dart';
+import 'branch_menu.dart';
 import 'salary_provider.dart';
 import 'models.dart';
 import 'client_package.dart';
@@ -867,9 +868,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> branchIds = const [],
+    Map<String, double> branchPrices = const {},
   }) async {
     _requireOwner();
     _checkReminderDays(reminderDays);
+    _checkBranchMenu(branchIds, branchPrices);
     final current = state.value;
     final match = current?.services.where((s) => s.id == id) ?? const Iterable<SalonService>.empty();
     if (match.isEmpty) throw Exception('Service not found');
@@ -894,6 +898,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       'audience': audience,
       'priceVaries': priceVaries,
       'priceOptions': priceOptions,
+      'branchIds': branchIds,
+      'branchPrices': branchPrices,
     });
     // Re-read after the await - see addService.
     final latest = state.value;
@@ -911,6 +917,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
                 audience: audience,
                 priceVaries: priceVaries,
                 priceOptions: priceOptions,
+                branchIds: branchIds,
+                branchPrices: branchPrices,
               )
             : s,
     ]));
@@ -924,9 +932,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> branchIds = const [],
+    Map<String, double> branchPrices = const {},
   }) async {
     _requireOwner();
     _checkReminderDays(reminderDays);
+    _checkBranchMenu(branchIds, branchPrices);
     final current = state.value;
     final categoryMatch = current?.categories.where((c) => c.id == categoryId) ?? const Iterable.empty();
     if (categoryMatch.isEmpty) throw Exception('Service category not found');
@@ -944,6 +955,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       audience: audience,
       priceVaries: priceVaries,
       priceOptions: priceOptions,
+      branchIds: branchIds,
+      branchPrices: branchPrices,
     ));
     final created = serviceFromFS(createdFS);
     // Re-read rather than patching the pre-await `current`: anything that
@@ -952,6 +965,31 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // with the stale one plus this service. Same reason as recordPayment.
     final latest = state.value;
     if (latest != null) state = AsyncData(latest.copyWith(services: [...latest.services, created]));
+  }
+
+  /// The Services page's branch view: which branches offer [id] and its
+  /// price at each. Only these two fields change.
+  Future<void> setServiceBranchMenu(
+    String id, {
+    required List<String> branchIds,
+    required Map<String, double> branchPrices,
+  }) async {
+    _requireOwner();
+    _checkBranchMenu(branchIds, branchPrices);
+    await _fs.updateService(id, {'branchIds': branchIds, 'branchPrices': branchPrices});
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(services: [
+      for (final s in latest.services) s.id == id ? s.copyWith(branchIds: branchIds, branchPrices: branchPrices) : s,
+    ]));
+  }
+
+  /// Branch tags must name real branches and branch prices be above zero -
+  /// rules don't look inside a service, so this is the only check.
+  void _checkBranchMenu(List<String> branchIds, Map<String, double> branchPrices) {
+    final known = {for (final b in state.value?.branches ?? const <Branch>[]) b.id};
+    if ([...branchIds, ...branchPrices.keys].any((id) => !known.contains(id))) throw Exception('Branch not found');
+    if (branchPrices.values.any((p) => p <= 0)) throw Exception('Enter a branch price above zero');
   }
 
   /// A service's own come-back gap: blank, or the 7-120 days the WhatsApp
@@ -1138,8 +1176,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       final quantity = item.quantity ?? 1;
 
       if (item.type == 'SERVICE') {
-        final match = current.services.where((s) => s.id == item.serviceId);
-        if (match.isEmpty) throw Exception('Service not found');
+        if (!current.services.any((s) => s.id == item.serviceId)) throw Exception('Service not found');
+        // This branch's menu and price (data/branch_menu.dart).
+        final match = servicesAt(current.services, branchId).where((s) => s.id == item.serviceId);
+        if (match.isEmpty) {
+          final name = current.services.firstWhere((s) => s.id == item.serviceId).name;
+          throw Exception("$name isn't offered at ${current.branchById(branchId)?.name ?? 'this branch'}");
+        }
         catalogPrice = match.first.price;
         serviceName = billLineName(match.first, current.services);
         categoryId = match.first.categoryId.isEmpty ? null : match.first.categoryId;

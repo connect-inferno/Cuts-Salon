@@ -113,6 +113,8 @@ SalonService serviceFromFS(FSService s) => SalonService(
       audience: s.audience,
       priceVaries: s.priceVaries,
       priceOptions: s.priceOptions,
+      branchIds: s.branchIds,
+      branchPrices: s.branchPrices,
     );
 
 InventoryItem inventoryFromFS(FSInventoryItem i) => InventoryItem(

@@ -16,6 +16,8 @@ Future<T?> openAppSubPage<T>(
   String? subtitle,
   required Widget child,
   List<AppPageAction> actions = const [],
+  // A scope control before the actions, e.g. the Services page's branch.
+  Widget? trailing,
 }) {
   return pushAppRoute<T>(
     context,
@@ -23,6 +25,7 @@ Future<T?> openAppSubPage<T>(
       title: title,
       subtitle: subtitle,
       actions: actions,
+      trailing: trailing,
       child: child,
     ),
   );
@@ -33,6 +36,7 @@ class AppSubPage extends StatelessWidget {
   final String? subtitle;
   final Widget child;
   final List<AppPageAction> actions;
+  final Widget? trailing;
 
   const AppSubPage({
     super.key,
@@ -40,6 +44,7 @@ class AppSubPage extends StatelessWidget {
     this.subtitle,
     required this.child,
     this.actions = const [],
+    this.trailing,
   });
 
   @override
@@ -53,6 +58,7 @@ class AppSubPage extends StatelessWidget {
             subtitle: subtitle,
             leading: AppPageLeading.back,
             actions: actions,
+            trailing: trailing,
           ),
           Expanded(child: child),
         ],

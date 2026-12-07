@@ -300,6 +300,19 @@ fills in ~10 days, so anything summed from them under-reports.
   as the pick screen and shares its `MenuRail`: All / Gents / Ladies, search,
   then categories down the left. Rows are plain: name, price, tap to edit.
   Services only - its "Add" adds a service.
+- **Branch-wise services** (`lib/data/branch_menu.dart`): a service may
+  carry `branchIds` (offered only there; absent/empty = every branch) and
+  `branchPrices` (`{branchId: price}`, that branch's own price). Anything
+  that shows or bills a service for a branch goes through
+  `servicesAt(services, branchId)` - New Bill, the picker, Popular and
+  `createBill` (which refuses a service the bill's branch doesn't offer) -
+  so they can't disagree. Changing New Bill's branch drops picks that
+  branch doesn't offer. On the Services page the app bar has a branch
+  picker (2+ branches only): it shows that branch's menu, Add adds to that
+  branch only, Edit sets that branch's price, Remove takes it off that
+  branch (archives only if it was the last one), and "Not at <branch>"
+  lists the rest with "Add here". Services are owner-write, so no rules
+  change. Products per branch: not yet.
 - **Products page** (Menu > Products, `OwnerInventoryTab(products: true)`,
   the drawer item carries the low-stock count; Home's low-stock row opens
   it): one A-Z list, each row with price, a stock pill ("N in stock" /
