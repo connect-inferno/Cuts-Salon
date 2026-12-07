@@ -173,6 +173,40 @@ header has a button for each that shows it full screen for a client.
   owner QR screen can't save codes without them - so any future change to
   the punch rules must ship app first, then rules, back to back.
 
+## Receptionist (front desk)
+
+- Role `RECEPTIONIST` on `employees/{uid}`, tied to that doc's `branchId`.
+  Team > Add has a Job choice (Stylist / Receptionist). She uses the staff
+  app (`employee_dashboard.dart`) with the owner's Billing and Clients in
+  the "My work" / "Clients" slots, plus Packages in the menu; Home (her
+  QR punch) and Earnings stay hers.
+- She bills, takes dues and sells packages **for her branch only**, and
+  adds/edits clients. Never Reports, anyone's pay or commission, expenses,
+  settings, archiving or erasing. A discount needs a reason
+  (`bill.discountReason`).
+- **She can't see commission %, so her bills are finished later:**
+  `createBill(settleLater: true)` saves the bill, lines
+  (`calculatedCommission: 0`), counter, stock, client and package balance
+  with `settled: false` (+ `firstVisit`, `reminderReturn`), and nothing
+  else. The owner's `loadAppData` first runs
+  `SalonFirestore.settleReceptionBills`: commission records, item
+  commission, sales targets and the day/month rollups, dated by the bill,
+  then `settled: true` - one transaction per bill, so it can't count twice.
+  Both paths go through `_writeBillEffects`, so an owner bill and a
+  settled front-desk bill write identical figures. Commission uses the
+  stylist's rate at settling time. Until the owner opens the app, Home is
+  short those bills and staff don't see that commission.
+- Her dues payments and package sales write the day/month docs directly,
+  **write-only** (rules allow only the money keys - `receptionDayFields`).
+- Rules: every receptionist permission is an extra `allow`, so owner and
+  staff access is unchanged; the owner's settling may only flip
+  `settled` and fill an unsettled bill's item commission once.
+- Verified on `test-salon-ee06a` (2026-12-07): an owner bill before and after
+  this change wrote identical documents, and a receptionist's bill with the
+  same inputs, once the owner's app settled it, gave the same commission
+  and rollup changes; reopening didn't count it twice
+  (`plans/receptionist-baseline.md`).
+
 ## Reports analytics (rollups)
 
 Reports' charts (busy hours, profit & loss, services vs products, category,
@@ -371,7 +405,8 @@ fills in ~10 days, so anything summed from them under-reports.
   `DsSectionTitle`, `DsStatTile`/`DsStat`, `DsListRow`, `DsAvatar`,
   `DsPill`, `DsValueRow`, `DsProgressBar`. New screens should be built
   from these rather than hand-rolled containers.
-- **Staff don't bill.** Only the owner creates bills - `firestore.rules`
+- **Staff don't bill.** Only the owner (and a receptionist, see
+  "Receptionist (front desk)") creates bills - `firestore.rules`
   enforces it (bills, items, payments, commissions, counters, dailyStats,
   stock and target progress are owner-only writes). Staff also don't add
   or edit clients. The staff app has a My work tab (their
@@ -482,6 +517,11 @@ now needs this rule changed first.
 `scripts/deploy-salons.sh rules` (147 rules tests passed first). Additive: the
 `clientPackages` rule, so the app already on Vercel keeps working;
 the app that uses it can merge any time after.
+
+**Receptionist role (`feat/receptionist`) - rules deployed to all three
+salons on 2026-12-07** with `scripts/deploy-salons.sh rules` (200 rules
+tests passed first). Additive (extra `allow`s only), so the app already on
+Vercel keeps working; the app that uses them can merge any time after.
 
 ## Onboarding a new salon
 

@@ -9,6 +9,7 @@ import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_page_header.dart';
+import '../../auth/auth_provider.dart';
 import 'owner_billing_inventory_expenses_tab.dart' show showAddServiceDialog, showAddProductDialog;
 
 const String _popular = '__popular';
@@ -301,7 +302,9 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
             title: widget.productsOnly ? 'Add products' : 'Add services',
             subtitle: widget.clientName,
             leading: AppPageLeading.back,
+            // Only the owner adds to the menu (rules refuse the front desk).
             actions: [
+              if (!ref.watch(authControllerProvider).isReceptionist)
               AppPageAction(
                 icon: PhosphorIconsBold.plus,
                 label: 'New',

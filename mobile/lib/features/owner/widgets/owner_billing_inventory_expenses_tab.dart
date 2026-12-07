@@ -26,6 +26,7 @@ import 'service_picker_page.dart';
 import '../../../data/money.dart';
 import '../../../data/gstin.dart';
 import '../../../data/service_menu.dart';
+import '../../auth/auth_provider.dart';
 
 T? _firstOrNull<T>(Iterable<T> items) => items.isEmpty ? null : items.first;
 
@@ -204,8 +205,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// segmented control keeps both jobs in the one place people look.
   Widget _buildShell(BuildContext context, WidgetRef ref, AppData state) {
     // Set here, not in _buildBody: the header's branch button needs it too.
-    _selectedBranchId ??=
-        state.branches.isNotEmpty ? state.branches.first.id : null;
+    // The front desk bills only their own branch (firestore.rules too).
+    final auth = ref.watch(authControllerProvider);
+    if (auth.isReceptionist) {
+      _selectedBranchId = auth.branchId;
+    } else {
+      _selectedBranchId ??= state.branches.isNotEmpty ? state.branches.first.id : null;
+    }
 
     final now = DateTime.now();
     final billedToday =
@@ -228,7 +234,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     ? '$billedToday bill${billedToday == 1 ? '' : 's'} today'
                     : 'No bills yet today',
             showDivider: false,
-            trailing: _buildBranchButton(context, state),
+            trailing: auth.isReceptionist && _section == _BillingSection.newBill
+                ? null
+                : _buildBranchButton(context, state),
             actions: [
               // The bell, like every tab: discount and payment requests
               // used to live behind a "Billing settings" gear here, next to
@@ -254,7 +262,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                         state: state,
                         // A branch that has since gone falls back to all.
                         branchId: state.branches.any((b) => b.id == _historyBranchId) ? _historyBranchId : null,
-                        onOpenReports: () => openAppSubPage(
+                        // The front desk has no Reports (rules refuse the rollups).
+                        onOpenReports: auth.isReceptionist ? null : () => openAppSubPage(
                           context,
                           title: 'Reports',
                           subtitle: 'Takings, profit, team, clients and stock - month by month',
@@ -364,7 +373,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               state.customers.where((c) => c.id == _selectedCustomerId),
             );
     // Staff removed from the team (active: false) can't be billed against.
-    final billableStaff = state.employees.where((e) => e.active).toList();
+    // At the front desk, only the people of that branch.
+    final deskBranch = ref.watch(authControllerProvider).isReceptionist ? _selectedBranchId : null;
+    final billableStaff =
+        state.employees.where((e) => e.active && (deskBranch == null || e.branchId == deskBranch)).toList();
     final selectedEmployee =
         _selectedEmployeeId == null
             ? (billableStaff.isNotEmpty ? billableStaff.first : null)
@@ -1257,6 +1269,33 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
+  /// The reason, or null if they backed out.
+  Future<String?> _askDiscountReason(BuildContext context, double discount) {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AppDialog(
+          icon: PhosphorIconsRegular.percent,
+          title: 'Why the discount?',
+          subtitle: '${formatInr(discount)} off. The owner sees this on the bill.',
+          actions: AppDialogActions(
+            onCancel: () => Navigator.pop(ctx),
+            submitLabel: 'Create bill',
+            onSubmit: controller.text.trim().isEmpty ? null : () => Navigator.pop(ctx, controller.text.trim()),
+          ),
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 200,
+            onChanged: (_) => setLocal(() {}),
+            decoration: appDialogFieldDecoration(label: 'Reason', hint: 'e.g. Regular client, owner said OK'),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _submit(
     BuildContext context,
     WidgetRef ref,
@@ -1278,6 +1317,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         SnackBar(content: Text(missing), backgroundColor: AppTheme.accentRed),
       );
       return;
+    }
+    // The front desk says why a discount was given; the owner sees it on
+    // the bill.
+    String? discountReason;
+    if (ref.read(authControllerProvider).isReceptionist && discountAmount > 0) {
+      discountReason = await _askDiscountReason(context, discountAmount);
+      if (discountReason == null || !context.mounted) return;
     }
     setState(() => _submitting = true);
     try {
@@ -1318,6 +1364,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         // null keeps the ordinary "paid in full" path untouched.
         amountPaidNow: plan?.amount,
         packageCredit: packageCredit,
+        discountReason: discountReason,
       );
       // shortcut: the second part is its own write after the bill, so the
       // automatic WhatsApp receipt (sent as the bill is created) counts only

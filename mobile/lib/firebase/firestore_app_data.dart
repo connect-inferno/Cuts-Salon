@@ -262,6 +262,18 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
 Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? preloadedSettings}) async {
   final selfId = auth.isOwner ? null : auth.userId;
 
+  // Finish the front desk's bills first (commission, targets, day/month
+  // figures), so everything loaded below already counts them. A failure
+  // only means they wait for the next load - never a blocked sign-in.
+  if (auth.isOwner) {
+    try {
+      final settled = await fs.settleReceptionBills();
+      if (settled > 0) debugPrint('[Stylux] settled $settled front-desk bill(s)');
+    } catch (e) {
+      debugPrint('[Stylux] could not settle front-desk bills yet: $e');
+    }
+  }
+
   final results = await Future.wait([
     preloadedSettings == null ? fs.getSettings() : Future.value(preloadedSettings),
     fs.listBranches(),
@@ -285,8 +297,8 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     fs.listPendingCommissions(employeeId: selfId),
     fs.listAttendance(employeeId: selfId, since: SalonFirestore.attendanceWindowStart(DateTime.now())),
     fs.isWhatsAppReady(),
-    // Owner only, for the same reason as the pending count above.
-    auth.isOwner ? fs.listClientPackages() : Future.value(const <ClientPackage>[]),
+    // Whoever bills: the owner and the front desk (spending credit).
+    auth.canBill ? fs.listClientPackages() : Future.value(const <ClientPackage>[]),
   ]);
 
   final settingsFS = results[0] as FSSettings;

@@ -11,6 +11,7 @@ import '../../../theme.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/searchable_picker.dart';
+import '../../auth/auth_provider.dart';
 
 String packageDate(DateTime d) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -49,6 +50,7 @@ class OwnerPackagesPage extends ConsumerWidget {
     final clients = {for (final c in [...state.customers, ...state.archivedCustomers]) c.id: c.name};
     final live = held.where((p) => p.isUsableAt(now)).toList();
     final totalCredit = live.fold<double>(0, (sum, p) => sum + p.balance);
+    final owner = ref.watch(authControllerProvider).isOwner;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -58,7 +60,9 @@ class OwnerPackagesPage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _heading('Packages on offer', action: 'Add plan', onAction: () => _showPlanDialog(context, ref, plans)),
+              // The plans on offer are the owner's to set; the front desk sells them.
+              _heading('Packages on offer',
+                  action: owner ? 'Add plan' : null, onAction: owner ? () => _showPlanDialog(context, ref, plans) : null),
               _card([
                 if (plans.isEmpty)
                   const _Note('No packages yet. Add one to start selling prepaid credit.')
@@ -67,7 +71,7 @@ class OwnerPackagesPage extends ConsumerWidget {
                     _row(
                       title: planLabel(plans[i]),
                       subtitle: planValidity(plans[i]),
-                      onTap: () => _showPlanDialog(context, ref, plans, index: i),
+                      onTap: owner ? () => _showPlanDialog(context, ref, plans, index: i) : null,
                     ),
               ]),
               const SizedBox(height: 20),
@@ -364,9 +368,13 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
               return;
             }
             final branches = state.branches;
-            final branch = branches.any((b) => b.id == buyer.branchId)
-                ? buyer.branchId
-                : (branches.isEmpty ? '' : branches.first.id);
+            final auth = ref.read(authControllerProvider);
+            // The front desk sells for its own branch only.
+            final branch = auth.isReceptionist
+                ? auth.branchId ?? ''
+                : branches.any((b) => b.id == buyer.branchId)
+                    ? buyer.branchId
+                    : (branches.isEmpty ? '' : branches.first.id);
             setDialogState(() => selling = true);
             try {
               final sold = await ref.read(appDataProvider.notifier).sellPackage(

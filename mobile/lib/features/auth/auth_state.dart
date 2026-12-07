@@ -17,7 +17,7 @@ class AuthState {
   final String? userId;
   final String? email;
   final String? name;
-  final String? role; // 'OWNER' or 'EMPLOYEE'
+  final String? role; // 'OWNER', 'EMPLOYEE' or 'RECEPTIONIST'
   final String? employeeProfileId;
   final String? branchId; // the employee's own branch; null for OWNER
   final String? salonId;
@@ -39,6 +39,9 @@ class AuthState {
 
   bool get isAuthenticated => userId != null;
   bool get isOwner => role == 'OWNER';
+  /// The front desk: bills, dues, clients and packages for her own branch.
+  bool get isReceptionist => role == 'RECEPTIONIST';
+  bool get canBill => isOwner || isReceptionist;
 
   AuthState copyWith({
     bool? isLoading,

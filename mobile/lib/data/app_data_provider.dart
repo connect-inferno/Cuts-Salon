@@ -219,6 +219,22 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     if (!auth.isOwner) throw Exception('Only the salon owner can do this');
   }
 
+  /// The owner, or a receptionist (bills, dues, clients, packages - her own
+  /// branch only; the rules check that too).
+  void _requireBiller() {
+    final auth = ref.read(authControllerProvider);
+    if (!auth.isAuthenticated) throw Exception('Not signed in');
+    if (!auth.canBill) throw Exception('Only the owner or the front desk can do this');
+  }
+
+  /// A receptionist works for one branch only.
+  void _requireMyBranch(String branchId) {
+    final auth = ref.read(authControllerProvider);
+    if (auth.isReceptionist && branchId != auth.branchId) {
+      throw Exception('You can only do this for your own branch');
+    }
+  }
+
   Future<void> refresh() async {
     final auth = ref.read(authControllerProvider);
     if (!auth.isAuthenticated) return;
@@ -312,8 +328,11 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required String email,
     required String password,
     required String branchId,
+    /// EMPLOYEE (a stylist) or RECEPTIONIST (the front desk).
+    String role = 'EMPLOYEE',
   }) async {
     _requireOwner();
+    if (role != 'EMPLOYEE' && role != 'RECEPTIONIST') throw Exception('Unknown job: $role');
     final auth = ref.read(authControllerProvider);
     if (await _fs.isPhoneTaken(phone)) {
       throw Exception('An employee with this phone number already exists');
@@ -343,7 +362,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       name: name,
       phone: phone,
       roleTitle: roleTitle,
-      role: 'EMPLOYEE',
+      role: role,
       active: true,
       baseSalary: baseSalary,
       serviceCommissionPct: serviceCommissionPct,
@@ -468,7 +487,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     bool whatsappOptIn = false,
     String? notes,
   }) async {
-    _requireOwner();
+    _requireBiller();
     _checkBirthday(birthday);
     final mobile = indianMobile(phone);
     if (mobile == null) throw Exception(_kPhoneHint);
@@ -515,7 +534,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required bool whatsappOptIn,
     String? notes,
   }) async {
-    _requireOwner();
+    _requireBiller();
     final current = state.value;
     final match = current?.customers.where((c) => c.id == id) ?? const Iterable<Customer>.empty();
     if (match.isEmpty) throw Exception('Client not found');
@@ -793,7 +812,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required PackagePlan plan,
     required String paymentMethod,
   }) async {
-    _requireOwner();
+    _requireBiller();
+    _requireMyBranch(branchId);
     final problem = plan.problem;
     if (problem != null) throw Exception(problem);
     final sold = await _fs.sellPackage(
@@ -1080,11 +1100,21 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     double? amountPaidNow,
     /// Prepaid credit to spend on this bill, up to its total.
     double packageCredit = 0,
+    /// Why the discount was given. A receptionist must say.
+    String? discountReason,
   }) async {
-    _requireOwner();
+    _requireBiller();
+    _requireMyBranch(branchId);
     final auth = ref.read(authControllerProvider);
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
+    // A receptionist's bill gets its commission from the owner's app (she
+    // can't see anyone's commission %) - see SalonFirestore.settleReceptionBills.
+    final atDesk = auth.isReceptionist;
+    final anyDiscount = (discountAmount ?? 0) > 0 || items.any((i) => (i.discountAmount ?? 0) > 0);
+    if (atDesk && anyDiscount && (discountReason ?? '').trim().isEmpty) {
+      throw Exception('Say why the discount was given');
+    }
 
     final customerMatch = current.customers.where((c) => c.id == customerId);
     if (customerMatch.isEmpty) throw Exception('Customer not found');
@@ -1145,9 +1175,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         quantity: quantity,
         unitPrice: unitPrice,
         discountAmount: item.discountAmount ?? 0,
-        commissionPct: item.type == 'SERVICE' ? employee.serviceCommissionPct : employee.productCommissionPct,
+        commissionPct: atDesk ? 0 : (item.type == 'SERVICE' ? employee.serviceCommissionPct : employee.productCommissionPct),
         unitCost: unitCost,
         categoryId: categoryId,
+        priceOverrideReason: item.priceOverrideReason,
       ));
     }
 
@@ -1186,6 +1217,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       firstVisit: customer.visitCount == 0,
       reminderReturn: reminderReturn,
       reminderDueOn: reminderDueOn,
+      settleLater: atDesk,
+      discountReason: discountReason?.trim(),
     );
     // A bill touches customer stats, stock, commissions and sales targets
     // (see createBill's transaction in salon_firestore.dart) - but the
@@ -1357,7 +1390,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required String method,
     String? note,
   }) async {
-    _requireOwner();
+    _requireBiller();
     final auth = ref.read(authControllerProvider);
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
@@ -1365,6 +1398,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final match = current.bills.where((b) => b.id == billId);
     if (match.isEmpty) throw Exception('Bill not found');
     final bill = match.first;
+    _requireMyBranch(bill.branchId);
     if (bill.isFullyPaid) throw Exception('This bill is already fully paid');
     if (amount <= 0) throw Exception('Enter an amount greater than zero');
     if (amount - bill.amountDue > 0.009) {

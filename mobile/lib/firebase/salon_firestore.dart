@@ -672,56 +672,37 @@ class SalonFirestore {
     /// Re-read inside the transaction, so two tills can't spend one balance.
     double packageCredit = 0,
     List<String> packageIds = const [],
+    /// A receptionist's bill: saved with no commission, sales-target
+    /// progress or day/month figures (all need pay she can't read), and
+    /// marked settled: false for the owner's app to finish - see
+    /// [settleReceptionBills].
+    bool settleLater = false,
+    /// Why the discount was given; asked of a receptionist.
+    String? discountReason,
   }) async {
     if (items.isEmpty) throw Exception('A bill must have at least one item');
     final billRef = db.collection('bills').doc();
     final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
-
-    // One query per distinct employee on the bill, issued together: these
-    // are independent of each other, and awaiting them in the loop made a
-    // three-stylist bill three serial round trips before the transaction
-    // could even start.
-    final targetLookups = <String, String>{};
-    for (final item in items) {
-      targetLookups.putIfAbsent(
-        item.employeeId,
-        () => item.type == 'SERVICE' ? 'SERVICE_VOLUME' : 'PRODUCT_SALES_COUNT',
-      );
-    }
-    final targetSnaps = await Future.wait(targetLookups.entries.map((e) => db
-        .collection('salesTargets')
-        .where('employeeId', isEqualTo: e.key)
-        .where('type', isEqualTo: e.value)
-        .where('status', isEqualTo: 'ACTIVE')
-        .get()));
-    final targetDocsByEmployee = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{
-      for (var i = 0; i < targetLookups.length; i++)
-        targetLookups.keys.elementAt(i): targetSnaps[i].docs,
-    };
+    final itemRefs = [for (final _ in items) billRef.collection('items').doc()];
+    final targetDocsByEmployee = settleLater
+        ? const <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{}
+        : await _activeTargetsFor(items);
 
     return db.runTransaction<FSCreatedBill>((tx) async {
       // Built fresh per attempt, not outside the closure - runTransaction
       // re-runs this on contention, and anything hoisted out would
       // accumulate a duplicate set on every retry.
       final createdItems = <FSBillItem>[];
-      final createdCommissions = <FSCommissionRecord>[];
       final stockDeltas = <String, int>{};
-      final updatedTargets = <String, FSSalesTarget>{};
-      // Target path -> progress so far within this bill, so multiple lines
-      // hitting the same target add up instead of overwriting each other.
-      final runningProgress = <String, double>{};
       // ---- READS (must all happen before any write below) ----
       // Running invoice number. Read and bumped inside this transaction, so
       // two tills billing at once can't take the same number - one of them
       // retries. firestore.rules only lets it go up by exactly one.
       final counterRef = db.collection('counters').doc('invoices');
       final counterSnap = await tx.get(counterRef);
-      // The month's rollup is read only to learn whether it exists yet: the
-      // first live write stamps liveSince, which is where Reports' one-time
-      // backfill of older bills stops (see backfillMonthlyStats).
-      final monthRef = db.collection('monthlyStats').doc(monthKey(now));
-      final monthSnap = await tx.get(monthRef);
+      // For _writeBillEffects' liveSince stamp. Not for a receptionist's
+      // bill: she can't read it, and the owner's app reads it when settling.
+      final monthSnap = settleLater ? null : await tx.get(db.collection('monthlyStats').doc(monthKey(now)));
       final invoiceSeq = ((counterSnap.data()?['last'] as num?)?.toInt() ?? 0) + 1;
       final freshTargets = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final docs in targetDocsByEmployee.values) {
@@ -801,84 +782,17 @@ class SalonFirestore {
         packageAmount: credit,
         packageDraws: packageDraws,
       );
-      tx.set(billRef, bill.toFirestore(isCreate: true));
+      tx.set(billRef, {
+        ...bill.toFirestore(isCreate: true),
+        if (discountReason != null && discountReason.isNotEmpty) 'discountReason': discountReason,
+        // What settling needs to know that the bill doesn't otherwise say.
+        if (settleLater) ...{'settled': false, 'firstVisit': firstVisit, 'reminderReturn': reminderReturn},
+      });
       for (final p in packages) {
         final draw = packageDraws[p.id];
         if (draw == null) continue;
         tx.update(db.collection('clientPackages').doc(p.id), {'balance': _round2(p.balance - draw)});
       }
-
-      // What this bill adds to the analytics rollups - same numbers for the
-      // day doc and the month doc, so Reports can chart a year from ~13
-      // documents. See billRollupFields in data/insights.dart.
-      final rollupLines = [
-        for (final item in items)
-          RollupLine(
-            type: item.type,
-            employeeId: item.employeeId,
-            net: _round2(item.unitPrice * item.quantity - item.discountAmount),
-            quantity: item.quantity,
-            unitCost: item.unitCost,
-            categoryId: item.categoryId,
-            serviceId: item.type == 'SERVICE' ? item.serviceId : null,
-            commission: _round2(_round2(item.unitPrice * item.quantity - item.discountAmount) * (item.commissionPct / 100)),
-          ),
-      ];
-      Map<String, num> rollup({required bool monthly}) => billRollupFields(
-            at: now,
-            finalAmount: finalAmount,
-            discount: discountAmount,
-            tax: taxAmount,
-            branchId: branchId,
-            lines: rollupLines,
-            firstVisit: firstVisit,
-            reminderReturn: reminderReturn,
-            monthly: monthly,
-            packageUsed: credit,
-            packageBonus: packageBonus,
-          );
-      dynamic inc(num v) => FieldValue.increment(v);
-      final dayExtras = rollup(monthly: false)
-        // The day doc has always counted these two itself, below.
-        ..remove('sales')
-        ..remove('billCount');
-      tx.set(
-        monthRef,
-        {
-          ...nestRollupFields(rollup(monthly: true), inc),
-          if (!monthSnap.exists) 'month': Timestamp.fromDate(DateTime(now.year, now.month, 1)),
-          if (!monthSnap.exists || monthSnap.data()?['liveSince'] == null) 'liveSince': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-
-      // Roll this bill into its day's totals, so the dashboard can read ~37
-      // small docs instead of every bill raised in the last five weeks. See
-      // dailyStatsDocId and getDashboardSummary.
-      //
-      // Keyed on the client clock rather than the bill's serverTimestamp: a
-      // transaction can't read back its own serverTimestamp to decide which
-      // day doc to touch, and the two only disagree for a bill rung up
-      // within seconds of midnight.
-      tx.set(
-        db.collection('dailyStats').doc(dailyStatsDocId(todayStart)),
-        {
-          'date': Timestamp.fromDate(todayStart),
-          'sales': FieldValue.increment(finalAmount),
-          'billCount': FieldValue.increment(1),
-          'outstanding': FieldValue.increment(amountDue),
-          // Bucketed by the bill's own method and incremented by what was
-          // actually collected, which is what the pre-rollup query did.
-          // A PENDING bill lands in no bucket, by design - see
-          // getDashboardSummary's note on billed vs received.
-          if (_isTillMethod(billMethod)) 'collected_$billMethod': FieldValue.increment(tillPaid),
-          // arrayUnion, so a client billed twice in a day is still one
-          // visitor - the figure is "distinct clients", not "bills".
-          'customerIds': FieldValue.arrayUnion([customerId]),
-          ...nestRollupFields(dayExtras, inc),
-        },
-        SetOptions(merge: true),
-      );
 
       // Denormalized onto the customer doc so list/profile views can show
       // visit count, total spent, and last visit without re-reading the
@@ -895,13 +809,10 @@ class SalonFirestore {
         'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
       }));
 
-      for (final item in items) {
-        final itemRef = billRef.collection('items').doc();
-        final netAmount = _round2(item.unitPrice * item.quantity - item.discountAmount);
-        final commission = _round2(netAmount * (item.commissionPct / 100));
-
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
         final billItem = FSBillItem(
-          id: itemRef.id,
+          id: itemRefs[i].id,
           type: item.type,
           serviceId: item.serviceId,
           serviceName: item.serviceName,
@@ -912,77 +823,352 @@ class SalonFirestore {
           discountAmount: item.discountAmount,
           employeeId: item.employeeId,
           employeeName: item.employeeName,
-          calculatedCommission: commission,
+          calculatedCommission: settleLater ? 0 : _lineCommission(item),
         );
-        tx.set(itemRef, billItem.toFirestore());
+        tx.set(itemRefs[i], {
+          ...billItem.toFirestore(),
+          if (item.priceOverrideReason != null && item.priceOverrideReason!.isNotEmpty)
+            'priceOverrideReason': item.priceOverrideReason,
+        });
         createdItems.add(billItem);
-
-        final commissionRef = db.collection('commissionRecords').doc();
-        final commissionRecord = FSCommissionRecord(
-          id: commissionRef.id,
-          employeeId: item.employeeId,
-          billId: billRef.id,
-          billItemId: itemRef.id,
-          amount: commission,
-          status: 'PENDING',
-        );
-        tx.set(commissionRef, commissionRecord.toFirestore(isCreate: true));
-        createdCommissions.add(commissionRecord);
-
-        final progressIncrement = item.type == 'SERVICE' ? netAmount : item.quantity.toDouble();
-        for (final d in targetDocsByEmployee[item.employeeId] ?? []) {
-          final snap = freshTargets[d.reference.path]!;
-          if (!snap.exists) continue;
-          final target = FSSalesTarget.fromFirestore(snap);
-          // Matches bill.service.ts's startDate/endDate window exactly: not
-          // yet started, or already ended, don't get progress bumped.
-          if (target.startDate != null && target.startDate!.isAfter(now)) continue;
-          if (target.endDate != null && target.endDate!.isBefore(todayStart)) continue;
-          // Accumulated across lines, not recomputed from the snapshot each
-          // time. freshTargets holds the state at transaction start, so two
-          // lines by the same stylist both read the same progressValue and
-          // the second tx.update overwrote the first - a two-service bill
-          // moved the target by one of its lines instead of both.
-          final base = runningProgress[d.reference.path] ?? target.progressValue;
-          final newProgress = _round2(base + progressIncrement);
-          runningProgress[d.reference.path] = newProgress;
-          final achieved = newProgress >= target.targetValue;
-          tx.update(d.reference, {
-            'progressValue': newProgress,
-            if (achieved) 'status': 'ACHIEVED',
-          });
-          updatedTargets[target.id] = FSSalesTarget(
-            id: target.id,
-            employeeId: target.employeeId,
-            type: target.type,
-            targetValue: target.targetValue,
-            progressValue: newProgress,
-            startDate: target.startDate,
-            endDate: target.endDate,
-            status: achieved ? 'ACHIEVED' : target.status,
-          );
-        }
 
         if (item.type == 'PRODUCT' && item.inventoryItemId != null) {
           tx.update(db.collection('inventoryItems').doc(item.inventoryItemId), {
             'stockCount': FieldValue.increment(-item.quantity),
           });
-          // Accumulated for the same reason: two lines of the same product
-          // decrement it twice, and the caller patches by the total.
+          // Accumulated: two lines of the same product decrement it twice,
+          // and the caller patches by the total.
           stockDeltas[item.inventoryItemId!] =
               (stockDeltas[item.inventoryItemId!] ?? 0) + item.quantity;
         }
       }
 
+      final effects = monthSnap == null
+          ? (commissions: const <FSCommissionRecord>[], updatedTargets: const <String, FSSalesTarget>{})
+          : _writeBillEffects(
+              tx,
+              at: now,
+              monthSnap: monthSnap,
+              billId: billRef.id,
+              customerId: customerId,
+              branchId: branchId,
+              billMethod: billMethod,
+              finalAmount: finalAmount,
+              discountAmount: discountAmount,
+              taxAmount: taxAmount,
+              credit: credit,
+              packageBonus: packageBonus,
+              amountDue: amountDue,
+              tillPaid: tillPaid,
+              firstVisit: firstVisit,
+              reminderReturn: reminderReturn,
+              items: items,
+              itemIds: [for (final r in itemRefs) r.id],
+              targetDocsByEmployee: targetDocsByEmployee,
+              freshTargets: freshTargets,
+            );
+
       return FSCreatedBill(
         bill: bill,
         items: createdItems,
-        commissions: createdCommissions,
+        commissions: effects.commissions,
         stockDeltas: stockDeltas,
-        updatedTargets: updatedTargets,
+        updatedTargets: effects.updatedTargets,
         packageDraws: packageDraws,
       );
     });
+  }
+
+  static double _lineNet(BillItemDraft item) => _round2(item.unitPrice * item.quantity - item.discountAmount);
+  static double _lineCommission(BillItemDraft item) => _round2(_lineNet(item) * (item.commissionPct / 100));
+
+  /// The ACTIVE sales targets each stylist on [items] can move, per
+  /// employee. Looked up before a transaction, which can't run queries; one
+  /// query per stylist, issued together rather than one after another.
+  Future<Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>> _activeTargetsFor(
+    List<BillItemDraft> items,
+  ) async {
+    final targetLookups = <String, String>{};
+    for (final item in items) {
+      targetLookups.putIfAbsent(
+        item.employeeId,
+        () => item.type == 'SERVICE' ? 'SERVICE_VOLUME' : 'PRODUCT_SALES_COUNT',
+      );
+    }
+    final targetSnaps = await Future.wait(targetLookups.entries.map((e) => db
+        .collection('salesTargets')
+        .where('employeeId', isEqualTo: e.key)
+        .where('type', isEqualTo: e.value)
+        .where('status', isEqualTo: 'ACTIVE')
+        .get()));
+    return {
+      for (var i = 0; i < targetLookups.length; i++)
+        targetLookups.keys.elementAt(i): targetSnaps[i].docs,
+    };
+  }
+
+  /// Everything a bill adds besides itself: the day's and month's figures,
+  /// one commission record per line, and sales-target progress. Shared by an
+  /// owner's bill ([createBill], at once) and a receptionist's
+  /// ([settleReceptionBills], later, dated by the bill) so the two can never
+  /// count a bill differently. [at] is when the bill was made.
+  ({List<FSCommissionRecord> commissions, Map<String, FSSalesTarget> updatedTargets}) _writeBillEffects(
+    Transaction tx, {
+    required DateTime at,
+    required DocumentSnapshot<Map<String, dynamic>> monthSnap,
+    required String billId,
+    required String customerId,
+    required String branchId,
+    required String billMethod,
+    required double finalAmount,
+    required double discountAmount,
+    required double taxAmount,
+    required double credit,
+    required double packageBonus,
+    required double amountDue,
+    required double tillPaid,
+    required bool firstVisit,
+    required bool reminderReturn,
+    required List<BillItemDraft> items,
+    required List<String> itemIds,
+    required Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>> targetDocsByEmployee,
+    required Map<String, DocumentSnapshot<Map<String, dynamic>>> freshTargets,
+  }) {
+    final dayStart = DateTime(at.year, at.month, at.day);
+    final commissions = <FSCommissionRecord>[];
+    final updatedTargets = <String, FSSalesTarget>{};
+    // Target path -> progress so far within this bill, so multiple lines
+    // hitting the same target add up instead of overwriting each other.
+    final runningProgress = <String, double>{};
+
+    // What this bill adds to the analytics rollups - same numbers for the
+    // day doc and the month doc, so Reports can chart a year from ~13
+    // documents. See billRollupFields in data/insights.dart.
+    final rollupLines = [
+      for (final item in items)
+        RollupLine(
+          type: item.type,
+          employeeId: item.employeeId,
+          net: _lineNet(item),
+          quantity: item.quantity,
+          unitCost: item.unitCost,
+          categoryId: item.categoryId,
+          serviceId: item.type == 'SERVICE' ? item.serviceId : null,
+          commission: _lineCommission(item),
+        ),
+    ];
+    Map<String, num> rollup({required bool monthly}) => billRollupFields(
+          at: at,
+          finalAmount: finalAmount,
+          discount: discountAmount,
+          tax: taxAmount,
+          branchId: branchId,
+          lines: rollupLines,
+          firstVisit: firstVisit,
+          reminderReturn: reminderReturn,
+          monthly: monthly,
+          packageUsed: credit,
+          packageBonus: packageBonus,
+        );
+    dynamic inc(num v) => FieldValue.increment(v);
+    final dayExtras = rollup(monthly: false)
+      // The day doc has always counted these two itself, below.
+      ..remove('sales')
+      ..remove('billCount');
+    // The month's rollup is read only to learn whether it exists yet: the
+    // first live write stamps liveSince, which is where Reports' one-time
+    // backfill of older bills stops (see backfillMonthlyStats).
+    tx.set(
+      monthSnap.reference,
+      {
+        ...nestRollupFields(rollup(monthly: true), inc),
+        if (!monthSnap.exists) 'month': Timestamp.fromDate(DateTime(at.year, at.month, 1)),
+        if (!monthSnap.exists || monthSnap.data()?['liveSince'] == null) 'liveSince': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    // Roll this bill into its day's totals, so the dashboard can read ~37
+    // small docs instead of every bill raised in the last five weeks. See
+    // dailyStatsDocId and getDashboardSummary.
+    //
+    // Keyed on the client clock rather than the bill's serverTimestamp: a
+    // transaction can't read back its own serverTimestamp to decide which
+    // day doc to touch, and the two only disagree for a bill rung up
+    // within seconds of midnight.
+    tx.set(
+      db.collection('dailyStats').doc(dailyStatsDocId(dayStart)),
+      {
+        'date': Timestamp.fromDate(dayStart),
+        'sales': FieldValue.increment(finalAmount),
+        'billCount': FieldValue.increment(1),
+        'outstanding': FieldValue.increment(amountDue),
+        // Bucketed by the bill's own method and incremented by what was
+        // actually collected, which is what the pre-rollup query did.
+        // A PENDING bill lands in no bucket, by design - see
+        // getDashboardSummary's note on billed vs received.
+        if (_isTillMethod(billMethod)) 'collected_$billMethod': FieldValue.increment(tillPaid),
+        // arrayUnion, so a client billed twice in a day is still one
+        // visitor - the figure is "distinct clients", not "bills".
+        'customerIds': FieldValue.arrayUnion([customerId]),
+        ...nestRollupFields(dayExtras, inc),
+      },
+      SetOptions(merge: true),
+    );
+
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final commissionRef = db.collection('commissionRecords').doc();
+      final commissionRecord = FSCommissionRecord(
+        id: commissionRef.id,
+        employeeId: item.employeeId,
+        billId: billId,
+        billItemId: itemIds[i],
+        amount: _lineCommission(item),
+        status: 'PENDING',
+      );
+      tx.set(commissionRef, commissionRecord.toFirestore(isCreate: true));
+      commissions.add(commissionRecord);
+
+      final progressIncrement = item.type == 'SERVICE' ? _lineNet(item) : item.quantity.toDouble();
+      for (final d in targetDocsByEmployee[item.employeeId] ?? []) {
+        final snap = freshTargets[d.reference.path]!;
+        if (!snap.exists) continue;
+        final target = FSSalesTarget.fromFirestore(snap);
+        // Matches bill.service.ts's startDate/endDate window exactly: not
+        // yet started, or already ended, don't get progress bumped.
+        if (target.startDate != null && target.startDate!.isAfter(at)) continue;
+        if (target.endDate != null && target.endDate!.isBefore(dayStart)) continue;
+        // Accumulated across lines, not recomputed from the snapshot each
+        // time. freshTargets holds the state at transaction start, so two
+        // lines by the same stylist both read the same progressValue and
+        // the second tx.update overwrote the first - a two-service bill
+        // moved the target by one of its lines instead of both.
+        final base = runningProgress[d.reference.path] ?? target.progressValue;
+        final newProgress = _round2(base + progressIncrement);
+        runningProgress[d.reference.path] = newProgress;
+        final achieved = newProgress >= target.targetValue;
+        tx.update(d.reference, {
+          'progressValue': newProgress,
+          if (achieved) 'status': 'ACHIEVED',
+        });
+        updatedTargets[target.id] = FSSalesTarget(
+          id: target.id,
+          employeeId: target.employeeId,
+          type: target.type,
+          targetValue: target.targetValue,
+          progressValue: newProgress,
+          startDate: target.startDate,
+          endDate: target.endDate,
+          status: achieved ? 'ACHIEVED' : target.status,
+        );
+      }
+    }
+    return (commissions: commissions, updatedTargets: updatedTargets);
+  }
+
+  /// Finishes a receptionist's bills (settled: false), from the owner's
+  /// app: commission at each stylist's current rate, sales targets and the
+  /// day/month figures, through the same [_writeBillEffects] as an owner's
+  /// bill but dated by the bill's own time. One transaction per bill
+  /// re-checks `settled`, so two owner devices can't count a bill twice.
+  /// Returns how many it finished.
+  Future<int> settleReceptionBills() async {
+    final pending = await db.collection('bills').where('settled', isEqualTo: false).limit(100).get();
+    if (pending.docs.isEmpty) return 0;
+    // Pay merged with any still on the roster docs (mergePay), like loads.
+    final staff = {for (final e in await listEmployeesWithPay()) e.id: e};
+    final services = <String, Map<String, dynamic>?>{};
+    final products = <String, Map<String, dynamic>?>{};
+    double numOf(Object? v) => (v as num?)?.toDouble() ?? 0;
+    var done = 0;
+    for (final billDoc in pending.docs) {
+      final b = billDoc.data();
+      final at = (b['createdAt'] as Timestamp?)?.toDate();
+      if (at == null) continue;
+      final itemDocs = (await billDoc.reference.collection('items').get()).docs;
+      final drafts = <BillItemDraft>[];
+      for (final it in itemDocs) {
+        final d = it.data();
+        final type = d['type'] as String? ?? 'SERVICE';
+        final employee = staff[d['employeeId']];
+        final serviceId = d['serviceId'] as String?;
+        final productId = d['inventoryItemId'] as String?;
+        if (type == 'SERVICE' && serviceId != null && !services.containsKey(serviceId)) {
+          services[serviceId] = (await db.collection('services').doc(serviceId).get()).data();
+        }
+        if (type == 'PRODUCT' && productId != null && !products.containsKey(productId)) {
+          products[productId] = (await db.collection('inventoryItems').doc(productId).get()).data();
+        }
+        final category = type == 'SERVICE' ? (services[serviceId]?['categoryId'] as String?) : null;
+        drafts.add(BillItemDraft(
+          type: type,
+          serviceId: serviceId,
+          inventoryItemId: productId,
+          employeeId: d['employeeId'] as String? ?? '',
+          quantity: (d['quantity'] as num?)?.toInt() ?? 1,
+          unitPrice: numOf(d['unitPrice']),
+          discountAmount: numOf(d['discountAmount']),
+          commissionPct: employee == null
+              ? 0
+              : (type == 'SERVICE' ? employee.serviceCommissionPct : employee.productCommissionPct),
+          unitCost: type == 'PRODUCT' ? numOf(products[productId]?['costPrice']) : 0,
+          categoryId: category == null || category.isEmpty ? null : category,
+        ));
+      }
+      final targetDocs = await _activeTargetsFor(drafts);
+      final draws = {
+        for (final e in ((b['packageDraws'] as Map?) ?? const {}).entries) e.key as String: numOf(e.value),
+      };
+      final settled = await db.runTransaction<bool>((tx) async {
+        final fresh = await tx.get(billDoc.reference);
+        if (fresh.data()?['settled'] != false) return false;
+        final monthSnap = await tx.get(db.collection('monthlyStats').doc(monthKey(at)));
+        final freshTargets = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+        for (final docs in targetDocs.values) {
+          for (final d in docs) {
+            freshTargets[d.reference.path] = await tx.get(d.reference);
+          }
+        }
+        final packages = <ClientPackage>[];
+        for (final id in draws.keys) {
+          final snap = await tx.get(db.collection('clientPackages').doc(id));
+          if (snap.exists) packages.add(clientPackageFromDoc(snap));
+        }
+        final finalAmount = numOf(b['finalAmount']);
+        final amountPaid = numOf(b['amountPaid'] ?? b['finalAmount']);
+        final credit = numOf(b['packageAmount']);
+        final effects = _writeBillEffects(
+          tx,
+          at: at,
+          monthSnap: monthSnap,
+          billId: billDoc.id,
+          customerId: b['customerId'] as String? ?? '',
+          branchId: b['branchId'] as String? ?? '',
+          billMethod: b['paymentMethod'] as String? ?? 'CASH',
+          finalAmount: finalAmount,
+          discountAmount: numOf(b['discountAmount']),
+          taxAmount: numOf(b['taxAmount']),
+          credit: credit,
+          packageBonus: packageBonusOf(draws, packages),
+          amountDue: _round2(finalAmount - amountPaid),
+          tillPaid: _round2(amountPaid - credit),
+          firstVisit: b['firstVisit'] == true,
+          reminderReturn: b['reminderReturn'] == true,
+          items: drafts,
+          itemIds: [for (final it in itemDocs) it.id],
+          targetDocsByEmployee: targetDocs,
+          freshTargets: freshTargets,
+        );
+        for (var i = 0; i < itemDocs.length; i++) {
+          tx.update(itemDocs[i].reference, {'calculatedCommission': effects.commissions[i].amount});
+        }
+        tx.update(billDoc.reference, {'settled': true});
+        return true;
+      });
+      if (settled) done++;
+    }
+    return done;
   }
 
   // --- Packages ---
@@ -2343,6 +2529,8 @@ class BillItemDraft {
   final double unitCost;
   /// The service's category, for Reports' category split.
   final String? categoryId;
+  /// Why the price differs from the menu, saved on the line.
+  final String? priceOverrideReason;
 
   BillItemDraft({
     required this.type,
@@ -2358,6 +2546,7 @@ class BillItemDraft {
     required this.commissionPct,
     this.unitCost = 0,
     this.categoryId,
+    this.priceOverrideReason,
   });
 }
 

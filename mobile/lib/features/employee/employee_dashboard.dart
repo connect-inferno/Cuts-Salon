@@ -27,6 +27,9 @@ import '../../data/money.dart';
 import '../../widgets/bill_history_view.dart';
 import '../../widgets/pull_to_refresh.dart';
 import '../../firebase/salon_firestore.dart' show SalonFirestore;
+import '../owner/widgets/owner_billing_inventory_expenses_tab.dart' show OwnerBillingTab;
+import '../owner/widgets/owner_customers_employees_tab.dart' show OwnerCustomersTab;
+import '../owner/widgets/owner_packages_page.dart' show OwnerPackagesPage, showSellPackageDialog;
 
 const double _kMobileBreakpoint = 800;
 
@@ -133,6 +136,11 @@ enum EmployeeTab { home, work, clients, earnings }
 class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   EmployeeTab _activeTab = EmployeeTab.home;
   late final PageController _pageController;
+  // The front desk (RECEPTIONIST) gets the owner's Billing and Clients in
+  // the "My work" and "Clients" slots - same screens, locked to their
+  // branch - and keeps Home (their own shift) and Earnings (their own pay).
+  bool get _desk => ref.watch(authControllerProvider).isReceptionist;
+  String? _billFor;
 
   @override
   void initState() {
@@ -252,7 +260,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
       isModal: isModal,
       title: salonName,
       userName: profile.name,
-      userRole: profile.roleTitle.isEmpty ? 'Staff' : profile.roleTitle,
+      userRole: profile.roleTitle.isEmpty ? (_desk ? 'Receptionist' : 'Staff') : profile.roleTitle,
       avatarInitials: profile.name
           .split(' ')
           .where((n) => n.isNotEmpty)
@@ -278,8 +286,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
               onTap: () => jump(EmployeeTab.home),
             ),
             AppDrawerItem(
-              icon: PhosphorIconsRegular.scissors,
-              label: 'My work',
+              icon: _desk ? PhosphorIconsRegular.receipt : PhosphorIconsRegular.scissors,
+              label: _desk ? 'Billing' : 'My work',
               selected: _activeTab == EmployeeTab.work,
               onTap: () => jump(EmployeeTab.work),
             ),
@@ -297,6 +305,33 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             ),
           ],
         ),
+        if (_desk)
+          AppDrawerSection(
+            title: 'Front desk',
+            items: [
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.ticket,
+                label: 'Packages',
+                onTap: () {
+                  if (isModal) Navigator.pop(context);
+                  openAppSubPage(
+                    context,
+                    title: 'Packages',
+                    subtitle: 'Prepaid credit for clients',
+                    actions: [
+                      AppPageAction(
+                        icon: PhosphorIconsBold.plus,
+                        label: 'Sell',
+                        tooltip: 'Sell a package',
+                        onTap: () => showSellPackageDialog(context, ref),
+                      ),
+                    ],
+                    child: const OwnerPackagesPage(),
+                  );
+                },
+              ),
+            ],
+          ),
         AppDrawerSection(
           title: 'You',
           items: [
@@ -342,9 +377,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         // "My work" replaced Billing here: what this person has done is
         // what they come to the bar for. Staff don't make bills.
         LiquidNavItem(
-          icon: PhosphorIconsRegular.scissors,
-          activeIcon: PhosphorIconsFill.scissors,
-          label: 'My work',
+          icon: _desk ? PhosphorIconsRegular.receipt : PhosphorIconsRegular.scissors,
+          activeIcon: _desk ? PhosphorIconsFill.receipt : PhosphorIconsFill.scissors,
+          label: _desk ? 'Billing' : 'My work',
           onTap: () => _switchToTab(EmployeeTab.work),
         ),
         LiquidNavItem(
@@ -501,6 +536,15 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           onOpenWork: () => _switchToTab(EmployeeTab.work),
         ),
       ),
+      if (_desk)
+        PullToRefresh(
+          key: const ValueKey('work'),
+          child: OwnerBillingTab(
+            preselectedCustomerId: _billFor,
+            onOpenNotifications: () => _openNotifications(context),
+          ),
+        )
+      else
       _page(
         key: const ValueKey('work'),
         title: 'My work',
@@ -516,6 +560,18 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         ],
         child: _EmployeeWorkTab(profile: profile, state: state),
       ),
+      if (_desk)
+        PullToRefresh(
+          key: const ValueKey('clients'),
+          child: OwnerCustomersTab(
+            onStartBill: (c) {
+              setState(() => _billFor = c.id);
+              _switchToTab(EmployeeTab.work);
+            },
+            onOpenNotifications: () => _openNotifications(context),
+          ),
+        )
+      else
       _page(
         key: const ValueKey('clients'),
         title: 'Clients',

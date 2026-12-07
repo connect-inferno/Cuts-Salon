@@ -60,3 +60,6 @@ lerna-debug.log*
 operator-dashboard/
 operator/
 
+
+# Test-salon data snapshots (client names/phones) - never commit
+plans/*.local.json

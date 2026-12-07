@@ -65,6 +65,34 @@ service cloud.firestore {
       return isOwner() || (isActiveEmployee() && request.auth.uid == subjectUid);
     }
 
+    // Front desk. A RECEPTIONIST bills, takes dues and sells packages for
+    // her own branch only, and adds and edits clients. She never reads pay,
+    // the salon's takings or anyone else's commission: her bills are saved
+    // with settled: false and no commission, and the owner's app finishes
+    // them (SalonFirestore.settleReceptionBills), because commission %,
+    // targets and the daily/monthly figures need pay only the owner sees.
+    // Everything below for her is an extra `allow`, so owner and staff
+    // access is exactly what it was.
+    function isReceptionist() {
+      return isActiveEmployee() && myProfile().role == 'RECEPTIONIST';
+    }
+
+    function myBranch() {
+      return myProfile().get('branchId', '');
+    }
+
+    // Erasure is the owner's alone (DPDP right to erasure).
+    function erasureFields() {
+      return ['erasedAt', 'erasedBy', 'erasureDone'];
+    }
+
+    // What a receptionist's dues payment or package sale adds to a day doc.
+    // Never a bill's own figures - those carry commission and wait for the
+    // owner's app.
+    function receptionDayFields() {
+      return ['date', 'outstanding', 'packageSales', 'collected_CASH', 'collected_CARD', 'collected_UPI'];
+    }
+
     // One-time first-owner bootstrap for a brand-new salon project, used by
     // the operator dashboard's "Add Salon" (operator-dashboard/src/utils/
     // provisionSalon.js). Without it a new salon can never get its first
@@ -155,6 +183,9 @@ service cloud.firestore {
     match /customers/{customerId} {
       allow read: if isActiveEmployee();
       allow create, update: if isOwner();
+      allow create: if isReceptionist() && !request.resource.data.keys().hasAny(erasureFields());
+      allow update: if isReceptionist()
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(erasureFields());
       allow delete: if false;
     }
 
@@ -177,8 +208,11 @@ service cloud.firestore {
     // can change, only downwards, and only until it expires. Selling more
     // credit is a new package; no field here can be edited away.
     match /clientPackages/{packageId} {
-      allow read: if isOwner();
-      allow create: if isOwner()
+      allow read: if isOwner() || isReceptionist();
+      allow create: if (isOwner()
+                        || (isReceptionist()
+                            && request.resource.data.get('branchId', '') == myBranch()
+                            && request.resource.data.get('soldBy', '') == request.auth.uid))
                     && request.resource.data.keys().hasOnly(['customerId', 'branchId', 'paidAmount', 'creditValue', 'balance', 'paymentMethod', 'months', 'soldBy', 'soldAt', 'expiresAt'])
                     && request.resource.data.keys().hasAll(['customerId', 'paidAmount', 'creditValue', 'balance', 'paymentMethod', 'soldAt', 'expiresAt'])
                     && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
@@ -187,7 +221,7 @@ service cloud.firestore {
                     && request.resource.data.balance == request.resource.data.creditValue
                     && request.resource.data.soldAt == request.time
                     && request.resource.data.expiresAt > request.time;
-      allow update: if isOwner()
+      allow update: if (isOwner() || isReceptionist())
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance'])
                     && request.resource.data.balance >= 0
                     && request.resource.data.balance < resource.data.balance
@@ -202,6 +236,11 @@ service cloud.firestore {
     match /inventoryItems/{itemId} {
       allow read: if isActiveEmployee();
       allow create, update: if isOwner();
+      // A receptionist's bill takes sold products out of stock - down only.
+      allow update: if isReceptionist()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount'])
+                    && request.resource.data.stockCount < resource.data.stockCount
+                    && request.resource.data.stockCount >= 0;
       allow delete: if false;
     }
 
@@ -223,12 +262,34 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerName'])
                     && request.resource.data.customerName == erasedClientName()
                     && isErasedClient(resource.data.customerId);
+      // A receptionist's bill: her own branch, in her name, timed by the
+      // server, and waiting for the owner's app (settled: false).
+      allow create: if isReceptionist()
+                    && request.resource.data.branchId == myBranch()
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.settled == false
+                    && request.resource.data.createdAt == request.time;
+      // The owner's app finishing it: settled false -> true, nothing else.
+      allow update: if isOwner()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settled'])
+                    && resource.data.get('settled', true) == false
+                    && request.resource.data.settled == true;
       allow delete: if false;
 
       match /items/{itemId} {
         allow read: if isActiveEmployee();
         allow create: if isOwner();
-        allow update, delete: if false;
+        // Only together with her new bill (not added to it afterwards), and
+        // with no commission - she can't see anyone's commission %.
+        allow create: if isReceptionist()
+                      && !exists(/databases/$(database)/documents/bills/$(billId))
+                      && getAfter(/databases/$(database)/documents/bills/$(billId)).data.createdBy == request.auth.uid
+                      && request.resource.data.calculatedCommission == 0;
+        // The owner's app filling in that commission, once, while settling.
+        allow update: if isOwner()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['calculatedCommission'])
+                      && get(/databases/$(database)/documents/bills/$(billId)).data.get('settled', true) == false;
+        allow delete: if false;
       }
 
       // Settlements of a partly-paid ("pay later") bill. The bill itself is
@@ -247,6 +308,9 @@ service cloud.firestore {
       match /payments/{paymentId} {
         allow read: if isActiveEmployee();
         allow create: if isOwner();
+        allow create: if isReceptionist()
+                      && get(/databases/$(database)/documents/bills/$(billId)).data.branchId == myBranch()
+                      && request.resource.data.receivedBy == request.auth.uid;
         allow update, delete: if false;
       }
     }
@@ -262,6 +326,11 @@ service cloud.firestore {
     // stays closed so a day can't be made to vanish.
     match /dailyStats/{day} {
       allow read, create, update: if isOwner();
+      // Write-only for the front desk: a dues payment or package sale adds
+      // its money here without her being able to read the day's takings.
+      allow create: if isReceptionist() && request.resource.data.keys().hasOnly(receptionDayFields());
+      allow update: if isReceptionist()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(receptionDayFields());
       allow delete: if false;
     }
 
@@ -273,6 +342,10 @@ service cloud.firestore {
     // these rules don't apply to.
     match /monthlyStats/{month} {
       allow read, create, update: if isOwner();
+      // Write-only for the front desk: a package sale's money.
+      allow create: if isReceptionist() && request.resource.data.keys().hasOnly(['month', 'packageSales']);
+      allow update: if isReceptionist()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['month', 'packageSales']);
       allow delete: if false;
     }
 
@@ -545,11 +618,11 @@ service cloud.firestore {
     // client can't reset it or skip ahead; it can still burn a number by
     // bumping without billing, which only leaves a gap.
     match /counters/{counterId} {
-      allow read: if isOwner();
-      allow create: if isOwner() && counterId == 'invoices'
+      allow read: if isOwner() || isReceptionist();
+      allow create: if (isOwner() || isReceptionist()) && counterId == 'invoices'
                     && request.resource.data.keys().hasOnly(['last'])
                     && request.resource.data.last == 1;
-      allow update: if isOwner() && counterId == 'invoices'
+      allow update: if (isOwner() || isReceptionist()) && counterId == 'invoices'
                     && request.resource.data.keys().hasOnly(['last'])
                     && request.resource.data.last == resource.data.last + 1;
       allow delete: if false;
