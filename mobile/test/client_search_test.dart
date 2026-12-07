@@ -40,6 +40,13 @@ void main() {
     expect(customerMatchesQuery(priya, '3210'), isFalse);
   });
 
+  test('one or two digits match the start or end of the number', () {
+    expect(customerMatchesQuery(priya, '98'), isTrue);
+    expect(customerMatchesQuery(priya, '02'), isTrue);
+    expect(customerMatchesQuery(priya, '2'), isTrue);
+    expect(customerMatchesQuery(priya, '65'), isFalse);
+  });
+
   test('email still works', () {
     expect(customerMatchesQuery(priya, 'priya@mail'), isTrue);
   });

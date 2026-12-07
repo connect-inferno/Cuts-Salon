@@ -237,10 +237,21 @@ service cloud.firestore {
       allow read: if isActiveEmployee();
       allow create, update: if isOwner();
       // A receptionist's bill takes sold products out of stock - down only.
+      // (The app before stock was split per branch: total only. Remove once
+      // every till runs the per-branch app.)
       allow update: if isReceptionist()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount'])
                     && request.resource.data.stockCount < resource.data.stockCount
                     && request.resource.data.stockCount >= 0;
+      // Stock per branch (branchStock): only her own branch's shelf, down,
+      // never below zero, and the salon total down by exactly the same.
+      allow update: if isReceptionist()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockCount', 'branchStock'])
+                    && request.resource.data.branchStock.diff(resource.data.branchStock).affectedKeys().hasOnly([myBranch()])
+                    && request.resource.data.branchStock[myBranch()] >= 0
+                    && request.resource.data.branchStock[myBranch()] < resource.data.branchStock[myBranch()]
+                    && resource.data.stockCount - request.resource.data.stockCount
+                         == resource.data.branchStock[myBranch()] - request.resource.data.branchStock[myBranch()];
       allow delete: if false;
     }
 

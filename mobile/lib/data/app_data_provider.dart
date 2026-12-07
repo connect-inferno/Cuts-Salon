@@ -14,6 +14,7 @@ import '../firebase/salon_firestore.dart';
 import 'app_data.dart';
 import 'attendance_qr.dart';
 import 'birthday.dart';
+import 'branch_menu.dart';
 import 'salary_provider.dart';
 import 'models.dart';
 import 'client_package.dart';
@@ -599,6 +600,19 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     return updated;
   }
 
+  /// The owner's VIP mark on a client (the badge; see data/vip.dart for the
+  /// automatic by-spend VIP, which needs no write).
+  Future<void> setCustomerVip(String id, bool vip) async {
+    _requireOwner();
+    await _fs.updateCustomer(id, {'isVip': vip});
+    // Re-read after the await - see the note in archiveCustomer.
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(customers: [
+      for (final c in latest.customers) c.id == id ? c.withVip(vip) : c,
+    ]));
+  }
+
   /// Birthday and WhatsApp consent on their own - the quick dialog on the
   /// Birthdays page. Edit client (updateCustomer) covers everything else.
   Future<void> updateCustomerWhatsApp(
@@ -867,9 +881,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> branchIds = const [],
+    Map<String, double> branchPrices = const {},
   }) async {
     _requireOwner();
     _checkReminderDays(reminderDays);
+    _checkBranchMenu(branchIds, branchPrices);
     final current = state.value;
     final match = current?.services.where((s) => s.id == id) ?? const Iterable<SalonService>.empty();
     if (match.isEmpty) throw Exception('Service not found');
@@ -894,6 +911,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       'audience': audience,
       'priceVaries': priceVaries,
       'priceOptions': priceOptions,
+      'branchIds': branchIds,
+      'branchPrices': branchPrices,
     });
     // Re-read after the await - see addService.
     final latest = state.value;
@@ -911,6 +930,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
                 audience: audience,
                 priceVaries: priceVaries,
                 priceOptions: priceOptions,
+                branchIds: branchIds,
+                branchPrices: branchPrices,
               )
             : s,
     ]));
@@ -924,9 +945,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> branchIds = const [],
+    Map<String, double> branchPrices = const {},
   }) async {
     _requireOwner();
     _checkReminderDays(reminderDays);
+    _checkBranchMenu(branchIds, branchPrices);
     final current = state.value;
     final categoryMatch = current?.categories.where((c) => c.id == categoryId) ?? const Iterable.empty();
     if (categoryMatch.isEmpty) throw Exception('Service category not found');
@@ -944,6 +968,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       audience: audience,
       priceVaries: priceVaries,
       priceOptions: priceOptions,
+      branchIds: branchIds,
+      branchPrices: branchPrices,
     ));
     final created = serviceFromFS(createdFS);
     // Re-read rather than patching the pre-await `current`: anything that
@@ -952,6 +978,48 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // with the stale one plus this service. Same reason as recordPayment.
     final latest = state.value;
     if (latest != null) state = AsyncData(latest.copyWith(services: [...latest.services, created]));
+  }
+
+  /// The Services page's branch view: which branches offer [id] and its
+  /// price at each. Only these two fields change.
+  Future<void> setServiceBranchMenu(
+    String id, {
+    required List<String> branchIds,
+    required Map<String, double> branchPrices,
+  }) async {
+    _requireOwner();
+    _checkBranchMenu(branchIds, branchPrices);
+    await _fs.updateService(id, {'branchIds': branchIds, 'branchPrices': branchPrices});
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(services: [
+      for (final s in latest.services) s.id == id ? s.copyWith(branchIds: branchIds, branchPrices: branchPrices) : s,
+    ]));
+  }
+
+  /// Which branches sell a product and its price at each - the Products
+  /// page's "Remove from <branch>" and "Add here".
+  Future<void> setProductBranchMenu(
+    String id, {
+    required List<String> branchIds,
+    required Map<String, double> branchPrices,
+  }) async {
+    _requireOwner();
+    _checkBranchMenu(branchIds, branchPrices);
+    await _fs.updateInventoryItem(id, {'branchIds': branchIds, 'branchPrices': branchPrices});
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(inventory: [
+      for (final i in latest.inventory) i.id == id ? i.copyWith(branchIds: branchIds, branchPrices: branchPrices) : i,
+    ]));
+  }
+
+  /// Branch tags must name real branches and branch prices be above zero -
+  /// rules don't look inside a service, so this is the only check.
+  void _checkBranchMenu(List<String> branchIds, Map<String, double> branchPrices) {
+    final known = {for (final b in state.value?.branches ?? const <Branch>[]) b.id};
+    if ([...branchIds, ...branchPrices.keys].any((id) => !known.contains(id))) throw Exception('Branch not found');
+    if (branchPrices.values.any((p) => p <= 0)) throw Exception('Enter a branch price above zero');
   }
 
   /// A service's own come-back gap: blank, or the 7-120 days the WhatsApp
@@ -970,8 +1038,14 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required double costPrice,
     int? stockCount,
     int? minAlertThreshold,
+    List<String> branchIds = const [],
+    /// Where the opening stock is; null = the main branch.
+    String? stockBranchId,
   }) async {
     _requireOwner();
+    _checkBranchMenu(branchIds, const {});
+    final shelf = stockBranchId ??
+        mainBranchId([for (final b in state.value?.branches ?? const <Branch>[]) (id: b.id, name: b.name)]);
     // Most small salons don't label stock with SKUs, so a blank one gets a
     // generated code (HAIR-482) instead of blocking the form.
     if (sku.trim().isEmpty) {
@@ -993,6 +1067,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       costPrice: costPrice,
       stockCount: stockCount ?? 0,
       minAlertThreshold: minAlertThreshold ?? 5,
+      branchIds: branchIds,
+      branchStock: shelf == null ? const {} : {shelf: stockCount ?? 0},
     ));
     final created = inventoryFromFS(createdFS);
     final current = state.value;
@@ -1029,8 +1105,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required double price,
     required double costPrice,
     required int minAlertThreshold,
+    Map<String, double>? branchPrices,
   }) async {
     _requireOwner();
+    if (branchPrices != null) _checkBranchMenu(const [], branchPrices);
     final trimmedName = name.trim();
     final trimmedCategory = category.trim();
     if (trimmedName.isEmpty || trimmedCategory.isEmpty) throw Exception('Name and category are required');
@@ -1042,47 +1120,45 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       'price': price,
       'costPrice': costPrice,
       'minAlertThreshold': minAlertThreshold,
+      if (branchPrices != null) 'branchPrices': branchPrices,
     });
     final latest = state.value;
     if (latest == null) return;
     state = AsyncData(latest.copyWith(
-      inventory: latest.inventory.map((i) {
-        if (i.id != id) return i;
-        return InventoryItem(
-          id: i.id,
-          sku: i.sku,
-          name: trimmedName,
-          category: trimmedCategory,
-          price: price,
-          costPrice: costPrice,
-          stockCount: i.stockCount,
-          minAlertThreshold: minAlertThreshold,
-        );
-      }).toList(),
+      inventory: [
+        for (final i in latest.inventory)
+          i.id != id
+              ? i
+              : i.copyWith(
+                  name: trimmedName,
+                  category: trimmedCategory,
+                  price: price,
+                  costPrice: costPrice,
+                  minAlertThreshold: minAlertThreshold,
+                  branchPrices: branchPrices,
+                ),
+      ],
     ));
   }
 
-  Future<void> updateInventoryStock(String id, int newStock) async {
+  /// Sets the units on the shelf at the branches in [counts]; the others
+  /// keep theirs, and the salon total is their sum.
+  Future<void> updateInventoryStock(String id, Map<String, int> counts) async {
     _requireOwner();
-    await _fs.updateInventoryItem(id, {'stockCount': newStock});
+    if (counts.values.any((n) => n < 0)) throw Exception('Stock cannot be negative');
+    _checkBranchMenu(counts.keys.toList(), const {});
     final current = state.value;
-    if (current != null) {
-      state = AsyncData(current.copyWith(
-        inventory: current.inventory.map((i) {
-          if (i.id != id) return i;
-          return InventoryItem(
-            id: i.id,
-            sku: i.sku,
-            name: i.name,
-            category: i.category,
-            price: i.price,
-            costPrice: i.costPrice,
-            stockCount: newStock,
-            minAlertThreshold: i.minAlertThreshold,
-          );
-        }).toList(),
-      ));
-    }
+    final item = current?.inventory.where((i) => i.id == id).firstOrNull;
+    if (current == null || item == null) throw Exception('Product not found');
+    final branchStock = {...item.branchStock, ...counts};
+    final total = branchStock.values.fold(0, (a, b) => a + b);
+    await _fs.updateInventoryItem(id, {'branchStock': branchStock, 'stockCount': total});
+    final latest = state.value ?? current;
+    state = AsyncData(latest.copyWith(
+      inventory: [
+        for (final i in latest.inventory) i.id == id ? i.copyWith(stockCount: total, branchStock: branchStock) : i,
+      ],
+    ));
   }
 
   // --- Billing ---
@@ -1138,14 +1214,24 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       final quantity = item.quantity ?? 1;
 
       if (item.type == 'SERVICE') {
-        final match = current.services.where((s) => s.id == item.serviceId);
-        if (match.isEmpty) throw Exception('Service not found');
+        if (!current.services.any((s) => s.id == item.serviceId)) throw Exception('Service not found');
+        // This branch's menu and price (data/branch_menu.dart).
+        final match = servicesAt(current.services, branchId).where((s) => s.id == item.serviceId);
+        if (match.isEmpty) {
+          final name = current.services.firstWhere((s) => s.id == item.serviceId).name;
+          throw Exception("$name isn't offered at ${current.branchById(branchId)?.name ?? 'this branch'}");
+        }
         catalogPrice = match.first.price;
         serviceName = billLineName(match.first, current.services);
         categoryId = match.first.categoryId.isEmpty ? null : match.first.categoryId;
       } else {
-        final match = current.inventory.where((i) => i.id == item.inventoryItemId);
-        if (match.isEmpty) throw Exception('Inventory item not found');
+        if (!current.inventory.any((i) => i.id == item.inventoryItemId)) throw Exception('Inventory item not found');
+        // This branch's products and price (data/branch_menu.dart).
+        final match = productsAt(current.inventory, branchId).where((i) => i.id == item.inventoryItemId);
+        if (match.isEmpty) {
+          final name = current.inventory.firstWhere((i) => i.id == item.inventoryItemId).name;
+          throw Exception("$name isn't sold at ${current.branchById(branchId)?.name ?? 'this branch'}");
+        }
         if (match.first.stockCount < quantity) {
           throw Exception('Insufficient stock for ${match.first.name} (have ${match.first.stockCount}, need $quantity)');
         }
@@ -1250,15 +1336,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
               if (!createdFS.stockDeltas.containsKey(i.id))
                 i
               else
-                InventoryItem(
-                  id: i.id,
-                  sku: i.sku,
-                  name: i.name,
-                  category: i.category,
-                  price: i.price,
-                  costPrice: i.costPrice,
+                i.copyWith(
                   stockCount: i.stockCount - createdFS.stockDeltas[i.id]!,
-                  minAlertThreshold: i.minAlertThreshold,
+                  branchStock: {
+                    ...i.branchStock,
+                    branchId: (i.branchStock[branchId] ?? 0) - createdFS.stockDeltas[i.id]!,
+                  },
                 ),
           ];
 

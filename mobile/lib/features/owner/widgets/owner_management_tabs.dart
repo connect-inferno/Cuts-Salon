@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../data/text_case.dart';
 import '../../../data/gstin.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,9 +42,9 @@ class OwnerBranchTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
               const SizedBox(height: 12),
-              TextField(controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
               const SizedBox(height: 12),
               TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
             ],
@@ -103,9 +104,9 @@ class OwnerBranchTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
               const SizedBox(height: 12),
-              TextField(controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
               const SizedBox(height: 12),
               TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
               const SizedBox(height: 12),
@@ -624,6 +625,8 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
   // stored value above zero, so a salon with no penalty saw ₹150 here and
   // the next save of this form quietly started docking its staff for it.
   final _latePenaltyController = TextEditingController(text: '0');
+  // 0 = no automatic VIP (data/vip.dart).
+  final _vipFromController = TextEditingController(text: '0');
   bool _saving = false;
   // Set the moment the owner touches any field, cleared when a save lands.
   // It's what decides whether an incoming settings change is safe to adopt:
@@ -646,6 +649,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
         _gstinController,
         _gstRateController,
         _latePenaltyController,
+        _vipFromController,
       ];
 
   // True only while _hydrateFrom is writing, so the controller listeners
@@ -695,6 +699,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
     _gstinController.text = settings.gstin ?? '';
     _gstRateController.text = settings.gstRate.toStringAsFixed(0);
     _latePenaltyController.text = settings.lateAttendancePenalty.toStringAsFixed(0);
+    _vipFromController.text = settings.vipSpendFrom.toStringAsFixed(0);
     _hydrating = false;
   }
 
@@ -727,6 +732,9 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
         'lateAttendancePenalty': double.tryParse(_latePenaltyController.text.replaceAll('₹', '').replaceAll('/ hr', '').trim()) ??
             ref.read(appDataProvider).valueOrNull?.settings?.lateAttendancePenalty ??
             0.0,
+        // Blank or unreadable = off; never negative.
+        'vipSpendFrom': (double.tryParse(_vipFromController.text.replaceAll('₹', '').replaceAll(',', '').trim()) ?? 0)
+            .clamp(0, double.infinity),
       });
       // What's on screen is now what's stored, so later changes from
       // elsewhere are free to land again.
@@ -982,7 +990,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        TextField(
+                        TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                           controller: _businessNameController,
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                           decoration: _buildInputDecoration(
@@ -1023,7 +1031,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        TextField(
+                        TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                           controller: _addressController,
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                           decoration: _buildInputDecoration(
@@ -1159,6 +1167,25 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 16),
+
+                        const Text(
+                          'VIP after total spend of',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const Key('vipSpendFrom'),
+                          controller: _vipFromController,
+                          keyboardType: TextInputType.number,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                          decoration: _buildInputDecoration(prefixText: '₹ ', hint: 'e.g. 10000'),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Clients who have spent this much get the VIP badge. 0 = only the ones you mark.',
+                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
                         const SizedBox(height: 22),
 

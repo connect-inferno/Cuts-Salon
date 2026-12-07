@@ -14,7 +14,8 @@ String _phoneDigits(String raw) {
 ///
 /// * a number (at least 3 digits, spaces/+/- allowed) matches anywhere in
 ///   the client's mobile number, ignoring spaces, dashes and +91 - so the
-///   last four digits a client reads out are enough;
+///   last four digits a client reads out are enough; one or two digits
+///   match the start or end of the number;
 /// * words match the name in any order and by their start or middle, so
 ///   "priya", "sharma priya" and "pri sha" all find "Priya Sharma";
 /// * the email is searched too, when there is one.
@@ -24,10 +25,14 @@ bool customerMatchesQuery(Customer c, String query) {
 
   if (RegExp(r'^[\d\s+\-()]+$').hasMatch(q)) {
     final digits = q.replaceAll(RegExp(r'\D'), '');
+    final phone = _phoneDigits(c.phone);
     if (digits.length >= 3) {
       final want = digits.length > 10 ? _phoneDigits(digits) : digits;
-      return _phoneDigits(c.phone).contains(want);
+      return phone.contains(want);
     }
+    // One or two digits would match almost anyone in the middle, so only
+    // the start or end of the number counts.
+    if (digits.isNotEmpty) return phone.startsWith(digits) || phone.endsWith(digits);
   }
 
   final name = c.name.toLowerCase();

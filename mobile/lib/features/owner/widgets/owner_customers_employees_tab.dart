@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'needs_attention.dart' show bellCount;
+import '../../../data/text_case.dart';
 import '../../../router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,7 @@ import '../../../data/attendance_labels.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_search.dart';
+import '../../../data/vip.dart';
 import '../../../widgets/app_page_header.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../widgets/app_sub_page.dart';
@@ -245,8 +248,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     ),
                     AppPageAction(
                       icon: PhosphorIconsRegular.bell,
-                      tooltip: 'Payments to confirm',
-                      badgeCount: state.pendingPaymentRequestCount,
+                      tooltip: 'Notifications',
+                      badgeCount: bellCount(state),
                       onTap: () => widget.onOpenNotifications?.call(),
                     ),
                   ],
@@ -326,7 +329,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
             if (!archived) ...[
               _followUpMarker(cust, now),
             ],
-            if (cust.isVip) ...[
+            if (isVipClient(cust, ref.watch(appDataProvider).valueOrNull?.settings)) ...[
               const Icon(PhosphorIconsFill.star, size: 13, color: Color(0xFFD97706)),
               const SizedBox(width: 10),
             ],
@@ -1328,6 +1331,28 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 ),
                 // Removing (and later erasing) a client is the owner's call.
                 if (ref.read(authControllerProvider).isOwner) ...[
+                ListTile(
+                  leading: Icon(cust.isVip ? PhosphorIconsRegular.star : PhosphorIconsFill.star,
+                      color: const Color(0xFFD97706)),
+                  title: Text(cust.isVip ? 'Remove VIP' : 'Mark as VIP',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  subtitle: !cust.isVip && isVipClient(cust, ref.read(appDataProvider).valueOrNull?.settings)
+                      ? const Text('Already VIP by spend - this keeps it if they spend less', style: TextStyle(fontSize: 12))
+                      : null,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await ref.read(appDataProvider.notifier).setCustomerVip(cust.id, !cust.isVip);
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(
+                        content: Text('Could not save: ${e.toString().replaceFirst('Exception: ', '')}'),
+                        backgroundColor: AppTheme.accentRed,
+                        behavior: SnackBarBehavior.floating,
+                      ));
+                    }
+                  },
+                ),
                 const Divider(height: 18, color: AppTheme.bgMuted),
                 ListTile(
                   leading: const Icon(PhosphorIconsRegular.archive, color: AppTheme.accentRed),
@@ -1582,7 +1607,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (cust.isVip) ...[
+                        if (isVipClient(cust, state.settings)) ...[
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2272,8 +2297,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                           ),
                           AppPageAction(
                             icon: PhosphorIconsRegular.bell,
-                            tooltip: 'Payments to confirm',
-                            badgeCount: state.pendingPaymentRequestCount,
+                            tooltip: 'Notifications',
+                            badgeCount: bellCount(state),
                             onTap: () => widget.onOpenNotifications?.call(),
                           ),
                         ],
@@ -2937,11 +2962,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameController, decoration: appDialogFieldDecoration(label: 'Full Name *', icon: PhosphorIconsRegular.user)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full Name *', icon: PhosphorIconsRegular.user)),
               const SizedBox(height: 12),
               TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number *', icon: PhosphorIconsRegular.phone)),
               const SizedBox(height: 12),
-              TextField(controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist Role', icon: PhosphorIconsRegular.scissors)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist Role', icon: PhosphorIconsRegular.scissors)),
               const SizedBox(height: 12),
               if (assignable.isNotEmpty)
                 Padding(

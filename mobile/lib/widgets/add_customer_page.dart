@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/text_case.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -58,6 +59,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
   String? _gender;
   bool _whatsappOptIn = false;
   bool _submitting = false;
+  bool _noticeOpen = false;
 
   @override
   void initState() {
@@ -474,7 +476,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     final number = whatsappNumber(_phoneController.text);
     return Container(
       key: const Key('privacyNotice'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
       decoration: BoxDecoration(
         color: AppTheme.bgSubtle,
         borderRadius: BorderRadius.circular(14),
@@ -483,10 +485,27 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tell the client',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-          const SizedBox(height: 4),
-          Text(text, style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppTheme.slateMedium)),
+          // Closed at first: the wording is long; the send button below
+          // works either way.
+          InkWell(
+            key: const Key('privacyNoticeToggle'),
+            onTap: () => setState(() => _noticeOpen = !_noticeOpen),
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Tell the client',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                  ),
+                  Icon(_noticeOpen ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown,
+                      size: 16, color: AppTheme.slateLight),
+                ],
+              ),
+            ),
+          ),
+          if (_noticeOpen)
+            Text(text, style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppTheme.slateMedium)),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -573,7 +592,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           ),
         ),
         const SizedBox(height: 6),
-        TextField(
+        TextField(inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst, 
           controller: controller,
           keyboardType: maxLines > 1 ? TextInputType.multiline : keyboardType,
           maxLines: maxLines,

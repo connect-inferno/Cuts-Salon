@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../data/text_case.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -640,7 +641,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
           ),
         ),
         const SizedBox(height: 6),
-        TextField(
+        TextField(inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst, 
           controller: controller,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,

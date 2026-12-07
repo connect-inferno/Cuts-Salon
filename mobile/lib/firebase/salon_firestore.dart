@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
+import '../data/branch_menu.dart';
 import '../data/attendance_shift.dart';
 import '../data/bill_math.dart';
 import '../data/insights.dart' show RollupLine, billRollupFields, nestRollupFields, monthKey;
@@ -547,6 +548,8 @@ class SalonFirestore {
       audience: service.audience,
       priceVaries: service.priceVaries,
       priceOptions: service.priceOptions,
+      branchIds: service.branchIds,
+      branchPrices: service.branchPrices,
     );
   }
 
@@ -620,7 +623,26 @@ class SalonFirestore {
       costPrice: item.costPrice,
       stockCount: item.stockCount,
       minAlertThreshold: item.minAlertThreshold,
+      branchIds: item.branchIds,
+      branchPrices: item.branchPrices,
+      branchStock: item.branchStock,
     );
+  }
+
+  /// Gives every product that still has one salon-wide count a per-branch
+  /// one, all at [mainBranchId] (the stock was there before branches had
+  /// their own). Only touches products with no branchStock yet, so it is safe
+  /// to run on every load and never moves stock twice.
+  Future<void> splitLegacyStock(List<FSInventoryItem> items, String mainBranchId) async {
+    final todo = items.where((i) => i.branchStock.isEmpty).toList();
+    if (todo.isEmpty) return;
+    final batch = db.batch();
+    for (final i in todo) {
+      batch.update(db.collection('inventoryItems').doc(i.id), {
+        'branchStock': {legacyStockBranch(i.branchIds, mainBranchId)!: i.stockCount},
+      });
+    }
+    await batch.commit();
   }
 
   Future<void> updateInventoryItem(String id, Map<String, dynamic> changes) => db.collection('inventoryItems').doc(id).update(changes);
@@ -833,8 +855,10 @@ class SalonFirestore {
         createdItems.add(billItem);
 
         if (item.type == 'PRODUCT' && item.inventoryItemId != null) {
+          // Out of this branch's shelf and the salon total together.
           tx.update(db.collection('inventoryItems').doc(item.inventoryItemId), {
             'stockCount': FieldValue.increment(-item.quantity),
+            'branchStock.$branchId': FieldValue.increment(-item.quantity),
           });
           // Accumulated: two lines of the same product decrement it twice,
           // and the caller patches by the total.

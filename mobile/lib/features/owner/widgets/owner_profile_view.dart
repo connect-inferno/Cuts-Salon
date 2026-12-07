@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../data/text_case.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -212,7 +213,7 @@ class OwnerProfileView extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                TextField(inputFormatters: kCapitalFirst, 
                   key: const Key('profileName'),
                   controller: nameCtl,
                   textCapitalization: TextCapitalization.words,

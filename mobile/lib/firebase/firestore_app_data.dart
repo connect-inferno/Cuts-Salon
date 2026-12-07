@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/app_data.dart';
 import '../data/client_package.dart';
+import '../data/branch_menu.dart';
 import '../data/models.dart';
 import '../features/auth/auth_state.dart';
 import 'firestore_models.dart';
@@ -113,9 +114,14 @@ SalonService serviceFromFS(FSService s) => SalonService(
       audience: s.audience,
       priceVaries: s.priceVaries,
       priceOptions: s.priceOptions,
+      branchIds: s.branchIds,
+      branchPrices: s.branchPrices,
     );
 
-InventoryItem inventoryFromFS(FSInventoryItem i) => InventoryItem(
+/// [mainBranchId]: where a product's stock sits until the owner's app has
+/// split it per branch (SalonFirestore.splitLegacyStock) - the same branch
+/// that split will use, so every reader agrees in the meantime.
+InventoryItem inventoryFromFS(FSInventoryItem i, {String? mainBranchId}) => InventoryItem(
       id: i.id,
       sku: i.sku,
       name: i.name,
@@ -124,6 +130,11 @@ InventoryItem inventoryFromFS(FSInventoryItem i) => InventoryItem(
       costPrice: i.costPrice,
       stockCount: i.stockCount,
       minAlertThreshold: i.minAlertThreshold,
+      branchIds: i.branchIds,
+      branchPrices: i.branchPrices,
+      branchStock: i.branchStock.isEmpty && mainBranchId != null
+          ? {legacyStockBranch(i.branchIds, mainBranchId)!: i.stockCount}
+          : i.branchStock,
     );
 
 BillItem billItemFromFS(FSBillItem i) => BillItem(
@@ -245,6 +256,7 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       paymentQrUrl: s.paymentQrUrl,
       reviewQrUrl: s.reviewQrUrl,
       packagePlans: s.packagePlans,
+      vipSpendFrom: s.vipSpendFrom,
     );
 
 // Assembles one AppData from Firestore, replicating every requester-based
@@ -323,6 +335,15 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
   // hold the whole load up. A failure (rules for employeePay not deployed
   // yet, offline) only means it is tried again on the next load - the
   // numbers shown are the same either way.
+  // Stock from before it was split per branch goes to the main branch,
+  // once, by the owner's app (staff can't write products). Until then every
+  // reader shows it there anyway - see inventoryFromFS.
+  final mainId = mainBranchId([for (final b in branchesFS) (id: b.id, name: b.name)]);
+  if (auth.isOwner && mainId != null) {
+    unawaited(fs.splitLegacyStock(inventoryFS, mainId).catchError((Object e) {
+      debugPrint('[Stylux] could not split stock per branch yet: $e');
+    }));
+  }
   if (auth.isOwner) {
     unawaited(fs.moveLegacyPay(employeesFS).then((moved) {
       if (moved > 0) debugPrint('[Stylux] moved pay for $moved employee(s) to employeePay');
@@ -352,7 +373,11 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
           // re-querying the same three collections - see the note on
           // getDashboardSummary itself.
           todayAttendanceCount: todayAttendanceCountFS(attendanceFS),
-          lowStockItemCount: inventoryFS.where((i) => !i.archived && i.isLowStock).length,
+          lowStockItemCount: inventoryFS
+              .where((i) => !i.archived)
+              .map((i) => inventoryFromFS(i, mainBranchId: mainId))
+              .where((i) => i.isLowStock)
+              .length,
         )
       : null;
 
@@ -410,7 +435,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     // the menu and stock alerts never offer them. Past bills don't need
     // them: every bill line carries its own name and price.
     services: servicesFS.where((s) => !s.archived).map(serviceFromFS).toList(),
-    inventory: inventoryFS.where((i) => !i.archived).map(inventoryFromFS).toList(),
+    inventory: inventoryFS.where((i) => !i.archived).map((i) => inventoryFromFS(i, mainBranchId: mainId)).toList(),
     bills: bills,
     pendingPaymentRequestCount: pendingPaymentRequestsCounted,
     salesTargets: salesTargetsFS.map(salesTargetFromFS).toList(),
