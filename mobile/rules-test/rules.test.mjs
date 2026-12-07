@@ -60,6 +60,7 @@ async function seed() {
     // emp2's day already has a status-only record (owner confirmed the roster first).
     await setDoc(doc(db, `attendanceRecords/emp2_${ymd(today)}`), { employeeId: 'emp2', status: 'PRESENT', date: Timestamp.fromDate(midnight), confirmed: true });
     await setDoc(doc(db, 'inventoryItems/i1'), { name: 'Gel', stockCount: 5, price: 100 });
+    await setDoc(doc(db, 'inventoryItems/i2'), { name: 'Wax', stockCount: 10, price: 100, branchStock: { br1: 4, br2: 6 } });
     await setDoc(doc(db, 'services/sv1'), { name: 'Cut', price: 200 });
     await setDoc(doc(db, 'counters/invoices'), { last: 5 });
     await setDoc(doc(db, 'dailyStats/2026-10-01'), { revenue: 500 });
@@ -337,6 +338,11 @@ console.log('Receptionist (rec1, branch br1)');
   await t('can take a sold product out of stock', assertSucceeds(updateDoc(doc(db, 'inventoryItems/i1'), { stockCount: 3 })));
   await t('cannot add stock', assertFails(updateDoc(doc(db, 'inventoryItems/i1'), { stockCount: 30 })));
   await t('cannot change a price', assertFails(updateDoc(doc(db, 'inventoryItems/i1'), { price: 1 })));
+  await t('can take a sold product off her own branch shelf', assertSucceeds(updateDoc(doc(db, 'inventoryItems/i2'), { stockCount: 9, 'branchStock.br1': 3 })));
+  await t('cannot take stock from another branch', assertFails(updateDoc(doc(db, 'inventoryItems/i2'), { stockCount: 8, 'branchStock.br2': 5 })));
+  await t('cannot let her shelf and the total disagree', assertFails(updateDoc(doc(db, 'inventoryItems/i2'), { stockCount: 7, 'branchStock.br1': 2 })));
+  await t('cannot add to her own branch shelf', assertFails(updateDoc(doc(db, 'inventoryItems/i2'), { stockCount: 10, 'branchStock.br1': 4 })));
+  await t('cannot take her shelf below zero', assertFails(updateDoc(doc(db, 'inventoryItems/i2'), { stockCount: 5, 'branchStock.br1': -1 })));
   await t('cannot change a service', assertFails(updateDoc(doc(db, 'services/sv1'), { price: 1 })));
   await t('can add a client', assertSucceeds(setDoc(doc(db, 'customers/recNew'), { name: 'Walk-in', phone: '3' })));
   await t('can edit a client', assertSucceeds(updateDoc(doc(db, 'customers/recNew'), { phone: '4', visitCount: 1 })));

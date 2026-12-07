@@ -25,7 +25,10 @@ const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
 /// first and stamps the request second, so the money and the customer's
 /// outstanding balance move together or not at all.
 class OwnerPaymentRequestsView extends ConsumerWidget {
-  const OwnerPaymentRequestsView({super.key});
+  /// Shown above the payments (the bell puts Needs attention here).
+  final Widget? header;
+
+  const OwnerPaymentRequestsView({super.key, this.header});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,6 +55,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (header != null) header!,
             if (pending.isEmpty)
               _emptyState()
             else ...[

@@ -430,7 +430,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
         padding: const EdgeInsets.only(bottom: 12),
         children: [
           const _Title('Products'),
-          for (final item in state.inventory) _productRow(item),
+          for (final item in productsAt(state.inventory, widget.branchId)) _productRow(item),
         ],
       );
     }
@@ -462,10 +462,11 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
 
   /// "Add products": every product A-Z with its stock and a quantity.
   Widget _buildProductList(AppData state, String query) {
-    final items = [...state.inventory.where((p) =>
+    final shelf = productsAt(state.inventory, widget.branchId);
+    final items = [...shelf.where((p) =>
         query.isEmpty || p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query))]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    if (state.inventory.isEmpty) return const _Empty('No products yet - add one with New.');
+    if (shelf.isEmpty) return const _Empty('No products here yet - add one with New.');
     if (items.isEmpty) return _Empty('No product matches "${_search.text.trim()}"');
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
@@ -616,7 +617,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     for (final s in servicesAt(state.services, widget.branchId).where((s) => widget.services.contains(s.id))) {
       total += widget.prices[s.id] ?? s.price;
     }
-    for (final p in state.inventory) {
+    for (final p in productsAt(state.inventory, widget.branchId)) {
       total += p.price * (widget.products[p.id] ?? 0);
     }
     final count = widget.services.length + widget.products.length;

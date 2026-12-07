@@ -28,6 +28,41 @@ void main() {
     expect(priceAt(cheaperAtTwo, 'two'), 120);
   });
 
+  group('products per branch', () {
+    InventoryItem p(String id,
+            {List<String> at = const [], Map<String, double> prices = const {}, Map<String, int> stock = const {}}) =>
+        InventoryItem(
+            id: id, sku: id, name: id, category: 'c', price: 500, costPrice: 300,
+            stockCount: stock.values.fold(0, (a, b) => a + b), minAlertThreshold: 2,
+            branchIds: at, branchPrices: prices, branchStock: stock);
+
+    test('a branch sees only what it sells, at its price and its own stock', () {
+      final shelf = [p('serum', at: ['main'], stock: {'main': 3}), p('wax', prices: {'two': 450}, stock: {'main': 6, 'two': 1})];
+      expect(productsAt(shelf, 'main').map((x) => x.id), ['serum', 'wax']);
+      expect(productsAt(shelf, 'main').last.stockCount, 6);
+      final atTwo = productsAt(shelf, 'two').single;
+      expect([atTwo.id, atTwo.price, atTwo.stockCount], ['wax', 450, 1]);
+      // No branch: the salon total.
+      expect(productsAt(shelf, null).last.stockCount, 7);
+    });
+
+    test('running low at one branch that sells it is running low', () {
+      expect(p('wax', stock: {'main': 6, 'two': 1}).isLowStock, isTrue);
+      expect(productsAt([p('wax', stock: {'main': 6, 'two': 1})], 'main').single.isLowStock, isFalse);
+      // A branch that doesn't sell it never counts.
+      expect(p('serum', at: ['main'], stock: {'main': 6, 'two': 0}).isLowStock, isFalse);
+    });
+
+    test('old stock goes to the branch called Main, else the first', () {
+      expect(mainBranchId([(id: 'a', name: 'cuts 2'), (id: 'b', name: 'Main Branch')]), 'b');
+      expect(mainBranchId([(id: 'a', name: 'Kothrud'), (id: 'b', name: 'Baner')]), 'a');
+      expect(mainBranchId([]), isNull);
+      // A product the main branch doesn't sell keeps it where it is sold.
+      expect(legacyStockBranch(const [], 'main'), 'main');
+      expect(legacyStockBranch(const ['two'], 'main'), 'two');
+    });
+  });
+
   group('turning a branch on or off (Services page)', () {
     const all = ['main', 'two'];
 

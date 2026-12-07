@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'needs_attention.dart' show bellCount;
+import '../../../data/text_case.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +30,7 @@ import '../../../data/money.dart';
 import '../../../data/gstin.dart';
 import '../../../data/service_menu.dart';
 import '../../../data/branch_menu.dart';
+import '../../../data/vip.dart';
 import '../../auth/auth_provider.dart';
 
 T? _firstOrNull<T>(Iterable<T> items) => items.isEmpty ? null : items.first;
@@ -75,6 +78,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   String? _serviceAudience;
   // What each price-varies service on this bill is being charged.
   final Map<String, double> _servicePrices = {};
+  // A rate set with the pencil for this bill only (client asked), by
+  // service/product id, with why - createBill needs the reason.
+  final Map<String, ({double price, String reason})> _customRates = {};
   // Spend the client's package credit on this bill, when they have some.
   bool _usePackage = true;
   double _discountPercent = 0.0;
@@ -154,10 +160,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         if (branch != null) {
           setState(() {
             _selectedBranchId = branch.id;
-            // A service that branch doesn't offer comes off the bill.
-            final gone = {for (final s in state.services) if (!offeredAt(s, branch.id)) s.id};
+            // A service or product that branch doesn't sell comes off the bill.
+            final gone = {for (final s in [...state.services, ...state.inventory]) if (!offeredAt(s, branch.id)) s.id};
             _selectedServiceIds.removeWhere(gone.contains);
             _servicePrices.removeWhere((id, _) => gone.contains(id));
+            _customRates.removeWhere((id, _) => gone.contains(id));
+            _selectedProductQuantities.removeWhere((id, _) => gone.contains(id));
           });
         }
       },
@@ -228,8 +236,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               // the GST switch, so daily approvals looked like settings.
               AppPageAction(
                 icon: PhosphorIconsRegular.bell,
-                tooltip: 'Payments to confirm',
-                badgeCount: state.pendingPaymentRequestCount,
+                tooltip: 'Notifications',
+                badgeCount: bellCount(state),
                 onTap: () => widget.onOpenNotifications?.call(),
               ),
             ],
@@ -376,11 +384,11 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     double subtotal = 0.0;
     for (final id in _selectedServiceIds) {
       final svc = _menu(state).where((s) => s.id == id);
-      if (svc.isNotEmpty) subtotal += _servicePrices[id] ?? svc.first.price;
+      if (svc.isNotEmpty) subtotal += _customRates[id]?.price ?? _servicePrices[id] ?? svc.first.price;
     }
     for (final entry in _selectedProductQuantities.entries) {
-      final prod = state.inventory.where((p) => p.id == entry.key);
-      if (prod.isNotEmpty) subtotal += prod.first.price * entry.value;
+      final prod = _shelf(state).where((p) => p.id == entry.key);
+      if (prod.isNotEmpty) subtotal += (_customRates[entry.key]?.price ?? prod.first.price) * entry.value;
     }
     // Same whole-rupee maths createBill writes with, so the quote matches
     // the stored bill to the rupee.
@@ -520,7 +528,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 label: 'Client',
                 value: selectedCustomer?.name ?? 'Choose a client',
                 detail: selectedCustomer != null
-                    ? '${selectedCustomer.phone}${selectedCustomer.isVip ? ' • VIP Gold' : ''}'
+                    ? '${selectedCustomer.phone}${isVipClient(selectedCustomer, state.settings) ? ' • VIP' : ''}'
                     : 'Search, or add someone new',
                 missing: selectedCustomer == null,
                 onTap: () async {
@@ -529,7 +537,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     title: 'Choose a client',
                     items: state.customers,
                     labelOf: (c) => c.name,
-                    subtitleOf: (c) => '${c.phone}${c.isVip ? ' • VIP Gold' : ''}',
+                    subtitleOf: (c) => '${c.phone}${isVipClient(c, state.settings) ? ' • VIP' : ''}',
                     // A walk-in who isn't on file yet shouldn't mean
                     // abandoning a half-built bill to go and add them.
                     createLabel: 'Add a new client',
@@ -626,6 +634,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
   /// The bill's branch's services, at its prices (data/branch_menu.dart).
   List<SalonService> _menu(AppData state) => servicesAt(state.services, _selectedBranchId);
+  /// The bill's branch's products, at its prices.
+  List<InventoryItem> _shelf(AppData state) => productsAt(state.inventory, _selectedBranchId);
 
   void _openServicePicker(BuildContext context, Customer? client, {bool products = false}) {
     pushAppRoute(
@@ -639,7 +649,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         services: _selectedServiceIds,
         prices: _servicePrices,
         products: _selectedProductQuantities,
-        onChanged: () => setState(() {}),
+        // A line taken off in the picker drops its custom rate too.
+        onChanged: () => setState(() => _customRates.removeWhere(
+              (id, _) => !_selectedServiceIds.contains(id) && !_selectedProductQuantities.containsKey(id),
+            )),
       ),
     );
   }
@@ -648,7 +661,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// stays short enough to read at a glance.
   Widget _buildBillCard(BuildContext context, AppData state, Customer? client) {
     final services = _menu(state).where((s) => _selectedServiceIds.contains(s.id)).toList();
-    final products = state.inventory.where((p) => _selectedProductQuantities.containsKey(p.id)).toList();
+    final products = _shelf(state).where((p) => _selectedProductQuantities.containsKey(p.id)).toList();
     final hasItems = services.isNotEmpty || products.isNotEmpty;
 
     return Container(
@@ -672,26 +685,37 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           for (final svc in services)
             _billLine(
               title: svc.name,
-              subtitle: svc.categoryName,
-              amount: _servicePrices[svc.id] ?? svc.price,
+              subtitle: _customRates[svc.id] == null
+                  ? svc.categoryName
+                  : 'Usually ${formatInr(svc.price)} - ${_customRates[svc.id]!.reason}',
+              amount: _customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price,
               onRemove: () => setState(() {
                 _selectedServiceIds.remove(svc.id);
                 _servicePrices.remove(svc.id);
+                _customRates.remove(svc.id);
               }),
               // A price settled on the bill can be settled again.
-              onAmountTap: !svc.priceVaries
-                  ? null
-                  : () async {
+              onEditPrice: svc.priceVaries
+                  ? () async {
                       final price = await askServicePrice(context, svc);
                       if (price != null) setState(() => _servicePrices[svc.id] = price);
-                    },
+                    }
+                  : () => _editRate(context, svc.id, svc.name, svc.price),
             ),
           for (final prod in products)
             _billLine(
               title: prod.name,
-              below: _quantityStepper(prod, _selectedProductQuantities[prod.id]!),
-              amount: prod.price * _selectedProductQuantities[prod.id]!,
-              onRemove: () => setState(() => _selectedProductQuantities.remove(prod.id)),
+              subtitle: _customRates[prod.id] == null
+                  ? null
+                  : 'Usually ${formatInr(prod.price)} - ${_customRates[prod.id]!.reason}',
+              below: _quantityStepper(prod, _selectedProductQuantities[prod.id]!,
+                  unitPrice: _customRates[prod.id]?.price),
+              amount: (_customRates[prod.id]?.price ?? prod.price) * _selectedProductQuantities[prod.id]!,
+              onRemove: () => setState(() {
+                _selectedProductQuantities.remove(prod.id);
+                _customRates.remove(prod.id);
+              }),
+              onEditPrice: () => _editRate(context, prod.id, prod.name, prod.price),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
@@ -712,7 +736,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           ),
           // Retail products have their own picker - stock and a quantity
           // each - rather than hiding as a category among the services.
-          if (state.inventory.isNotEmpty)
+          if (_shelf(state).isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: SizedBox(
@@ -751,6 +775,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         setState(() {
           _selectedServiceIds.remove(svc.id);
           _servicePrices.remove(svc.id);
+          _customRates.remove(svc.id);
         });
         return;
       }
@@ -898,22 +923,72 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
+  /// The pencil on a bill line: this client's rate for this bill only - the
+  /// menu price stays as it is. The usual price again clears it.
+  Future<void> _editRate(BuildContext context, String id, String name, double usual) async {
+    final current = _customRates[id];
+    final price = TextEditingController(text: (current?.price ?? usual).toStringAsFixed(0));
+    final reason = TextEditingController(text: current?.reason ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$name - this bill only'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: price,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: 'Price (₹)', helperText: 'Usually ${formatInr(usual)}'),
+            ),
+            const SizedBox(height: 12),
+            TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
+              controller: reason,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: 'Why (optional)', hintText: 'e.g. regular client'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved != true || !mounted) return;
+    final value = double.tryParse(price.text.trim());
+    if (value == null || value <= 0) {
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        const SnackBar(content: Text('Enter a price above ₹0'), backgroundColor: AppTheme.accentRed),
+      );
+      return;
+    }
+    setState(() {
+      if (value == usual) {
+        _customRates.remove(id);
+      } else {
+        final why = reason.text.trim();
+        _customRates[id] = (price: value, reason: why.isEmpty ? "Client's rate" : why);
+      }
+    });
+  }
+
   Widget _billLine({
     required String title,
     String? subtitle,
     Widget? below,
     required double amount,
     required VoidCallback onRemove,
-    VoidCallback? onAmountTap,
+    required VoidCallback onEditPrice,
   }) {
     final value = Text(
       formatInr(amount),
-      style: TextStyle(
+      style: const TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        color: onAmountTap == null ? AppTheme.slateDark : AppTheme.primaryBlue,
-        decoration: onAmountTap == null ? null : TextDecoration.underline,
-        fontFeatures: const [FontFeature.tabularFigures()],
+        color: AppTheme.slateDark,
+        fontFeatures: [FontFeature.tabularFigures()],
       ),
     );
     return Container(
@@ -932,16 +1007,21 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (onAmountTap == null)
-            value
-          else
-            InkWell(
-              onTap: onAmountTap,
-              child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: value),
-            ),
+          // Tapping the amount opens the pencil too.
+          InkWell(
+            onTap: onEditPrice,
+            child: Padding(padding: const EdgeInsets.fromLTRB(4, 6, 0, 6), child: value),
+          ),
+          IconButton(
+            tooltip: 'Change price of $title for this bill',
+            onPressed: onEditPrice,
+            // 44px, the tap-target floor, so pencil + x fit a 320px phone.
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 15, color: AppTheme.slateLight),
+          ),
           IconButton(
             tooltip: 'Remove $title',
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             onPressed: onRemove,
             icon: const Icon(PhosphorIconsRegular.x, size: 15, color: AppTheme.slateLight),
           ),
@@ -952,7 +1032,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
   /// − 2 + × ₹250 under a product on the bill. Minus stops at 1 (the line's
   /// × removes it) and plus at the stock on hand, as the picker does.
-  Widget _quantityStepper(InventoryItem prod, int quantity) {
+  Widget _quantityStepper(InventoryItem prod, int quantity, {double? unitPrice}) {
     Widget step(IconData icon, String label, VoidCallback? onTap) => IconButton(
           key: Key('qty${label}_${prod.id}'),
           tooltip: '$label ${prod.name}',
@@ -973,7 +1053,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
           step(PhosphorIconsBold.plus, 'More', quantity >= prod.stockCount ? null : () => set(quantity + 1)),
           Flexible(
-            child: Text('× ${formatInr(prod.price)}',
+            child: Text('× ${formatInr(unitPrice ?? prod.price)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
@@ -1305,7 +1385,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             submitLabel: 'Create bill',
             onSubmit: controller.text.trim().isEmpty ? null : () => Navigator.pop(ctx, controller.text.trim()),
           ),
-          child: TextField(
+          child: TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
             controller: controller,
             autofocus: true,
             maxLength: 200,
@@ -1355,7 +1435,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             serviceId: id,
             employeeId: _selectedEmployeeId!,
             quantity: 1,
-            unitPrice: _servicePrices[id],
+            unitPrice: _customRates[id]?.price ?? _servicePrices[id],
+            priceOverrideReason: _customRates[id]?.reason,
           ),
         ),
         ..._selectedProductQuantities.entries.map(
@@ -1364,6 +1445,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             inventoryItemId: e.key,
             employeeId: _selectedEmployeeId!,
             quantity: e.value,
+            unitPrice: _customRates[e.key]?.price,
+            priceOverrideReason: _customRates[e.key]?.reason,
           ),
         ),
       ];
@@ -1443,6 +1526,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       _selectedServiceIds.clear();
                       _selectedProductQuantities.clear();
                       _servicePrices.clear();
+                      _customRates.clear();
                       _usePackage = true;
                       _partPaymentController.clear();
                       _upiNowController.clear();
@@ -1647,7 +1731,9 @@ SplitPlan splitCounterPlan(double cash, double upi) {
 
 // --- INVENTORY TAB ---
 
-void showAddProductDialog(BuildContext context, WidgetRef ref) {
+/// With [branch] (the Products page's branch view) the product is sold at
+/// that branch only.
+void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch}) {
   final skuController = TextEditingController();
   final nameController = TextEditingController();
   final categoryController = TextEditingController();
@@ -1665,14 +1751,16 @@ void showAddProductDialog(BuildContext context, WidgetRef ref) {
               (ctx, setDialogState) => AppDialog(
                 icon: PhosphorIconsRegular.package,
                 title: 'Add Product',
-                subtitle: 'Adds it to the retail catalog and stock ledger.',
+                subtitle: branch == null
+                    ? 'Adds it to the retail catalog and stock ledger.'
+                    : 'Sold at ${branch.name} only. The stock below is for ${branch.name}.',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // Name first; the SKU is optional and comes after
                     // the essentials - it used to be the first, required
                     // field, and most salons have no SKU codes.
-                    TextField(
+                    TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: nameController,
                       decoration: appDialogFieldDecoration(
                         label: 'Product Name *',
@@ -1680,7 +1768,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref) {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: categoryController,
                       decoration: appDialogFieldDecoration(
                         label: 'Category *',
@@ -1723,7 +1811,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref) {
                             controller: stockController,
                             keyboardType: TextInputType.number,
                             decoration: appDialogFieldDecoration(
-                              label: 'Initial Stock',
+                              label: branch == null ? 'Initial Stock' : 'Stock at ${branch.name}',
                               icon: PhosphorIconsRegular.stack,
                             ),
                           ),
@@ -1781,6 +1869,8 @@ void showAddProductDialog(BuildContext context, WidgetRef ref) {
                                 int.tryParse(stockController.text) ?? 0,
                             minAlertThreshold:
                                 int.tryParse(thresholdController.text) ?? 5,
+                            branchIds: branch == null ? const [] : [branch.id],
+                            stockBranchId: branch?.id,
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (context.mounted) {
@@ -1862,7 +1952,7 @@ class _ServiceFiling extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New category'),
-        content: TextField(
+        content: TextField(inputFormatters: kCapitalFirst, 
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
@@ -2028,7 +2118,7 @@ void showAddServiceDialog(
                       onCategoryChanged: (value) => setDialogState(() => categoryName = value),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: nameController,
                       decoration: appDialogFieldDecoration(
                         label: 'Service Name *',
@@ -2134,7 +2224,6 @@ class OwnerInventoryTab extends StatefulWidget {
 }
 
 class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
-  final _stockController = TextEditingController();
   // Products page: 'all', 'low' or 'out'.
   String _stockFilter = 'all';
   final _searchController = TextEditingController();
@@ -2159,7 +2248,6 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   @override
   void dispose() {
     widget.branch?.removeListener(_onBranchChanged);
-    _stockController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -2225,10 +2313,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     return removed ?? false;
   }
 
-  void _showEditProductDialog(BuildContext context, WidgetRef ref, InventoryItem prod) {
+  /// With [branch] the selling price is that branch's own and Remove takes it
+  /// off that branch only; [prod] is the stored product, not a branch copy.
+  void _showEditProductDialog(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch}) {
     final nameController = TextEditingController(text: prod.name);
     final categoryController = TextEditingController(text: prod.category);
-    final priceController = TextEditingController(text: prod.price.toStringAsFixed(0));
+    final priceController = TextEditingController(text: priceAt(prod, branch?.id).toStringAsFixed(0));
     final costController = TextEditingController(text: prod.costPrice.toStringAsFixed(0));
     final alertController = TextEditingController(text: '${prod.minAlertThreshold}');
     bool submitting = false;
@@ -2241,16 +2331,18 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                 (ctx, setDialogState) => AppDialog(
                   icon: PhosphorIconsRegular.pencilSimple,
                   title: 'Edit Product',
-                  subtitle: 'SKU ${prod.sku} - use Update Stock to change the quantity.',
+                  subtitle: branch == null
+                      ? 'SKU ${prod.sku} - use Update Stock to change the quantity.'
+                      : 'The selling price is ${branch.name}\'s own; the rest changes at every branch.',
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      TextField(
+                      TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: nameController,
                         decoration: appDialogFieldDecoration(label: 'Product Name *', icon: PhosphorIconsRegular.tag),
                       ),
                       const SizedBox(height: 12),
-                      TextField(
+                      TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: categoryController,
                         decoration: appDialogFieldDecoration(label: 'Category *', icon: PhosphorIconsRegular.squaresFour),
                       ),
@@ -2261,7 +2353,9 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                             child: TextField(
                               controller: priceController,
                               keyboardType: TextInputType.number,
-                              decoration: appDialogFieldDecoration(label: 'Selling (₹) *', icon: PhosphorIconsRegular.currencyInr),
+                              decoration: appDialogFieldDecoration(
+                                  label: branch == null ? 'Selling (₹) *' : 'At ${branch.name} (₹) *',
+                                  icon: PhosphorIconsRegular.currencyInr),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -2286,17 +2380,28 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       ),
                       const SizedBox(height: 4),
                       _removeButton(
-                        label: 'Remove from catalog',
+                        label: branch == null || onlyAt(prod, branch.id) ? 'Remove from catalog' : 'Remove from ${branch.name}',
                         onPressed: submitting
                             ? null
                             : () async {
+                                final fromBranch = branch != null && !onlyAt(prod, branch.id);
+                                final allIds = [for (final b in ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[]) b.id];
                                 final removed = await _confirmRemove(
                                   context,
                                   ref,
-                                  title: 'Remove ${prod.name}?',
-                                  body: 'It disappears from the catalog and from billing. '
-                                      'Past bills and reports still show it.',
-                                  remove: () => ref.read(appDataProvider.notifier).removeInventoryItem(prod.id),
+                                  title: fromBranch ? 'Remove ${prod.name} from ${branch.name}?' : 'Remove ${prod.name}?',
+                                  body: fromBranch
+                                      ? 'Other branches still sell it. You can add it back from "Not at ${branch.name}". '
+                                          'Past bills still show it.'
+                                      : 'It disappears from the catalog and from billing. '
+                                          'Past bills and reports still show it.',
+                                  remove: () => fromBranch
+                                      ? ref.read(appDataProvider.notifier).setProductBranchMenu(
+                                            prod.id,
+                                            branchIds: branchIdsWith(prod, branch.id, allIds, offered: false),
+                                            branchPrices: branchPricesWith(prod, branch.id, null),
+                                          )
+                                      : ref.read(appDataProvider.notifier).removeInventoryItem(prod.id),
                                 );
                                 if (removed && ctx.mounted) Navigator.pop(ctx);
                               },
@@ -2323,9 +2428,11 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                               prod.id,
                               name: nameController.text,
                               category: categoryController.text,
-                              price: price,
+                              // Branch view: the typed price is that branch's own.
+                              price: branch == null ? price : prod.price,
                               costPrice: cost,
                               minAlertThreshold: alert,
+                              branchPrices: branch == null ? null : branchPricesWith(prod, branch.id, price),
                             );
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (context.mounted) {
@@ -2385,7 +2492,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                         onCategoryChanged: (value) => setDialogState(() => categoryName = value),
                       ),
                       const SizedBox(height: 12),
-                      TextField(
+                      TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: nameController,
                         decoration: appDialogFieldDecoration(
                           label: 'Service Name *',
@@ -2492,78 +2599,71 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     );
   }
 
-  void _showUpdateStockDialog(
-    BuildContext context,
-    WidgetRef ref,
-    InventoryItem prod,
-  ) {
-    _stockController.text = prod.stockCount.toString();
+  /// Stock is counted per branch: this sets [branch]'s shelf (or, in a
+  /// one-branch salon, its only one). [prod] is the stored product.
+  void _showUpdateStockDialog(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch}) {
+    final shelf = branch ?? ref.read(appDataProvider).valueOrNull?.branches.firstOrNull;
+    if (shelf == null) return;
+    final controller = TextEditingController(text: '${prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0)}');
     showDialog(
       context: context,
-      builder:
-          (ctx) => AppDialog(
-            icon: PhosphorIconsRegular.stack,
-            title: 'Update Stock Level',
-            subtitle: prod.name,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SKU: ${prod.sku} • Category: ${prod.category}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.slateLight,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _stockController,
-                  keyboardType: TextInputType.number,
-                  autofocus: true,
-                  decoration: appDialogFieldDecoration(
-                    label: 'Available Units *',
-                    icon: PhosphorIconsRegular.package,
-                  ),
-                ),
-              ],
+      builder: (ctx) => AppDialog(
+        icon: PhosphorIconsRegular.stack,
+        title: 'Update Stock Level',
+        subtitle: branch == null ? prod.name : '${prod.name} at ${shelf.name}',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'SKU: ${prod.sku} • Category: ${prod.category}',
+              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
             ),
-            actions: AppDialogActions(
-              submitLabel: 'Save Stock',
-              onCancel: () => Navigator.pop(ctx),
-              onSubmit: () async {
-                final newStk = int.tryParse(_stockController.text);
-                Navigator.pop(ctx);
-                if (newStk != null) {
-                  try {
-                    await ref
-                        .read(appDataProvider.notifier)
-                        .updateInventoryStock(prod.id, newStk);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            '${prod.name} stock set to $newStk units.',
-                          ),
-                          backgroundColor: AppTheme.accentGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(e.toString()),
-                          backgroundColor: AppTheme.accentRed,
-                        ),
-                      );
-                    }
-                  }
-                }
-              },
+            const SizedBox(height: 14),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: appDialogFieldDecoration(
+                label: 'Available Units *',
+                icon: PhosphorIconsRegular.package,
+              ),
             ),
-          ),
+          ],
+        ),
+        actions: AppDialogActions(
+          submitLabel: 'Save Stock',
+          onCancel: () => Navigator.pop(ctx),
+          onSubmit: () async {
+            final count = int.tryParse(controller.text.trim());
+            if (count == null || count < 0) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Enter a whole number of units, 0 or more'), backgroundColor: AppTheme.accentRed),
+              );
+              return;
+            }
+            Navigator.pop(ctx);
+            try {
+              await ref.read(appDataProvider.notifier).updateInventoryStock(prod.id, {shelf.id: count});
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('${prod.name} at ${shelf.name}: $count units.'),
+                    backgroundColor: AppTheme.accentGreen,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
+                );
+              }
+            }
+          },
+        ),
+      ),
     );
   }
 
@@ -2718,7 +2818,40 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
 
   /// A service another branch offers: one tap puts it on [branch]'s menu at
   /// the usual price.
-  Widget _notHereRow(BuildContext context, WidgetRef ref, AppData state, SalonService svc, Branch branch) {
+  Widget _notHereRow(BuildContext context, WidgetRef ref, AppData state, SalonService svc, Branch branch) =>
+      _addHereRow(
+        context,
+        title: svc.name,
+        detail: [svc.categoryName ?? '', servicePriceLabel(svc)].where((p) => p.isNotEmpty).join(' • '),
+        added: '${svc.name} added to ${branch.name}.',
+        add: () => ref.read(appDataProvider.notifier).setServiceBranchMenu(
+              svc.id,
+              branchIds: branchIdsWith(svc, branch.id, [for (final b in state.branches) b.id], offered: true),
+              branchPrices: svc.branchPrices,
+            ),
+      );
+
+  /// The same for a product another branch sells.
+  Widget _notHereProductRow(BuildContext context, WidgetRef ref, AppData state, InventoryItem prod, Branch branch) =>
+      _addHereRow(
+        context,
+        title: prod.name,
+        detail: [formatInr(prod.price), if (prod.category.trim().isNotEmpty) prod.category].join(' • '),
+        added: '${prod.name} added to ${branch.name}.',
+        add: () => ref.read(appDataProvider.notifier).setProductBranchMenu(
+              prod.id,
+              branchIds: branchIdsWith(prod, branch.id, [for (final b in state.branches) b.id], offered: true),
+              branchPrices: prod.branchPrices,
+            ),
+      );
+
+  Widget _addHereRow(
+    BuildContext context, {
+    required String title,
+    required String detail,
+    required String added,
+    required Future<void> Function() add,
+  }) {
     return Container(
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
@@ -2729,11 +2862,8 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(svc.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                Text(
-                  [svc.categoryName ?? '', servicePriceLabel(svc)].where((p) => p.isNotEmpty).join(' • '),
-                  style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                ),
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                Text(detail, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
               ],
             ),
           ),
@@ -2741,14 +2871,10 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           OutlinedButton(
             onPressed: () async {
               try {
-                await ref.read(appDataProvider.notifier).setServiceBranchMenu(
-                      svc.id,
-                      branchIds: branchIdsWith(svc, branch.id, [for (final b in state.branches) b.id], offered: true),
-                      branchPrices: svc.branchPrices,
-                    );
+                await add();
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('${svc.name} added to ${branch.name}.'), backgroundColor: AppTheme.accentGreen),
+                    SnackBar(content: Text(added), backgroundColor: AppTheme.accentGreen),
                   );
                 }
               } catch (e) {
@@ -2867,11 +2993,17 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
 
   /// One product: name, price and category, how much is on the shelf, and
   /// Update stock - the everyday job, so it's one tap. Tap the row to edit.
-  Widget _productRow(BuildContext context, WidgetRef ref, InventoryItem prod) {
+  Widget _productRow(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch, List<Branch> branches = const []}) {
     final out = prod.stockCount <= 0;
     final low = !out && prod.isLowStock;
     return InkWell(
-      onTap: () => _showEditProductDialog(context, ref, prod),
+      // The stored product, not the branch-priced copy shown here.
+      onTap: () => _showEditProductDialog(
+        context,
+        ref,
+        ref.read(appDataProvider).valueOrNull?.inventory.where((p) => p.id == prod.id).firstOrNull ?? prod,
+        branch: branch,
+      ),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle))),
@@ -2889,7 +3021,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    [formatInr(prod.price), if (prod.category.trim().isNotEmpty) prod.category].join('  ·  '),
+                    [
+                      formatInr(prod.price),
+                      if (prod.category.trim().isNotEmpty) prod.category,
+                      // All branches: say which ones differ.
+                      if (branch == null) branchNote(prod, branches),
+                    ].where((p) => p.isNotEmpty).join('  ·  '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
@@ -2905,7 +3042,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => _showUpdateStockDialog(context, ref, prod),
+              onPressed: () => _showUpdateStockDialog(
+                context,
+                ref,
+                ref.read(appDataProvider).valueOrNull?.inventory.where((p) => p.id == prod.id).firstOrNull ?? prod,
+                branch: branch,
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 44),
@@ -2924,7 +3066,10 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   /// chips find what needs reordering.
   Widget _buildProductsPage(BuildContext context, WidgetRef ref, AppData state) {
     final query = _searchController.text.trim().toLowerCase();
-    final all = [...state.inventory]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final branch = _branch(state);
+    // A branch's view: what it sells, at its prices; the rest under "Not at".
+    final all = [...productsAt(state.inventory, branch?.id)]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final notHere = branch == null ? const <InventoryItem>[] : state.inventory.where((p) => !offeredAt(p, branch.id)).toList();
     final outCount = all.where((p) => p.stockCount <= 0).length;
     final lowCount = all.where((p) => p.stockCount > 0 && p.isLowStock).length;
     final shown = all.where((p) {
@@ -2961,7 +3106,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: all.isEmpty
+        child: state.inventory.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -3024,15 +3169,33 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       ),
                     ),
                   if (shown.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: Text('No product matches.', style: TextStyle(color: AppTheme.slateLight))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          all.isEmpty && branch != null ? '${branch.name} sells no products yet.' : 'No product matches.',
+                          style: const TextStyle(color: AppTheme.slateLight),
+                        ),
+                      ),
                     )
                   else
                     DsCard(
                       padding: EdgeInsets.zero,
-                      child: Column(children: [for (final p in shown) _productRow(context, ref, p)]),
+                      child: Column(children: [
+                        for (final p in shown) _productRow(context, ref, p, branch: branch, branches: state.branches),
+                      ]),
                     ),
+                  if (notHere.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    DsSectionLabel('Not at ${branch!.name}'),
+                    const SizedBox(height: 8),
+                    DsCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(children: [
+                        for (final p in notHere) _notHereProductRow(context, ref, state, p, branch),
+                      ]),
+                    ),
+                  ],
                 ],
               ),
       ),
@@ -3162,7 +3325,7 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                       },
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: titleController,
                       decoration: appDialogFieldDecoration(
                         label: 'Title *',

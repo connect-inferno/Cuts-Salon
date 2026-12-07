@@ -237,6 +237,11 @@ void main() {
   testWidgets('a new client is told what is kept, and can get it on WhatsApp', (tester) async {
     await _pump(tester);
     expect(find.byKey(const Key('privacyNotice')), findsOneWidget);
+    // Closed at first; the heading opens it.
+    expect(find.textContaining("We don't sell or share them"), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('privacyNoticeToggle')));
+    await tester.tap(find.byKey(const Key('privacyNoticeToggle')));
+    await tester.pumpAndSettle();
     expect(find.textContaining("We don't sell or share them"), findsOneWidget);
     TextButton send() => tester.widget<TextButton>(find.byKey(const Key('sendPrivacyNotice')));
     expect(send().onPressed, isNull);

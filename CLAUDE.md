@@ -283,6 +283,12 @@ fills in ~10 days, so anything summed from them under-reports.
   optional) or any typed amount, and sends it as the line's `unitPrice`.
   `price` is then the lowest it can be, or 0 for "on consultation".
   `createBill` needs no override reason for these; it refuses a zero price.
+- **Custom rate for one bill:** the pencil on every New Bill line sets
+  this client's price for this bill only (`_customRates`); the menu price
+  is untouched. It goes in as the line's `unitPrice` with
+  `priceOverrideReason` (typed, or "Client's rate"), which `createBill`
+  already requires for a changed price. Bill items accept any field, so no
+  rules change.
 - **The ready-made menu:** `assets/menus/cuts.json` is the printed Cuts menu.
   `AppDataNotifier.loadSalonMenu` adds only what's missing
   (`menuEntriesToAdd`), so it can be re-run, and sets
@@ -312,7 +318,26 @@ fills in ~10 days, so anything summed from them under-reports.
   branch only, Edit sets that branch's price, Remove takes it off that
   branch (archives only if it was the last one), and "Not at <branch>"
   lists the rest with "Add here". Services are owner-write, so no rules
-  change. Products per branch: not yet.
+  change. **Products work the same way** (`InventoryItem.branchIds` /
+  `branchPrices`, `productsAt`, `setProductBranchMenu`; both models
+  implement `BranchListed`, so the helpers are shared): the Products page
+  has the same app-bar picker, New Bill and the product picker list only
+  the bill's branch, and `createBill` refuses a product that branch
+  doesn't sell. **Stock is per branch:** `inventoryItems/{id}.branchStock`
+  (`{branchId: units}`), with `stockCount` kept as their total on every
+  write (Reports, Home and older app versions read the total). A bill
+  takes `branchStock.<its branch>` and `stockCount` down together;
+  `productsAt(…, branchId)` puts that branch's units in `stockCount`, so
+  billing's checks read the branch. The Products page always shows one
+  branch (no "All branches"; opens on the main branch) and Update stock
+  sets that branch's shelf. Stock from before the split went to the main
+  branch (`mainBranchId`: named "Main…", else the first; or the first
+  branch that sells it, `legacyStockBranch`), written once by the owner's
+  app (`SalonFirestore.splitLegacyStock`) and shown there by every reader
+  until then. Rules: a receptionist's bill may lower only her branch's
+  shelf, by exactly what it lowers the total (the old total-only allow
+  stays for tills on the previous app). Needs `scripts/deploy-salons.sh
+  rules` before merging (additive).
 - **Products page** (Menu > Products, `OwnerInventoryTab(products: true)`,
   the drawer item carries the low-stock count; Home's low-stock row opens
   it): one A-Z list, each row with price, a stock pill ("N in stock" /
@@ -366,6 +391,14 @@ fills in ~10 days, so anything summed from them under-reports.
   packages - as CSV (`clientDataRows`, `lib/data/client_data_export.dart`).
   No rules change. Changing what the app stores about clients means updating
   both the notice and the export.
+- **VIP badge** (`isVipClient`, `lib/data/vip.dart`): a client is VIP if
+  the owner marked them (`customers/{id}.isVip`, client "⋯" menu > Mark
+  as VIP, `setCustomerVip`) or their `totalSpent` reached
+  `settings/main.vipSpendFrom` (Salon Settings > Business; 0/absent = off).
+  Worked out when shown, never stored, so changing the amount re-badges
+  everyone with no writes. Shown as the star on the client list, "★ VIP"
+  on the client page and "• VIP" in the billing picker. Owner-write
+  fields, no rules change.
 - **WhatsApp consent is recorded:** ticking the box stamps
   `whatsappConsentAt` / `whatsappConsentBy` / `whatsappConsentByName` on the
   customer (shown under the tick), unticking stamps `whatsappOptOutAt`
@@ -395,6 +428,11 @@ fills in ~10 days, so anything summed from them under-reports.
   HSN codes for products, IGST for out-of-state, a client GSTIN. The old standalone tax page (`owner_tax_settings.dart`, unused)
   was removed so GST has one switch.
 - Product SKU is optional in the UI; a blank one gets a generated code.
+- **Typed text starts with a capital:** names, notes, reasons, titles,
+  categories and addresses use `kCapitalFirst` (`lib/data/text_case.dart`)
+  plus `TextCapitalization.sentences` - the formatter is what works on a
+  laptop keyboard. Add it to any new free-text field; never to email,
+  password, SKU, number or search boxes.
 - Stored codes (`CASH`, `UPI`, `PENDING`, `RENT`, `MISC`...) are never shown
   raw - use `paymentMethodLabel()` / `expenseCategoryLabel()` in
   `data/models.dart` ("Cash", "Pay later", "Rent", "Other").
@@ -426,8 +464,11 @@ fills in ~10 days, so anything summed from them under-reports.
   services/products) instead, and there are no discount requests any more
   (`discountRequests` is owner-read-only, no writes). Giving staff any of
   these back needs a rules change first.
-- **One home per job:** the bell on every tab is "Payments to confirm"
-  (payments staff collected, waiting for the owner; "Payments I collected" for staff); the gear appears only on Home and opens
+- **One home per job:** the owner's bell on every tab is "Notifications":
+  Needs attention (dues, low stock, clients due back -
+  `widgets/needs_attention.dart`, moved off Home) above the payments staff
+  collected, waiting for the owner; the badge counts both (`bellCount`).
+  Staff's bell is "Payments I collected"; the gear appears only on Home and opens
   Salon Settings (Business incl. GST/penalty/WhatsApp, Branches); Team has
   visible Attendance and Payroll buttons; Clients has Dues. Don't hide daily
   work behind a gear.
@@ -535,6 +576,12 @@ the app that uses it can merge any time after.
 salons on 2026-12-07** with `scripts/deploy-salons.sh rules` (200 rules
 tests passed first). Additive (extra `allow`s only), so the app already on
 Vercel keeps working; the app that uses them can merge any time after.
+
+**Per-branch stock (`feat/branch-menu`) - rules deployed to all three
+salons on 2026-12-07** with `scripts/deploy-salons.sh rules` (205 rules
+tests passed first). Additive: a receptionist's bill may lower her own
+branch's `branchStock` by what it lowers `stockCount`; the old total-only
+allow stays for tills on the previous app.
 
 ## Onboarding a new salon
 

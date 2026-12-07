@@ -460,6 +460,10 @@ class FSInventoryItem {
   final int minAlertThreshold;
   /// Removed from the catalog - see FSService.archived.
   final bool archived;
+  /// See InventoryItem.branchIds / branchPrices / branchStock.
+  final List<String> branchIds;
+  final Map<String, double> branchPrices;
+  final Map<String, int> branchStock;
 
   FSInventoryItem({
     required this.id,
@@ -471,6 +475,9 @@ class FSInventoryItem {
     required this.stockCount,
     required this.minAlertThreshold,
     this.archived = false,
+    this.branchIds = const [],
+    this.branchPrices = const {},
+    this.branchStock = const {},
   });
 
   bool get isLowStock => stockCount <= minAlertThreshold;
@@ -487,6 +494,13 @@ class FSInventoryItem {
       stockCount: _int(d['stockCount']),
       minAlertThreshold: _int(d['minAlertThreshold']),
       archived: d['archived'] ?? false,
+      branchIds: [for (final b in d['branchIds'] as List? ?? const []) b as String],
+      branchPrices: {
+        for (final e in (d['branchPrices'] as Map? ?? const {}).entries) e.key as String: _num(e.value),
+      },
+      branchStock: {
+        for (final e in (d['branchStock'] as Map? ?? const {}).entries) e.key as String: _int(e.value),
+      },
     );
   }
 
@@ -498,6 +512,9 @@ class FSInventoryItem {
         'costPrice': costPrice,
         'stockCount': stockCount,
         'minAlertThreshold': minAlertThreshold,
+        if (branchIds.isNotEmpty) 'branchIds': branchIds,
+        if (branchPrices.isNotEmpty) 'branchPrices': branchPrices,
+        if (branchStock.isNotEmpty) 'branchStock': branchStock,
       };
 }
 
@@ -1054,6 +1071,8 @@ class FSSettings {
   /// months". On the settings doc because every screen already has it, so
   /// offering them costs no read.
   final List<PackagePlan> packagePlans;
+  /// See SalonSettings.vipSpendFrom. Absent = 0 = off.
+  final double vipSpendFrom;
 
   FSSettings({
     required this.salonName,
@@ -1073,6 +1092,7 @@ class FSSettings {
     this.paymentQrUrl,
     this.reviewQrUrl,
     this.packagePlans = const [],
+    this.vipSpendFrom = 0,
   });
 
   factory FSSettings.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -1106,6 +1126,7 @@ class FSSettings {
         for (final p in d['packagePlans'] as List? ?? const [])
           PackagePlan.fromMap(Map<String, dynamic>.from(p as Map)),
       ],
+      vipSpendFrom: _num(d['vipSpendFrom']),
     );
   }
 

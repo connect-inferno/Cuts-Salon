@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'needs_attention.dart' show bellCount;
 import '../../../widgets/liquid_nav_bar.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,6 @@ import '../../../widgets/app_settings_page.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
-import 'owner_customers_employees_tab.dart' show FollowUp, followUpFor;
 import 'owner_qr_codes.dart';
 import '../../../firebase/salon_qr.dart' show QrKind;
 import '../../../widgets/app_sub_page.dart';
@@ -164,8 +164,8 @@ class OwnerDashboardTab extends ConsumerWidget {
                 ),
                 AppPageAction(
                   icon: PhosphorIconsRegular.bell,
-                  tooltip: 'Payments to confirm',
-                  badgeCount: state.pendingPaymentRequestCount,
+                  tooltip: 'Notifications',
+                  badgeCount: bellCount(state),
                   onTap: () => onOpenNotifications?.call(),
                 ),
                 appSettingsAction(
@@ -234,7 +234,6 @@ class OwnerDashboardTab extends ConsumerWidget {
       _buildTodaySummary(context, ref, dashboard, state),
       const SizedBox(height: 18),
       ..._buildSetupChecklist(state),
-      ..._buildAttention(state, dashboard),
     ];
     final people = [..._buildStaffToday(state), ..._buildRecentBills(state)];
     Widget column(List<Widget> children) =>
@@ -561,64 +560,6 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   /// Four figures in one card, split by hairlines - compact tiles with the
   /// icon beside the number, so the card is a glance, not a screenful.
-  // ─── Needs attention ──────────────────────────────────────────────────────
-
-  /// The things waiting on the owner, each one tap from where it's dealt
-  /// with. Hidden entirely on a day with nothing waiting.
-  List<Widget> _buildAttention(AppData state, DashboardSummary dashboard) {
-    final requests = state.pendingPaymentRequestCount;
-    final owing = state.bills.where((b) => b.amountDue > 0).toList();
-    final dueTotal = owing.fold<double>(0, (sum, b) => sum + b.amountDue);
-    final dueClients = owing.map((b) => b.customerId).toSet().length;
-    final now = DateTime.now();
-    final overdue = state.customers.where((c) => followUpFor(c, now) == FollowUp.overdue).length;
-    final lowStock = dashboard.lowStockItemCount;
-
-    final rows = <Widget>[
-      if (requests > 0)
-        _attentionRow(PhosphorIconsRegular.bellRinging, '$requests payment${requests == 1 ? '' : 's'} to confirm',
-            'Collected by staff from clients', AppTheme.accentAmber, onOpenNotifications),
-      if (dueTotal > 0)
-        _attentionRow(PhosphorIconsRegular.handCoins, '${_formatCurrency(dueTotal)} to collect',
-            'Owed by $dueClients client${dueClients == 1 ? '' : 's'}', AppTheme.accentAmber, onOpenDues),
-      if (lowStock > 0)
-        _attentionRow(PhosphorIconsRegular.package, '$lowStock product${lowStock == 1 ? '' : 's'} low on stock',
-            'Restock before they run out', AppTheme.accentRed, onOpenProducts ?? onOpenServices),
-      if (overdue > 0)
-        _attentionRow(PhosphorIconsRegular.clockCounterClockwise, '$overdue client${overdue == 1 ? '' : 's'} due for a visit',
-            'No visit in 21 days or more', AppTheme.primaryBlue, onOpenClients),
-    ];
-    if (rows.isEmpty) return const [];
-    return [
-      const DsSectionLabel('Needs attention'),
-      DsCard(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const Divider(height: 1, indent: 64, color: AppTheme.borderSubtle),
-              rows[i],
-            ],
-          ],
-        ),
-      ),
-    ];
-  }
-
-  Widget _attentionRow(IconData icon, String title, String subtitle, Color tone, VoidCallback? onTap) {
-    return DsListRow(
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(color: tone.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(10)),
-        child: Icon(icon, size: 18, color: tone),
-      ),
-      title: title,
-      subtitle: subtitle,
-      onTap: onTap,
-    );
-  }
-
   // ─── Recent bills ─────────────────────────────────────────────────────────
 
   List<Widget> _buildRecentBills(AppData state) {

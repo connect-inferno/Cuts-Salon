@@ -444,6 +444,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the pencil sets a price for this bill only', (tester) async {
+      final gel = InventoryItem(
+        id: 'p',
+        sku: 's',
+        name: 'Hair Gel',
+        category: 'Styling',
+        price: 250,
+        costPrice: 100,
+        stockCount: 2,
+        minAlertThreshold: 1,
+      );
+      await _pump(tester, _data(inventory: [gel]), size: const Size(320, 640));
+      await tester.tap(find.byKey(const Key('addProducts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(PhosphorIconsBold.plus).last);
+      await tester.pumpAndSettle();
+      await _done(tester);
+      await tester.tap(find.byTooltip('Change price of Hair Gel for this bill'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Price (₹)'), '200');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text("Usually ₹250 - Client's rate"), findsOneWidget);
+      expect(find.text('× ₹200'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('long category names fit a small phone', (tester) async {
       await _pump(
         tester,

@@ -165,6 +165,33 @@ class Customer {
 
   bool get erased => erasedAt != null;
 
+  /// The same client with the owner's VIP mark set or cleared.
+  Customer withVip(bool vip) => Customer(
+        id: id,
+        name: name,
+        phone: phone,
+        email: email,
+        gender: gender,
+        notes: notes,
+        isVip: vip,
+        branchId: branchId,
+        createdAt: createdAt,
+        visitCount: visitCount,
+        totalSpent: totalSpent,
+        outstandingBalance: outstandingBalance,
+        lastVisitAt: lastVisitAt,
+        lastReminderAt: lastReminderAt,
+        archived: archived,
+        createdById: createdById,
+        createdByName: createdByName,
+        birthday: birthday,
+        whatsappOptIn: whatsappOptIn,
+        whatsappConsentAt: whatsappConsentAt,
+        whatsappConsentByName: whatsappConsentByName,
+        erasedAt: erasedAt,
+        erasureDone: erasureDone,
+      );
+
   Customer({
     required this.id,
     required this.name,
@@ -223,9 +250,22 @@ class ServiceCategory {
       ServiceCategory(id: json['id'], name: json['name']);
 }
 
-class SalonService {
+/// Something a branch may or may not sell, at its own price there - a
+/// service or a product (data/branch_menu.dart).
+abstract interface class BranchListed {
+  String get id;
+  String get name;
+  double get price;
+  List<String> get branchIds;
+  Map<String, double> get branchPrices;
+}
+
+class SalonService implements BranchListed {
+  @override
   final String id;
+  @override
   final String name;
+  @override
   final double price;
   final String categoryId;
   final String? categoryName;
@@ -243,8 +283,10 @@ class SalonService {
   /// The usual prices to offer on the bill, lowest first. Optional.
   final List<double> priceOptions;
   /// The branches that offer it; empty = every branch (all older services).
+  @override
   final List<String> branchIds;
   /// A branch's own price where it differs from [price] (branch id -> price).
+  @override
   final Map<String, double> branchPrices;
 
   SalonService({
@@ -284,15 +326,28 @@ class SalonService {
       );
 }
 
-class InventoryItem {
+class InventoryItem implements BranchListed {
+  @override
   final String id;
   final String sku;
+  @override
   final String name;
   final String category;
+  @override
   final double price;
   final double costPrice;
   final int stockCount;
   final int minAlertThreshold;
+  /// Sold only at these branches (empty = every branch) and at its own price
+  /// at some - same as SalonService.branchIds / branchPrices.
+  @override
+  final List<String> branchIds;
+  @override
+  final Map<String, double> branchPrices;
+  /// Units on the shelf at each branch. [stockCount] is their total, kept in
+  /// step on every write so Reports and older app versions read the salon's
+  /// stock. A branch's own view (productsAt) holds just that branch here.
+  final Map<String, int> branchStock;
 
   InventoryItem({
     required this.id,
@@ -303,9 +358,41 @@ class InventoryItem {
     required this.costPrice,
     required this.stockCount,
     required this.minAlertThreshold,
+    this.branchIds = const [],
+    this.branchPrices = const {},
+    this.branchStock = const {},
   });
 
-  bool get isLowStock => stockCount <= minAlertThreshold;
+  /// Running low at any branch that sells it (or overall, before stock was
+  /// split per branch).
+  bool get isLowStock => branchStock.isEmpty
+      ? stockCount <= minAlertThreshold
+      : branchStock.entries.any((e) => (branchIds.isEmpty || branchIds.contains(e.key)) && e.value <= minAlertThreshold);
+
+  InventoryItem copyWith({
+    String? name,
+    String? category,
+    double? price,
+    double? costPrice,
+    int? stockCount,
+    int? minAlertThreshold,
+    List<String>? branchIds,
+    Map<String, double>? branchPrices,
+    Map<String, int>? branchStock,
+  }) =>
+      InventoryItem(
+        id: id,
+        sku: sku,
+        name: name ?? this.name,
+        category: category ?? this.category,
+        price: price ?? this.price,
+        costPrice: costPrice ?? this.costPrice,
+        stockCount: stockCount ?? this.stockCount,
+        minAlertThreshold: minAlertThreshold ?? this.minAlertThreshold,
+        branchIds: branchIds ?? this.branchIds,
+        branchPrices: branchPrices ?? this.branchPrices,
+        branchStock: branchStock ?? this.branchStock,
+      );
 
   factory InventoryItem.fromJson(Map<String, dynamic> json) => InventoryItem(
         id: json['id'],
@@ -766,6 +853,9 @@ class SalonSettings {
   final String? reviewQrUrl;
   /// The prepaid packages this salon sells - see FSSettings.packagePlans.
   final List<PackagePlan> packagePlans;
+  /// Total spend that makes a client VIP automatically (data/vip.dart).
+  /// 0 = off: only clients the owner marked are VIP.
+  final double vipSpendFrom;
 
   SalonSettings({
     required this.salonName,
@@ -786,6 +876,7 @@ class SalonSettings {
     this.paymentQrUrl,
     this.reviewQrUrl,
     this.packagePlans = const [],
+    this.vipSpendFrom = 0,
   });
 
   /// The rate that actually applies to a bill. Every caller should use this

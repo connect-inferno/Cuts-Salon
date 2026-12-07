@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/text_case.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme.dart';
@@ -583,7 +584,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 }).toList(),
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                 controller: noteController,
                 decoration: appDialogFieldDecoration(
                   label: 'Note for the owner',

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'widgets/needs_attention.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme.dart';
+import '../../data/branch_menu.dart';
 import '../../data/app_data_provider.dart';
 import '../auth/auth_provider.dart';
 import 'widgets/owner_dashboard_tab.dart';
@@ -126,7 +128,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         ),
       ],
       // Which branch's menu: that branch's services and prices only.
-      trailing: Consumer(
+      trailing: _branchPicker(branch, 'Show the menu of'),
+      child: OwnerInventoryTab(branch: branch),
+    );
+  }
+
+  /// The app-bar branch chooser for Services and Products (2+ branches only).
+  /// Products have no "All branches": stock is counted per branch.
+  Widget _branchPicker(ValueNotifier<String?> branch, String title, {bool allowAll = true}) => Consumer(
         builder: (context, ref, _) {
           final branches = ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
           if (branches.length < 2) return const SizedBox.shrink();
@@ -134,14 +143,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             valueListenable: branch,
             builder: (context, id, _) => BranchButton(
               label: branches.where((b) => b.id == id).firstOrNull?.name ?? 'All branches',
-              tooltip: 'Show the menu of',
+              tooltip: title,
               onTap: () async {
                 const all = '';
                 final names = {for (final b in branches) b.id: b.name};
                 final picked = await showSearchablePicker<String>(
                   context: context,
-                  title: 'Show the menu of',
-                  items: [all, ...names.keys],
+                  title: title,
+                  items: [if (allowAll) all, ...names.keys],
                   labelOf: (id) => names[id] ?? 'All branches',
                   searchHint: 'Search branches',
                 );
@@ -150,14 +159,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             ),
           );
         },
-      ),
-      child: OwnerInventoryTab(branch: branch),
-    );
-  }
+      );
 
   /// Products - retail stock - with "Add product" in its header. Opened from
   /// the drawer and from Home's low-stock row.
   void _openProducts(BuildContext context) {
+    // The branch the page shows - always one, starting at the main branch -
+    // so its stock is what you see and update, and Add puts a product there.
+    final branches = ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+    final branch = ValueNotifier<String?>(mainBranchId([for (final b in branches) (id: b.id, name: b.name)]));
     openAppSubPage(
       context,
       title: 'Products',
@@ -167,10 +177,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           icon: PhosphorIconsBold.plus,
           label: 'Add',
           tooltip: 'Add a product',
-          onTap: () => showAddProductDialog(context, ref),
+          onTap: () => showAddProductDialog(
+            context,
+            ref,
+            branch: ref.read(appDataProvider).valueOrNull?.branches.where((b) => b.id == branch.value).firstOrNull,
+          ),
         ),
       ],
-      child: const OwnerInventoryTab(products: true),
+      trailing: _branchPicker(branch, 'Show the products of', allowAll: false),
+      child: OwnerInventoryTab(products: true, branch: branch),
     );
   }
 
@@ -528,21 +543,37 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     _startBillFor(customer);
   }
 
-  /// The bell: payments staff collected from clients, waiting for the
-  /// owner to confirm. (Discount requests used to share this inbox; they
+  /// The bell: what needs the owner (dues, low stock, clients due back -
+  /// it used to be a card on Home), then payments staff collected from
+  /// clients, waiting for the owner to confirm. (Discount requests used to share this inbox; they
   /// went with staff billing, since an approved discount only ever applied
   /// to a bill a stylist made.)
   void _openNotifications(BuildContext context) {
     final payments = ref.read(appDataProvider).valueOrNull?.pendingPaymentRequestCount ?? 0;
     openAppSubPage(
       context,
-      title: 'Payments to confirm',
+      title: 'Notifications',
       subtitle: payments > 0
           ? '$payments payment${payments == 1 ? '' : 's'} waiting for you to confirm'
-          : 'Nothing waiting on you',
-      child: const OwnerPaymentRequestsView(),
+          : 'No payments waiting to confirm',
+      child: OwnerPaymentRequestsView(
+        header: NeedsAttentionCard(
+          onOpen: (kind) => switch (kind) {
+            AttentionKind.dues => _openDues(context),
+            AttentionKind.lowStock => _openProducts(context),
+            AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
+          },
+        ),
+      ),
     );
   }
+
+  void _openDues(BuildContext context) => openAppSubPage(
+        context,
+        title: 'Dues',
+        subtitle: 'What clients still owe, by client',
+        child: const DuesView(),
+      );
 
   // ─── Shell ────────────────────────────────────────────────────────────
 
@@ -620,12 +651,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         onOpenServices: () => _openServices(context),
         onOpenProducts: () => _openProducts(context),
         onOpenTeam: () => _switchToTab(OwnerTab.team),
-        onOpenDues: () => openAppSubPage(
-          context,
-          title: 'Dues',
-          subtitle: 'What clients still owe, by client',
-          child: const DuesView(),
-        ),
+        onOpenDues: () => _openDues(context),
         onOpenReports: () => openAppSubPage(
           context,
           title: 'Reports',
