@@ -149,7 +149,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                 Text(
                   autoOn
                       ? 'Clients who agreed to WhatsApp get a wish at 10 AM on their birthday.'
-                      : 'Turn them on in Settings > Business > WhatsApp Messages, or send wishes yourself below.',
+                      : 'Turn them on in Profile > Business > WhatsApp Messages, or send wishes yourself below.',
                   style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4),
                 ),
               ],

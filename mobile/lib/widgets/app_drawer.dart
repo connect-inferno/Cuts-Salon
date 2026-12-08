@@ -62,7 +62,8 @@ class AppDrawer extends StatelessWidget {
   final String userRole;
   final String avatarInitials;
   final List<AppDrawerSection> sections;
-  final VoidCallback onLogout;
+  /// Null hides the icon: the owner logs out from Profile.
+  final VoidCallback? onLogout;
 
   /// The account row at the bottom, tapped to open the profile.
   final VoidCallback? onProfileTap;
@@ -78,7 +79,7 @@ class AppDrawer extends StatelessWidget {
     required this.userRole,
     required this.avatarInitials,
     required this.sections,
-    required this.onLogout,
+    this.onLogout,
     this.onProfileTap,
     this.isModal = true,
   });
@@ -237,6 +238,7 @@ class AppDrawer extends StatelessWidget {
                     ),
                   ),
           ),
+          if (onLogout != null)
           IconButton(
             key: const Key('drawerLogout'),
             tooltip: 'Log out',

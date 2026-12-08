@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/data/appointment.dart';
 
 import 'package:mobile/data/client_data_export.dart';
 import 'package:mobile/data/client_package.dart';
@@ -85,6 +86,21 @@ void main() {
   test('a client with no packages gets no packages section', () {
     final csv = toCsv(clientDataRows(priya, const [], const [], salonName: 'Cuts', now: DateTime(2026, 12, 5)));
     expect(csv, isNot(contains('Package bought')));
+  });
+
+  test('appointments are in the export, oldest first, with plain status words', () {
+    Appointment a(DateTime at, String status, String notes) => Appointment(
+        customerId: 'c', employeeId: 'e', branchId: 'b', startAt: at,
+        serviceIds: const ['s1', 's2'], serviceNames: const ['Haircut', 'Beard Trim'], status: status, notes: notes);
+    final csv = toCsv(clientDataRows(priya, const [], const [], salonName: 'Cuts', now: DateTime(2026, 12, 5), appointments: [
+      a(DateTime(2026, 12, 20, 15, 30), kAppointmentCancelled, ''),
+      a(DateTime(2026, 11, 2, 10), kAppointmentDone, 'First visit'),
+    ]));
+    expect(csv, contains('Appointment,Time,Services,Status,Notes'));
+    expect(csv, contains('2026-11-02,10:00 AM,"Haircut, Beard Trim",Done,First visit'));
+    expect(csv.indexOf('2026-11-02'), lessThan(csv.indexOf('2026-12-20')));
+    expect(csv, contains('Cancelled'));
+    expect(csv, isNot(contains('CANCELLED')));
   });
 
   test('the notice names the salon and the rights', () {

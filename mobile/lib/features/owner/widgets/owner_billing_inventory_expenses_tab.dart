@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import '../../../data/appointment.dart';
+import '../../../data/appointments_provider.dart' show saveAppointment;
 
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
@@ -52,9 +54,12 @@ enum _BillingSection { newBill, history }
 
 class OwnerBillingTab extends StatefulWidget {
   final String? preselectedCustomerId;
+  /// A booking's "Start bill": its client, stylist, branch and services
+  /// fill New Bill, and the booking is marked done once the bill saves.
+  final Appointment? appointment;
   final VoidCallback? onOpenNotifications;
 
-  const OwnerBillingTab({super.key, this.preselectedCustomerId, this.onOpenNotifications});
+  const OwnerBillingTab({super.key, this.preselectedCustomerId, this.appointment, this.onOpenNotifications});
 
   @override
   State<OwnerBillingTab> createState() => _OwnerBillingTabState();
@@ -81,6 +86,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   // A rate set with the pencil for this bill only (client asked), by
   // service/product id, with why - createBill needs the reason.
   final Map<String, ({double price, String reason})> _customRates = {};
+  /// Service or product id -> who did / sold it, when not the "Done by"
+  /// stylist. Used only while the bill has two or more lines.
+  final Map<String, String> _lineStaff = {};
+
+  bool get _manyLines => _selectedServiceIds.length + _selectedProductQuantities.length > 1;
+
+  String _staffFor(String id) => (_manyLines ? _lineStaff[id] : null) ?? _selectedEmployeeId!;
   // Spend the client's package credit on this bill, when they have some.
   bool _usePackage = true;
   double _discountPercent = 0.0;
@@ -93,6 +105,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   // A discount in rupees; typing one replaces the percent.
   final _discountRupeesController = TextEditingController();
   bool _submitting = false;
+  // The booking this bill came from, until the bill saves or the form clears.
+  Appointment? _appointment;
 
   @override
   void initState() {
@@ -103,16 +117,39 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     if (widget.preselectedCustomerId != null) {
       _section = _BillingSection.newBill;
     }
+    if (widget.appointment != null) _fillFrom(widget.appointment!);
   }
 
   @override
   void didUpdateWidget(OwnerBillingTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.preselectedCustomerId != null &&
-        widget.preselectedCustomerId != _selectedCustomerId) {
+    if (widget.appointment != null && widget.appointment != oldWidget.appointment) {
+      _fillFrom(widget.appointment!);
+    } else if (widget.preselectedCustomerId != null &&
+        widget.preselectedCustomerId != oldWidget.preselectedCustomerId) {
       _selectedCustomerId = widget.preselectedCustomerId;
+      _appointment = null;
       _section = _BillingSection.newBill;
     }
+  }
+
+  /// Starts New Bill from a booking. Whatever was half-entered is replaced.
+  void _fillFrom(Appointment a) {
+    _appointment = a;
+    _section = _BillingSection.newBill;
+    _selectedCustomerId = a.customerId;
+    _selectedEmployeeId = a.employeeId;
+    // The front desk's branch is set from her own record on every build.
+    if (a.branchId.isNotEmpty) _selectedBranchId = a.branchId;
+    _selectedServiceIds
+      ..clear()
+      ..addAll(a.serviceIds);
+    _selectedProductQuantities.clear();
+    _servicePrices.clear();
+    _customRates.clear();
+    _lineStaff
+      ..clear()
+      ..addAll(a.serviceStaff);
   }
 
   @override
@@ -165,6 +202,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             _selectedServiceIds.removeWhere(gone.contains);
             _servicePrices.removeWhere((id, _) => gone.contains(id));
             _customRates.removeWhere((id, _) => gone.contains(id));
+            _lineStaff.removeWhere((id, _) => gone.contains(id));
             _selectedProductQuantities.removeWhere((id, _) => gone.contains(id));
           });
         }
@@ -366,10 +404,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               state.customers.where((c) => c.id == _selectedCustomerId),
             );
     // Staff removed from the team (active: false) can't be billed against.
-    // At the front desk, only the people of that branch.
+    // At the front desk, only the people of that branch. Receptionists
+    // don't do services, so they are never "Done by".
     final deskBranch = ref.watch(authControllerProvider).isReceptionist ? _selectedBranchId : null;
-    final billableStaff =
-        state.employees.where((e) => e.active && (deskBranch == null || e.branchId == deskBranch)).toList();
+    final billableStaff = _billableStaff = state.employees
+        .where((e) => e.active && !e.isReceptionist && (deskBranch == null || e.branchId == deskBranch))
+        .toList();
     final selectedEmployee =
         _selectedEmployeeId == null
             ? (billableStaff.isNotEmpty ? billableStaff.first : null)
@@ -657,6 +697,42 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
+  /// The "Done by" choices, kept from the last build for the line pickers.
+  List<EmployeeProfile> _billableStaff = const [];
+
+  /// "by amit" under a line, when the bill has two or more: tap to give
+  /// that service or product to someone else (their commission, their sale).
+  Widget _lineStaffButton(BuildContext context, AppData state, String id, String name) {
+    final who = state.employeeById(_staffFor(id));
+    final changed = _staffFor(id) != _selectedEmployeeId;
+    return Transform.translate(
+      // Lines the text up with the service name; the tap area stays 44px.
+      offset: const Offset(-8, 0),
+      child: TextButton.icon(
+        key: Key('lineStaff_$id'),
+        onPressed: () async {
+          final e = await showSearchablePicker<EmployeeProfile>(
+            context: context,
+            title: 'Who did $name?',
+            items: _billableStaff,
+            labelOf: (e) => e.name,
+            subtitleOf: (e) => e.roleTitle.isNotEmpty ? e.roleTitle : 'Stylist',
+          );
+          if (e == null) return;
+          setState(() => e.id == _selectedEmployeeId ? _lineStaff.remove(id) : _lineStaff[id] = e.id);
+        },
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: changed ? AppTheme.primaryBlue : AppTheme.slateMedium,
+          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        ),
+        icon: const Icon(PhosphorIconsRegular.user, size: 14),
+        label: Text('by ${who?.name ?? 'Choose'}'),
+      ),
+    );
+  }
+
   /// What's on the bill. The whole menu lives on the pick screen, so this
   /// stays short enough to read at a glance.
   Widget _buildBillCard(BuildContext context, AppData state, Customer? client) {
@@ -688,11 +764,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               subtitle: _customRates[svc.id] == null
                   ? svc.categoryName
                   : 'Usually ${formatInr(svc.price)} - ${_customRates[svc.id]!.reason}',
+              below: _manyLines && _selectedEmployeeId != null ? _lineStaffButton(context, state, svc.id, svc.name) : null,
               amount: _customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price,
               onRemove: () => setState(() {
                 _selectedServiceIds.remove(svc.id);
                 _servicePrices.remove(svc.id);
                 _customRates.remove(svc.id);
+                _lineStaff.remove(svc.id);
               }),
               // A price settled on the bill can be settled again.
               onEditPrice: svc.priceVaries
@@ -708,12 +786,18 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               subtitle: _customRates[prod.id] == null
                   ? null
                   : 'Usually ${formatInr(prod.price)} - ${_customRates[prod.id]!.reason}',
-              below: _quantityStepper(prod, _selectedProductQuantities[prod.id]!,
-                  unitPrice: _customRates[prod.id]?.price),
+              below: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _quantityStepper(prod, _selectedProductQuantities[prod.id]!, unitPrice: _customRates[prod.id]?.price),
+                  if (_manyLines && _selectedEmployeeId != null) _lineStaffButton(context, state, prod.id, prod.name),
+                ],
+              ),
               amount: (_customRates[prod.id]?.price ?? prod.price) * _selectedProductQuantities[prod.id]!,
               onRemove: () => setState(() {
                 _selectedProductQuantities.remove(prod.id);
                 _customRates.remove(prod.id);
+                _lineStaff.remove(prod.id);
               }),
               onEditPrice: () => _editRate(context, prod.id, prod.name, prod.price),
             ),
@@ -776,6 +860,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           _selectedServiceIds.remove(svc.id);
           _servicePrices.remove(svc.id);
           _customRates.remove(svc.id);
+          _lineStaff.remove(svc.id);
         });
         return;
       }
@@ -1407,7 +1492,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     // Clear messages instead of a null-check crash ("Unexpected null value")
     // when a required pick is missing.
     final missing = _selectedBranchId == null
-        ? 'This salon has no branch yet - add one in Settings > Branches.'
+        ? 'This salon has no branch yet - add one in Profile > Branches.'
         : _selectedEmployeeId == null
             ? 'Choose the attending stylist first.'
             : _selectedCustomerId == null
@@ -1433,7 +1518,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           (id) => BillItemInput(
             type: 'SERVICE',
             serviceId: id,
-            employeeId: _selectedEmployeeId!,
+            employeeId: _staffFor(id),
             quantity: 1,
             unitPrice: _customRates[id]?.price ?? _servicePrices[id],
             priceOverrideReason: _customRates[id]?.reason,
@@ -1443,7 +1528,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           (e) => BillItemInput(
             type: 'PRODUCT',
             inventoryItemId: e.key,
-            employeeId: _selectedEmployeeId!,
+            employeeId: _staffFor(e.key),
             quantity: e.value,
             unitPrice: _customRates[e.key]?.price,
             priceOverrideReason: _customRates[e.key]?.reason,
@@ -1491,7 +1576,19 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               '(${formatInr(second)}) did not save - record it in Clients › Dues.';
         }
       }
-      final doneMessage = _billDoneMessage(bill, plan, second) + splitNote;
+      // The booking is done once its client's bill exists - not before, so
+      // a bill abandoned half-way leaves the booking as it was.
+      var bookingNote = '';
+      final booking = _appointment;
+      if (booking != null && booking.customerId == bill.customerId) {
+        try {
+          await saveAppointment(ref, booking.withStatus(kAppointmentDone));
+        } catch (_) {
+          bookingNote = ' The appointment could not be marked done - open it in Appointments.';
+        }
+        _appointment = null;
+      }
+      final doneMessage = _billDoneMessage(bill, plan, second) + splitNote + bookingNote;
 
       if (!context.mounted) return;
       showDialog(
@@ -1527,6 +1624,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       _selectedProductQuantities.clear();
                       _servicePrices.clear();
                       _customRates.clear();
+                      _lineStaff.clear();
                       _usePackage = true;
                       _partPaymentController.clear();
                       _upiNowController.clear();

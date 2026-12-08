@@ -468,8 +468,9 @@ fills in ~10 days, so anything summed from them under-reports.
   Needs attention (dues, low stock, clients due back -
   `widgets/needs_attention.dart`, moved off Home) above the payments staff
   collected, waiting for the owner; the badge counts both (`bellCount`).
-  Staff's bell is "Payments I collected"; the gear appears only on Home and opens
-  Salon Settings (Business incl. GST/penalty/WhatsApp, Branches); Team has
+  Staff's bell is "Payments I collected". There is no settings gear: the
+  owner's Profile (the person at the foot of the menu) holds Business
+  (incl. GST/penalty/WhatsApp) and Branches, plus Log out; Team has
   visible Attendance and Payroll buttons; Clients has Dues. Don't hide daily
   work behind a gear.
 - **Navigation:** the Menu tab (last slot, right edge) opens the Scaffold's
@@ -582,6 +583,33 @@ salons on 2026-12-07** with `scripts/deploy-salons.sh rules` (205 rules
 tests passed first). Additive: a receptionist's bill may lower her own
 branch's `branchStock` by what it lowers `stockCount`; the old total-only
 allow stays for tills on the previous app.
+
+**Appointments, receptionist expenses, front-desk "who's in"
+(`feat/branch-menu`) - rules deployed to all three salons on 2026-12-08**
+with `scripts/deploy-salons.sh rules` (232 rules tests passed first).
+Additive: the `appointments` rule (owner, or a receptionist on her own
+branch; `serviceStaff` map allowed), a receptionist's expense create, and a
+receptionist's `get` (never list) of her branch stylists' attendance
+records. The app already on Vercel keeps working; the app that uses them
+can merge any time after.
+
+## Appointments
+
+- `appointments/{id}` (`lib/data/appointment.dart`): customerId (no client
+  name copy), employeeId, branchId, startAt, serviceIds + serviceNames,
+  optional `serviceStaff` ({serviceId: employeeId} only for services
+  someone other than the main stylist does), notes, status
+  BOOKED/DONE/CANCELLED, createdBy. Never deleted - cancelled instead.
+- Owner and receptionist only (her branch). Owner bar slot 4 and the desk's
+  slot 4 are Appointments (Team and Earnings moved to the menu). Start bill
+  fills New Bill (client, stylist, branch, services, per-line stylists) and
+  marks the booking done only when the bill is created.
+- New Bill lines can each carry their own stylist (`_lineStaff`, shown once
+  a bill has 2+ lines); bill items already stored a per-line employeeId,
+  so commission follows the line.
+- Erasure clears appointment notes; the client export includes bookings.
+  `saveAppointment` (appointments_provider.dart) rebuilds the booking field
+  by field - add any new field there too, or it silently isn't saved.
 
 ## Onboarding a new salon
 

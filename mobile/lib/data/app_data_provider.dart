@@ -428,6 +428,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       productCommissionPct: (changes['productCommissionPct'] as num?)?.toDouble() ?? existing.productCommissionPct,
       branchId: newBranchId ?? existing.branchId,
       branchName: branchChanged ? current.branchById(newBranchId)?.name : existing.branchName,
+      role: existing.role,
     );
     state = AsyncData(current.copyWith(
       employees: [for (final e in current.employees) e.id == id ? updated : e],

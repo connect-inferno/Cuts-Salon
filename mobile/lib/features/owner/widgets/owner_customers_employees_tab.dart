@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../data/appointments_provider.dart' show loadAppointmentsFor;
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
 import '../../../router.dart';
@@ -1093,12 +1094,14 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
     try {
       // Every bill, not just the ones loaded on this device.
       final bills = await notifier.loadBillsForCustomer(cust.id);
+      final appointments = await loadAppointmentsFor(ref, cust.id);
       final rows = clientDataRows(
         cust,
         bills,
         [...?state?.clientPackages.where((p) => p.customerId == cust.id)],
         salonName: state?.settings?.salonName ?? 'the salon',
         now: DateTime.now(),
+        appointments: appointments,
       );
       final name = cust.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
       final filename = 'client-data-$name.csv';

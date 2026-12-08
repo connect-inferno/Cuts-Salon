@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -457,6 +458,8 @@ class SalonFirestore {
     await scrub('bills', {'customerName': kErasedClientName});
     await scrub('paymentRequests', {'customerName': kErasedClientName});
     await scrub('whatsappLog', {'customerName': kErasedClientName, 'to': ''});
+    // Booking notes may say things about the client; the booking itself stays.
+    await scrub('appointments', {'notes': ''});
 
     await updateCustomer(id, {'erasureDone': true});
   }
@@ -1665,6 +1668,21 @@ class SalonFirestore {
   String attendanceDocId(String employeeId, DateTime date) =>
       '${employeeId}_${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
+  /// Today's record for each of [employeeIds], null when they haven't
+  /// punched. One get each: the front desk may fetch her branch's records by
+  /// id but never list attendance.
+  /// shortcut: a night shift that started yesterday reads as not in yet;
+  /// also fetch yesterday's doc if the salon runs night shifts.
+  Future<Map<String, FSAttendanceRecord?>> todayAttendanceFor(List<String> employeeIds) async {
+    final now = DateTime.now();
+    final snaps = await Future.wait(
+        employeeIds.map((id) => db.collection('attendanceRecords').doc(attendanceDocId(id, now)).get()));
+    return {
+      for (var i = 0; i < employeeIds.length; i++)
+        employeeIds[i]: snaps[i].exists ? FSAttendanceRecord.fromFirestore(snaps[i]) : null,
+    };
+  }
+
   /// Replaces a branch's attendance QR code (owner only) and returns the
   /// new token, which the owner's screen shows only once this has been
   /// saved - a code on screen that the server doesn't know would just
@@ -2221,6 +2239,28 @@ class SalonFirestore {
         .snapshots()
         .map((snap) => snap.docs.map(FSBill.fromFirestore).toList());
   }
+
+  /// Appointments from [from] on, live: a booking made at the front desk
+  /// shows on the owner's phone straight away. A range and an order on the
+  /// same field need no composite index.
+  // shortcut: capped at 1000 bookings in the window, page it if a salon books more.
+  Stream<List<Appointment>> watchAppointmentsSince(DateTime from) => db
+      .collection('appointments')
+      .where('startAt', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
+      .orderBy('startAt')
+      .limit(1000)
+      .snapshots()
+      .map((snap) => [for (final d in snap.docs) Appointment.fromMap(d.id, d.data())]);
+
+  /// Every booking a client ever had (their data export).
+  Future<List<Appointment>> listAppointmentsForCustomer(String customerId) async {
+    final snap = await db.collection('appointments').where('customerId', isEqualTo: customerId).get();
+    return [for (final d in snap.docs) Appointment.fromMap(d.id, d.data())];
+  }
+
+  Future<void> saveAppointment(Appointment a) => a.id.isEmpty
+      ? db.collection('appointments').add(a.toMap())
+      : db.collection('appointments').doc(a.id).set(a.toMap());
 
   /// Today's rollup document, as a live stream.
   ///

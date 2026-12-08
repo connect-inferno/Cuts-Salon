@@ -37,4 +37,22 @@ void main() {
     await tester.tap(find.byKey(const Key('drawerLogout')));
     expect(loggedOut, isTrue);
   });
+
+  testWidgets('no log out icon when the page has none to offer (the owner logs out from Profile)', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AppDrawer(
+          isModal: false,
+          title: 'Amits Salon',
+          userName: 'Amit Lad',
+          userRole: 'Owner',
+          avatarInitials: 'AL',
+          onProfileTap: () {},
+          sections: const [],
+        ),
+      ),
+    ));
+    expect(find.byKey(const Key('drawerLogout')), findsNothing);
+    expect(find.byKey(const Key('drawerProfile')), findsOneWidget);
+  });
 }
