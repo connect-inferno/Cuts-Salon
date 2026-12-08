@@ -1,3 +1,4 @@
+import 'appointment.dart';
 import 'birthday.dart';
 import 'client_package.dart';
 import 'models.dart';
@@ -11,6 +12,7 @@ List<List<Object?>> clientDataRows(
   List<ClientPackage> packages, {
   required String salonName,
   required DateTime now,
+  List<Appointment> appointments = const [],
 }) {
   String day(DateTime? d) => d == null ? '' : d.toIso8601String().substring(0, 10);
   String money(double v) => v.toStringAsFixed(2);
@@ -49,6 +51,18 @@ List<List<Object?>> clientDataRows(
       [],
       ['Package bought', 'Paid', 'Credit', 'Balance left', 'Expires'],
       for (final p in packages) [day(p.soldAt), money(p.paidAmount), money(p.creditValue), money(p.balance), day(p.expiresAt)],
+    ],
+    if (appointments.isNotEmpty) ...[
+      [],
+      ['Appointment', 'Time', 'Services', 'Status', 'Notes'],
+      for (final a in [...appointments]..sort((x, y) => x.startAt.compareTo(y.startAt)))
+        [
+          day(a.startAt),
+          appointmentTime(a.startAt),
+          a.serviceNames.join(', '),
+          switch (a.status) { kAppointmentDone => 'Done', kAppointmentCancelled => 'Cancelled', _ => 'Booked' },
+          a.notes,
+        ],
     ],
   ];
 }

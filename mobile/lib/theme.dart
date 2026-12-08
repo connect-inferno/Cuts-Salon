@@ -155,6 +155,16 @@ class AppTheme {
         surface: cardBg,
         onSurface: slateDark,
         surfaceContainerHighest: bgSurface,
+        // fromSeed tints these lavender and the tertiary pink; the date and
+        // time pickers (and any M3 dialog) draw with them.
+        surfaceContainerLowest: cardBg,
+        surfaceContainerLow: cardBg,
+        surfaceContainer: cardBg,
+        surfaceContainerHigh: cardBg,
+        tertiary: primaryBlue,
+        onTertiary: Colors.white,
+        tertiaryContainer: primaryLight,
+        onTertiaryContainer: primaryDarker,
         outline: borderSubtle,
         outlineVariant: borderSubtle,
         error: accentRed,

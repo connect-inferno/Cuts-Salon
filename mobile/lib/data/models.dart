@@ -80,6 +80,8 @@ class EmployeeProfile {
   final double productCommissionPct;
   final String branchId;
   final String? branchName;
+  /// 'OWNER', 'EMPLOYEE' or 'RECEPTIONIST'.
+  final String role;
 
   EmployeeProfile({
     required this.id,
@@ -94,7 +96,10 @@ class EmployeeProfile {
     required this.productCommissionPct,
     required this.branchId,
     this.branchName,
+    this.role = 'EMPLOYEE',
   });
+
+  bool get isReceptionist => role == 'RECEPTIONIST';
 
   factory EmployeeProfile.fromJson(Map<String, dynamic> json) => EmployeeProfile(
         id: json['id'],

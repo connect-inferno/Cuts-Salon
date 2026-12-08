@@ -27,11 +27,13 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
     final auth = ref.watch(authControllerProvider);
     // Owner-only, matching the gate this had inside loadAppData: staff have
     // no expenses screen and the rules would refuse them anyway.
-    if (!auth.isAuthenticated || !auth.isOwner) return const [];
+    if (!auth.isAuthenticated || !auth.canBill) return const [];
 
     final app = SalonAuth.currentApp(auth.salonId!);
     if (app == null) return const [];
     final fs = _fs = SalonFirestore(app);
+    // The front desk may log an expense but not read the list (rules).
+    if (!auth.isOwner) return const [];
 
     return (await fs.listExpenses()).map(expenseFromFS).toList();
   }

@@ -201,6 +201,34 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Appointments: owner and front desk only (stylists don't see the book).
+    // The front desk books, edits, cancels and closes them for her own
+    // branch only. Nothing is ever deleted - a cancelled booking is history.
+    // Fields are exactly what Appointment.toMap writes.
+    function validAppointment() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['customerId', 'employeeId', 'branchId', 'startAt', 'serviceIds', 'serviceNames', 'serviceStaff', 'notes', 'status', 'createdBy'])
+        && d.customerId is string && exists(/databases/$(database)/documents/customers/$(d.customerId))
+        && d.employeeId is string && d.branchId is string
+        && d.startAt is timestamp
+        && d.serviceIds is list && d.serviceIds.size() >= 1 && d.serviceIds.size() <= 20
+        && d.serviceNames is list && d.serviceNames.size() == d.serviceIds.size()
+        // serviceId -> employeeId, only for services another stylist does.
+        && (!('serviceStaff' in d) || (d.serviceStaff is map && d.serviceStaff.size() <= d.serviceIds.size()))
+        && d.notes is string && d.notes.size() <= 1000
+        && d.status in ['BOOKED', 'DONE', 'CANCELLED']
+        && d.createdBy is string;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if isOwner() || isReceptionist();
+      allow create: if validAppointment() && request.resource.data.createdBy == request.auth.uid
+        && (isOwner() || (isReceptionist() && request.resource.data.branchId == myBranch()));
+      allow update: if validAppointment() && request.resource.data.createdBy == resource.data.createdBy
+        && (isOwner() || (isReceptionist() && resource.data.branchId == myBranch() && request.resource.data.branchId == myBranch()));
+      allow delete: if false;
+    }
+
     // Prepaid credit a client has bought (data/client_package.dart). Owner
     // only: staff don't bill, so a client's balance is none of their work.
     // Bought credit can't be invented or topped up after the sale: a package
@@ -454,7 +482,11 @@ service cloud.firestore {
       // get() of a day that has no record yet - clockIn checks for one
       // before punching, and an empty answer reveals nothing.
       allow get: if isOwner()
-        || (isActiveEmployee() && (resource == null || resource.data.employeeId == request.auth.uid));
+        || (isActiveEmployee() && (resource == null || resource.data.employeeId == request.auth.uid))
+        // The front desk sees who's in at her branch (Home), one record at a
+        // time by id - still no list, so never anyone else's history.
+        || (isReceptionist() && resource != null
+            && get(/databases/$(database)/documents/employees/$(resource.data.employeeId)).data.branchId == myBranch());
       allow list: if isOwnerOrSubject(resource.data.employeeId);
 
       // clockIn == request.time forces FieldValue.serverTimestamp(): a
@@ -566,6 +598,14 @@ service cloud.firestore {
     // the whole router, not just mutations).
     match /expenses/{expenseId} {
       allow read, write: if isOwner();
+      // The front desk logs petty cash (tea, supplies) - create only, the
+      // shape FSExpense.toFirestore writes. She still can't read, edit or
+      // delete any expense.
+      allow create: if isReceptionist()
+        && request.resource.data.keys().hasOnly(['title', 'amount', 'category', 'date', 'notes'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0 && request.resource.data.amount < 10000000;
     }
 
     // Discount requests are retired - nothing in the app files or reads them

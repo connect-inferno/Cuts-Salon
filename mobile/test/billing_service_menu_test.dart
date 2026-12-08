@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
+import 'package:mobile/data/appointment.dart';
 import 'package:mobile/data/client_package.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/data/service_menu.dart';
@@ -41,6 +42,7 @@ AppData _data({
   List<InventoryItem> inventory = const [],
   List<Bill> bills = const [],
   bool gst = false,
+  List<EmployeeProfile> moreStaff = const [],
 }) =>
     AppData(
       branches: branches ?? [_branch('b1', 'Main Branch'), _branch('b2', 'Camp')],
@@ -58,6 +60,7 @@ AppData _data({
           productCommissionPct: 0,
           branchId: 'b1',
         ),
+        ...moreStaff,
       ],
       customers: [Customer(id: 'c1', name: 'Priya', phone: '9876500001', isVip: false, branchId: 'b1')],
       clientPackages: packages,
@@ -82,24 +85,55 @@ AppData _data({
 class _Stub extends AppDataNotifier {
   _Stub(this._data);
   final AppData _data;
+  List<BillItemInput>? billed;
 
   @override
   Future<AppData> build() async => _data;
+
+  @override
+  Future<Bill> createBill({
+    required String customerId,
+    required String branchId,
+    required String paymentMethod,
+    double? discountAmount,
+    required List<BillItemInput> items,
+    double? amountPaidNow,
+    double packageCredit = 0,
+    String? discountReason,
+  }) async {
+    billed = items;
+    throw Exception('stub: not saved');
+  }
 }
 
-Future<void> _pump(WidgetTester tester, AppData data, {Size size = const Size(390, 844), String? client}) async {
+EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
+      id: id,
+      userId: id,
+      email: '$id@x.test',
+      name: name,
+      phone: '9876500009',
+      roleTitle: 'Stylist',
+      active: true,
+      baseSalary: 0,
+      serviceCommissionPct: 0,
+      productCommissionPct: 0,
+      branchId: 'b1',
+    );
+
+Future<void> _pump(WidgetTester tester, AppData data,
+    {Size size = const Size(390, 844), String? client, Appointment? appointment, _Stub? stub}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [appDataProvider.overrideWith(() => _Stub(data))],
+      overrides: [appDataProvider.overrideWith(() => stub ?? _Stub(data))],
       child: MaterialApp.router(
         routerConfig: GoRouter(
           routes: [
             GoRoute(
               path: '/',
-              builder: (_, __) => Scaffold(body: OwnerBillingTab(preselectedCustomerId: client)),
+              builder: (_, __) => Scaffold(body: OwnerBillingTab(preselectedCustomerId: client, appointment: appointment)),
             ),
             // pushAppRoute's stacked page.
             GoRoute(path: '/page', builder: (_, state) => state.extra as Widget),
@@ -129,6 +163,95 @@ void main() {
       expect(find.text('Mens Cut'), findsNothing);
       expect(find.text('Cut with Wash'), findsNothing);
       expect(find.text('Payment Method'), findsNothing);
+    });
+
+    testWidgets("an appointment's Start bill fills in client, stylist and services", (tester) async {
+      await _pump(
+        tester,
+        _data(),
+        appointment: Appointment(
+          id: 'a1',
+          customerId: 'c1',
+          employeeId: 'e1',
+          branchId: 'b1',
+          startAt: DateTime(2026, 12, 10, 15),
+          serviceIds: const ['1', '3'],
+          serviceNames: const ['Mens Cut', 'Fruit Facial'],
+        ),
+      );
+      expect(find.text('Priya'), findsOneWidget);
+      expect(find.text('Ravi'), findsOneWidget);
+      expect(find.text('Mens Cut'), findsOneWidget);
+      expect(find.text('Fruit Facial'), findsOneWidget);
+      expect(find.text('Payment Method'), findsOneWidget);
+    });
+
+    testWidgets('a booking split between stylists bills each line to its own', (tester) async {
+      final gel = InventoryItem(
+        id: 'p',
+        sku: 's',
+        name: 'Hair Gel',
+        category: 'Styling',
+        price: 250,
+        costPrice: 100,
+        stockCount: 2,
+        minAlertThreshold: 1,
+      );
+      final data = _data(moreStaff: [_stylist('e2', 'Meena')], inventory: [gel]);
+      final stub = _Stub(data);
+      await _pump(
+        tester,
+        data,
+        stub: stub,
+        appointment: Appointment(
+          id: 'a1',
+          customerId: 'c1',
+          employeeId: 'e1',
+          branchId: 'b1',
+          startAt: DateTime(2026, 12, 10, 15),
+          serviceIds: const ['1', '3'],
+          serviceNames: const ['Mens Cut', 'Fruit Facial'],
+          serviceStaff: const {'3': 'e2'},
+        ),
+      );
+      expect(find.text('by Ravi'), findsOneWidget);
+      expect(find.text('by Meena'), findsOneWidget);
+      // Give Mens Cut to Meena too, then back to Ravi.
+      await tester.tap(find.byKey(const Key('lineStaff_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meena').last);
+      await tester.pumpAndSettle();
+      expect(find.text('by Meena'), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('lineStaff_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ravi').last);
+      await tester.pumpAndSettle();
+      // A product sold by Meena.
+      await tester.ensureVisible(find.byKey(const Key('addProducts')));
+      await tester.tap(find.byKey(const Key('addProducts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(PhosphorIconsBold.plus).last);
+      await tester.pumpAndSettle();
+      await _done(tester);
+      await tester.ensureVisible(find.byKey(const Key('lineStaff_p')));
+      await tester.tap(find.byKey(const Key('lineStaff_p')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meena').last);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Create bill').last);
+      await tester.tap(find.text('Create bill').last);
+      await tester.pumpAndSettle();
+      expect({for (final i in stub.billed!) i.serviceId ?? i.inventoryItemId: i.employeeId}, {'1': 'e1', '3': 'e2', 'p': 'e2'});
+    });
+
+    testWidgets('one service has no per-line stylist', (tester) async {
+      await _pump(tester, _data(moreStaff: [_stylist('e2', 'Meena')]));
+      await _openPicker(tester);
+      await tester.tap(find.text('Mens Cut'));
+      await tester.pumpAndSettle();
+      await _done(tester);
+      expect(find.textContaining('by '), findsNothing);
     });
 
     testWidgets('picked services show on the bill with the payment choices', (tester) async {

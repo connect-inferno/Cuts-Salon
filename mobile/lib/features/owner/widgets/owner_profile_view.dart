@@ -10,6 +10,9 @@ import '../../../widgets/app_dialog.dart';
 import '../../../theme.dart';
 import '../../../widgets/account_security.dart';
 import '../../auth/auth_provider.dart';
+import '../../../widgets/app_sub_page.dart';
+import '../../../widgets/ds.dart';
+import 'owner_management_tabs.dart' show OwnerBranchTab, OwnerSettingsTab;
 import 'owner_qr_codes.dart';
 
 /// The signed-in owner's own account page.
@@ -34,6 +37,15 @@ import 'owner_qr_codes.dart';
   return (name: name, phone: phone, error: null);
 }
 
+/// Salon Settings > Business, on its own page. Profile opens it, and so
+/// does Home's "Add your salon's phone and address" step.
+void openOwnerBusinessSettings(BuildContext context) => openAppSubPage(
+      context,
+      title: 'Business',
+      subtitle: 'Shown on bills and WhatsApp messages',
+      child: const OwnerSettingsTab(),
+    );
+
 class OwnerProfileView extends ConsumerWidget {
   const OwnerProfileView({super.key});
 
@@ -50,6 +62,7 @@ class OwnerProfileView extends ConsumerWidget {
     final branch = me?.branchName ??
         state?.branches.where((b) => b.id == me?.branchId).map((b) => b.name).firstOrNull;
     final salonName = state?.settings?.salonName ?? auth.salonName ?? 'Salon';
+    final branchCount = state?.branches.length ?? 0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -73,17 +86,42 @@ class OwnerProfileView extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          _section(
-            title: 'Salon',
-            rows: [
-              _Row(PhosphorIconsRegular.storefront, 'Salon', salonName),
-              if (branch != null) _Row(PhosphorIconsRegular.buildings, 'Branch', branch),
-              _Row(
-                PhosphorIconsRegular.usersThree,
-                'Team',
-                '${state?.employees.length ?? 0} staff',
-              ),
-            ],
+          // Salon settings live here (Home's gear is gone): one place for
+          // everything about the salon and the person running it.
+          DsCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Text('Salon settings',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight)),
+                ),
+                DsListRow(
+                  key: const Key('openBusiness'),
+                  leading: const Icon(PhosphorIconsRegular.storefront, size: 20, color: AppTheme.primaryBlue),
+                  title: 'Business',
+                  subtitle: 'Name, phone, address, GST, late-day pay cut, WhatsApp',
+                  onTap: () => openOwnerBusinessSettings(context),
+                ),
+                DsListRow(
+                  key: const Key('openBranches'),
+                  leading: const Icon(PhosphorIconsRegular.buildings, size: 20, color: AppTheme.primaryBlue),
+                  title: 'Branches',
+                  subtitle: branchCount > 1
+                      ? '$branchCount branches. Staff and bills are each tied to one.'
+                      : '${branch ?? 'One location'}. Add a branch to track takings separately.',
+                  onTap: () => openAppSubPage(
+                    context,
+                    title: 'Branches',
+                    subtitle: salonName,
+                    child: const OwnerBranchTab(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
 

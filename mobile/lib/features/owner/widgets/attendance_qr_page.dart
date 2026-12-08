@@ -134,7 +134,7 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
                   const SizedBox(height: 16),
                 ],
                 if (branches.isEmpty)
-                  const DsCard(child: Text('Add a branch first (Settings > Branches) - the QR belongs to a branch.'))
+                  const DsCard(child: Text('Add a branch first (Profile > Branches) - the QR belongs to a branch.'))
                 else
                   _buildQrCard(branches),
                 const SizedBox(height: 16),

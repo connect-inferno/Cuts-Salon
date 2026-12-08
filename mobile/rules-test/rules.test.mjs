@@ -299,6 +299,51 @@ console.log('Client packages');
   await t('a package cannot be deleted', assertFails(deleteDoc(doc(owner, 'clientPackages/live'))));
 }
 
+console.log('Appointments');
+{
+  const owner = env.authenticatedContext('owner1').firestore();
+  const rec = env.authenticatedContext('rec1').firestore();
+  const staff = env.authenticatedContext('emp1').firestore();
+  const appt = (by, extra = {}) => ({
+    customerId: 'cu1', employeeId: 'emp1', branchId: 'br1', startAt: Timestamp.fromDate(new Date(2026, 11, 20, 15)),
+    serviceIds: ['sv1'], serviceNames: ['Haircut'], notes: '', status: 'BOOKED', createdBy: by, ...extra,
+  });
+  await t('owner can book', assertSucceeds(setDoc(doc(owner, 'appointments/a1'), appt('owner1'))));
+  await t('front desk can book her branch', assertSucceeds(setDoc(doc(rec, 'appointments/a2'), appt('rec1'))));
+  await t('front desk cannot book another branch', assertFails(setDoc(doc(rec, 'appointments/a3'), appt('rec1', { branchId: 'br2' }))));
+  await t("cannot book in someone else's name", assertFails(setDoc(doc(rec, 'appointments/a4'), appt('owner1'))));
+  await t('stylist cannot book', assertFails(setDoc(doc(staff, 'appointments/a5'), appt('emp1'))));
+  await t('stylist cannot read the book', assertFails(getDocs(collection(staff, 'appointments'))));
+  await t('front desk can read the book', assertSucceeds(getDocs(collection(rec, 'appointments'))));
+  await t('a booking needs a service', assertFails(setDoc(doc(owner, 'appointments/a6'), appt('owner1', { serviceIds: [], serviceNames: [] }))));
+  await t('a booking needs a real client', assertFails(setDoc(doc(owner, 'appointments/a7'), appt('owner1', { customerId: 'nobody' }))));
+  await t('a booking cannot carry extra fields', assertFails(setDoc(doc(owner, 'appointments/a8'), appt('owner1', { price: 1 }))));
+  await t('a booking can split services between stylists', assertSucceeds(setDoc(doc(rec, 'appointments/a10'), appt('rec1', { serviceIds: ['sv1', 'sv2'], serviceNames: ['Haircut', 'Beard'], serviceStaff: { sv2: 'emp2' } }))));
+  await t('the split must be a map', assertFails(setDoc(doc(owner, 'appointments/a11'), appt('owner1', { serviceStaff: ['emp2'] }))));
+  await t('a booking needs a known status', assertFails(setDoc(doc(owner, 'appointments/a9'), appt('owner1', { status: 'MAYBE' }))));
+  await t('front desk can cancel her branch booking', assertSucceeds(updateDoc(doc(rec, 'appointments/a1'), { status: 'CANCELLED' })));
+  await t('front desk cannot move a booking to another branch', assertFails(updateDoc(doc(rec, 'appointments/a2'), { branchId: 'br2' })));
+  await t('nobody can change who booked it', assertFails(updateDoc(doc(owner, 'appointments/a2'), { createdBy: 'owner1' })));
+  await t('owner can mark a booking done', assertSucceeds(updateDoc(doc(owner, 'appointments/a2'), { status: 'DONE' })));
+  await t('a booking cannot be deleted', assertFails(deleteDoc(doc(owner, 'appointments/a1'))));
+}
+
+console.log("Front desk: who's in today");
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'employees/onBr1'), { role: 'EMPLOYEE', active: true, name: 'A', branchId: 'br1' });
+    await setDoc(doc(db, 'employees/onBr2'), { role: 'EMPLOYEE', active: true, name: 'B', branchId: 'br2' });
+    await setDoc(doc(db, 'attendanceRecords/onBr1_2026-12-08'), { employeeId: 'onBr1', status: 'PRESENT' });
+    await setDoc(doc(db, 'attendanceRecords/onBr2_2026-12-08'), { employeeId: 'onBr2', status: 'PRESENT' });
+  });
+  const rec = env.authenticatedContext('rec1').firestore();
+  await t("front desk can see her branch stylist's day", assertSucceeds(getDoc(doc(rec, 'attendanceRecords/onBr1_2026-12-08'))));
+  await t("front desk cannot see another branch's day", assertFails(getDoc(doc(rec, 'attendanceRecords/onBr2_2026-12-08'))));
+  await t('front desk still cannot list attendance', assertFails(getDocs(collection(rec, 'attendanceRecords'))));
+  await t("a stylist still cannot see a coworker's day", assertFails(getDoc(doc(env.authenticatedContext('emp1').firestore(), 'attendanceRecords/onBr1_2026-12-08'))));
+}
+
 console.log('Receptionist (rec1, branch br1)');
 {
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -371,6 +416,12 @@ console.log('Receptionist (rec1, branch br1)');
   await t("cannot read a stylist's commissions", assertFails(getDocs(query(collection(db, 'commissionRecords'), where('employeeId', '==', 'emp1')))));
   await t("cannot read a stylist's targets", assertFails(getDocs(query(collection(db, 'salesTargets'), where('employeeId', '==', 'emp1')))));
   await t('cannot read expenses', assertFails(getDocs(collection(db, 'expenses'))));
+  const exp = (extra = {}) => ({ title: 'Tea', amount: 150, category: 'MISC', date: Timestamp.now(), notes: null, ...extra });
+  await t('can log an expense', assertSucceeds(setDoc(doc(db, 'expenses/re1'), exp())));
+  await t('cannot log a zero expense', assertFails(setDoc(doc(db, 'expenses/re2'), exp({ amount: 0 }))));
+  await t('cannot log an expense with extra fields', assertFails(setDoc(doc(db, 'expenses/re3'), exp({ approved: true }))));
+  await t('cannot edit an expense', assertFails(updateDoc(doc(db, 'expenses/re1'), { amount: 1 })));
+  await t('cannot delete an expense', assertFails(deleteDoc(doc(db, 'expenses/re1'))));
   await t('cannot change settings', assertFails(setDoc(doc(db, 'settings/main'), { gstRate: 0 }, { merge: true })));
   await t('cannot hire', assertFails(setDoc(doc(db, 'employees/emp9'), { role: 'EMPLOYEE', active: true })));
   await t('cannot make herself owner', assertFails(updateDoc(doc(db, 'employees/rec1'), { role: 'OWNER' })));

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'widgets/needs_attention.dart';
+import '../appointments/appointments_page.dart';
+import '../../data/appointment.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme.dart';
@@ -9,7 +11,6 @@ import '../auth/auth_provider.dart';
 import 'widgets/owner_dashboard_tab.dart';
 import 'widgets/owner_customers_employees_tab.dart';
 import 'widgets/owner_billing_inventory_expenses_tab.dart';
-import 'widgets/owner_management_tabs.dart';
 import 'widgets/owner_packages_page.dart';
 import 'widgets/owner_payment_requests_view.dart';
 import 'widgets/owner_profile_view.dart';
@@ -19,7 +20,6 @@ import '../../widgets/app_drawer.dart';
 import '../../widgets/app_page_header.dart' show AppPageAction;
 import '../../widgets/dues_view.dart';
 import '../../widgets/app_page_switcher.dart';
-import '../../widgets/app_settings_page.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
 import '../../widgets/searchable_picker.dart';
@@ -47,7 +47,9 @@ String _ownerInitials(String? name) {
 /// these four is either a section of one of their settings screens (tax and
 /// pricing under Billing, attendance under Team) or a destination in the
 /// drawer, which is where the once-a-month work lives.
-enum OwnerTab { dashboard, billing, clients, team }
+// Team is opened from the menu; its page stays last so the first four line
+// up with the bottom bar's slots.
+enum OwnerTab { dashboard, billing, clients, appointments, team }
 
 class OwnerDashboard extends ConsumerStatefulWidget {
   const OwnerDashboard({super.key});
@@ -59,6 +61,7 @@ class OwnerDashboard extends ConsumerStatefulWidget {
 class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   OwnerTab _activeTab = OwnerTab.dashboard;
   String? _preselectedCustomerId;
+  Appointment? _billAppointment;
   // null = the whole salon; set from _showBranchSelector.
   String? _selectedBranchId;
   late final PageController _pageController;
@@ -211,10 +214,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         if (isModal) Navigator.pop(context);
         _showProfileMenu(context, salonName);
       },
-      onLogout: () {
-        if (isModal) Navigator.pop(context);
-        ref.read(authControllerProvider.notifier).logout();
-      },
+      // No log out here: it's at the bottom of My Profile.
       sections: [
         // The four tabs only in the desktop sidebar: on a phone the bottom
         // bar already shows them, and repeating them at the top of the menu
@@ -251,6 +251,20 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               },
             ),
             AppDrawerItem(
+              icon: PhosphorIconsRegular.calendarDots,
+              label: 'Appointments',
+              selected: _activeTab == OwnerTab.appointments,
+              onTap: () {
+                if (isModal) Navigator.pop(context);
+                _switchToTab(OwnerTab.appointments);
+              },
+            ),
+          ],
+        ),
+        AppDrawerSection(
+          title: 'Operations',
+          items: [
+            AppDrawerItem(
               icon: PhosphorIconsRegular.identificationBadge,
               label: 'Team',
               selected: _activeTab == OwnerTab.team,
@@ -259,11 +273,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 _switchToTab(OwnerTab.team);
               },
             ),
-          ],
-        ),
-        AppDrawerSection(
-          title: 'Operations',
-          items: [
             // First in Operations because it is the first thing done each
             // day. It was reachable only from Home's quick action and from
             // Team -> gear -> Attendance, neither of which is where someone
@@ -340,48 +349,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             ),
           ],
         ),
-        AppDrawerSection(
-          title: 'Salon',
-          items: [
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.gearSix,
-              label: 'Salon Settings',
-              onTap: () {
-                if (isModal) Navigator.pop(context);
-                _openSalonSettings(context);
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// Salon-level configuration, opened from Home's gear and from the
-  /// drawer - one definition, so the two entry points can't drift into
-  /// showing different things.
-  void _openSalonSettings(BuildContext context) {
-    final branches = ref.read(appDataProvider).valueOrNull?.branches ?? [];
-
-    openAppSettings(
-      context,
-      title: 'Salon Settings',
-      subtitle: 'How this salon is set up',
-      sections: [
-        AppSettingsSection(
-          icon: PhosphorIconsRegular.storefront,
-          label: 'Business',
-          description: 'Name, phone and address for bills, GST, the late-day pay cut and WhatsApp messages.',
-          builder: (_) => const OwnerSettingsTab(),
-        ),
-        AppSettingsSection(
-          icon: PhosphorIconsRegular.buildings,
-          label: 'Branches',
-          description: branches.length > 1
-              ? '${branches.length} branches. Staff and bills are each tied to one.'
-              : 'One location. Add a branch to track takings separately.',
-          builder: (_) => const OwnerBranchTab(),
-        ),
       ],
     );
   }
@@ -396,7 +363,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   /// it frees the slot for Team and makes the bar mean one thing.
   Widget _buildNavBar(BuildContext context) {
     return LiquidNavBar(
-      selectedIndex: _activeTab.index,
+      // Team has no slot of its own (it's in the menu), so nothing lights up.
+      selectedIndex: _activeTab == OwnerTab.team ? null : _activeTab.index,
       items: [
         LiquidNavItem(
           icon: PhosphorIconsRegular.squaresFour,
@@ -417,10 +385,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           onTap: () => _switchToTab(OwnerTab.clients),
         ),
         LiquidNavItem(
-          icon: PhosphorIconsRegular.identificationBadge,
-          activeIcon: PhosphorIconsFill.identificationBadge,
-          label: 'Team',
-          onTap: () => _switchToTab(OwnerTab.team),
+          icon: PhosphorIconsRegular.calendarDots,
+          activeIcon: PhosphorIconsFill.calendarDots,
+          label: 'Appointments',
+          onTap: () => _switchToTab(OwnerTab.appointments),
         ),
         LiquidNavItem(
           icon: PhosphorIconsRegular.list,
@@ -531,7 +499,16 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   /// Billing, with [customer] already picked as the client.
   void _startBillFor(Customer customer) {
-    setState(() => _preselectedCustomerId = customer.id);
+    setState(() {
+      _preselectedCustomerId = customer.id;
+      _billAppointment = null;
+    });
+    _switchToTab(OwnerTab.billing);
+  }
+
+  /// New Bill filled in from a booking (its "Start bill").
+  void _startBillFromAppointment(Appointment a) {
+    setState(() => _billAppointment = a);
     _switchToTab(OwnerTab.billing);
   }
 
@@ -660,8 +637,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         ),
         onOpenNotifications: () => _openNotifications(context),
         onOpenProfile: () => _showProfileMenu(context, salonName),
-        onOpenSettings: () => _openSalonSettings(context),
+        onOpenSettings: () => openOwnerBusinessSettings(context),
         onSelectBranch: () => _showBranchSelector(context, branches),
+        onOpenAppointments: () => _switchToTab(OwnerTab.appointments),
+        onStartBill: _startBillFromAppointment,
         // Drop the selection if that branch has since disappeared, so the
         // header can't keep pointing at a branch that no longer loads.
         selectedBranchId:
@@ -670,12 +649,19 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       OwnerBillingTab(
         key: const ValueKey('billing'),
         preselectedCustomerId: _preselectedCustomerId,
+        appointment: _billAppointment,
         onOpenNotifications: () => _openNotifications(context),
       ),
       OwnerCustomersTab(
         key: const ValueKey('clients'),
         onStartBill: _startBillFor,
         onOpenNotifications: () => _openNotifications(context),
+      ),
+      AppointmentsPage(
+        key: const ValueKey('appointments'),
+        onStartBill: _startBillFromAppointment,
+        onOpenNotifications: () => _openNotifications(context),
+        notificationCount: switch (ref.watch(appDataProvider).valueOrNull) { final d? => bellCount(d), null => 0 },
       ),
       OwnerEmployeesTab(
         key: const ValueKey('team'),

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
-import '../../auth/auth_provider.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/app_dialog.dart';
 import 'owner_whatsapp_settings.dart';
@@ -782,30 +781,12 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
 
     return Consumer(
       builder: (context, ref, child) {
-        final authState = ref.watch(authControllerProvider);
         final asyncData = ref.watch(appDataProvider);
 
         return asyncData.when(
           loading: () => const AppLoadingView(),
           error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
           data: (state) {
-            // Null when the signed-in account genuinely has no value, not a
-            // stand-in. These used to fall back to 'Rajesh Kumar' /
-            // 'owner@cutssalon.com' / 'RK', so an owner whose Firebase Auth
-            // profile carries no displayName was shown a stranger's name and
-            // address as their own account - the same fabricated-identity
-            // bug called out above this class and on _ownerInitials in
-            // owner_dashboard.dart.
-            final ownerName = authState.name?.trim().isNotEmpty == true ? authState.name!.trim() : null;
-            final ownerEmail = authState.email?.trim().isNotEmpty == true ? authState.email!.trim() : null;
-            final ownerRole = authState.role?.trim().isNotEmpty == true ? authState.role!.trim() : null;
-            final initials = (ownerName ?? '')
-                .split(' ')
-                .where((e) => e.isNotEmpty)
-                .map((e) => e[0].toUpperCase())
-                .take(2)
-                .join();
-
             return Align(
               // A form a laptop-screen wide was hard to read across.
               alignment: Alignment.topCenter,
@@ -816,118 +797,6 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Owner Account Profile Card
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppTheme.bgMuted, width: 1.2),
-                      boxShadow: AppTheme.cardShadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: const BoxDecoration(
-                                color: AppTheme.primaryBlue,
-                                shape: BoxShape.circle,
-                              ),
-                              // A generic person glyph rather than invented
-                              // letters: with no name there are no initials,
-                              // and two made-up capitals read exactly like
-                              // real ones.
-                              child: Center(
-                                child: initials.isEmpty
-                                    ? const Icon(
-                                        PhosphorIconsFill.user,
-                                        color: Colors.white,
-                                        size: 22,
-                                      )
-                                    : Text(
-                                        initials,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    ownerName ?? 'Name not set',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 16,
-                                      // Italic and muted when it is a
-                                      // placeholder, so it cannot be read as
-                                      // the account's actual name.
-                                      fontStyle: ownerName == null
-                                          ? FontStyle.italic
-                                          : FontStyle.normal,
-                                      color: ownerName == null
-                                          ? AppTheme.textMuted
-                                          : AppTheme.slateDark,
-                                      letterSpacing: -0.3,
-                                    ),
-                                  ),
-                                  // Only when the session actually reports a
-                                  // role - it used to print "Role: OWNER
-                                  // Account" regardless, asserting something
-                                  // it had not been told.
-                                  if (ownerRole != null) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      // "Owner", not the stored code
-                                      // ("Role: OWNER Account").
-                                      ownerRole == 'OWNER' ? 'Owner' : 'Staff',
-                                      style: const TextStyle(
-                                        color: AppTheme.slateLight,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                  // The email line is dropped entirely when
-                                  // there is none: an address is either the
-                                  // account's or it is misinformation, and a
-                                  // dash in its place says nothing useful.
-                                  if (ownerEmail != null) ...[
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      ownerEmail,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppTheme.textMuted,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            // (A Logout button sat here too - the Menu
-                            // drawer's Log Out is the one place for it.)
-                          ],
-                        ),
-                        // (An "Active Owner Mode • Full Access" pill used
-                        // to sit here - decoration that told the owner
-                        // nothing they didn't know.)
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
                   // Salon Business Configuration Card
                   Container(
                     padding: const EdgeInsets.all(22),

@@ -24,10 +24,14 @@ import '../../widgets/dues_view.dart';
 import 'employee_payment_requests_view.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../data/money.dart';
+import '../../data/expenses_provider.dart';
+import '../../data/appointment.dart' show Appointment;
+import '../appointments/appointments_page.dart' show AppointmentsPage, UpcomingAppointmentsCard, openAppointmentForm;
+import 'front_desk_home.dart' show FrontDeskToday;
 import '../../widgets/bill_history_view.dart';
 import '../../widgets/pull_to_refresh.dart';
 import '../../firebase/salon_firestore.dart' show SalonFirestore;
-import '../owner/widgets/owner_billing_inventory_expenses_tab.dart' show OwnerBillingTab;
+import '../owner/widgets/owner_billing_inventory_expenses_tab.dart' show OwnerBillingTab, showAddExpenseDialog;
 import '../owner/widgets/owner_customers_employees_tab.dart' show OwnerCustomersTab;
 import '../owner/widgets/owner_packages_page.dart' show OwnerPackagesPage, showSellPackageDialog;
 
@@ -141,6 +145,21 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   // branch - and keeps Home (their own shift) and Earnings (their own pay).
   bool get _desk => ref.watch(authControllerProvider).isReceptionist;
   String? _billFor;
+  Appointment? _billAppointment;
+
+  void _startBillFor(Customer c) {
+    setState(() {
+      _billFor = c.id;
+      _billAppointment = null;
+    });
+    _switchToTab(EmployeeTab.work);
+  }
+
+  /// New Bill filled in from a booking (its "Start bill").
+  void _startBillFromAppointment(Appointment a) {
+    setState(() => _billAppointment = a);
+    _switchToTab(EmployeeTab.work);
+  }
 
   @override
   void initState() {
@@ -298,8 +317,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
               onTap: () => jump(EmployeeTab.clients),
             ),
             AppDrawerItem(
-              icon: PhosphorIconsRegular.wallet,
-              label: 'Earnings',
+              icon: _desk ? PhosphorIconsRegular.calendarDots : PhosphorIconsRegular.wallet,
+              label: _desk ? 'Appointments' : 'Earnings',
               selected: _activeTab == EmployeeTab.earnings,
               onTap: () => jump(EmployeeTab.earnings),
             ),
@@ -335,6 +354,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         AppDrawerSection(
           title: 'You',
           items: [
+            // The front desk's bar slot is Appointments, so her pay is here.
+            if (_desk)
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.wallet,
+                label: 'Earnings',
+                onTap: () => go('Earnings', 'Your pay and salary slips',
+                    (live) => _EmployeeSalaryTab(profile: profile, state: live)),
+              ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.calendarBlank,
               label: 'Attendance',
@@ -389,9 +416,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           onTap: () => _switchToTab(EmployeeTab.clients),
         ),
         LiquidNavItem(
-          icon: PhosphorIconsRegular.wallet,
-          activeIcon: PhosphorIconsFill.wallet,
-          label: 'Earnings',
+          icon: _desk ? PhosphorIconsRegular.calendarDots : PhosphorIconsRegular.wallet,
+          activeIcon: _desk ? PhosphorIconsFill.calendarDots : PhosphorIconsFill.wallet,
+          label: _desk ? 'Appointments' : 'Earnings',
           onTap: () => _switchToTab(EmployeeTab.earnings),
         ),
         LiquidNavItem(
@@ -534,6 +561,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           profile: profile,
           state: state,
           onOpenWork: () => _switchToTab(EmployeeTab.work),
+          desk: _desk,
+          onOpenAppointments: () => _switchToTab(EmployeeTab.earnings),
+          onStartBill: _startBillFromAppointment,
         ),
       ),
       if (_desk)
@@ -541,6 +571,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           key: const ValueKey('work'),
           child: OwnerBillingTab(
             preselectedCustomerId: _billFor,
+            appointment: _billAppointment,
             onOpenNotifications: () => _openNotifications(context),
           ),
         )
@@ -564,10 +595,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         PullToRefresh(
           key: const ValueKey('clients'),
           child: OwnerCustomersTab(
-            onStartBill: (c) {
-              setState(() => _billFor = c.id);
-              _switchToTab(EmployeeTab.work);
-            },
+            onStartBill: _startBillFor,
             onOpenNotifications: () => _openNotifications(context),
           ),
         )
@@ -599,6 +627,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         ],
         child: _EmployeeCustomersTab(profile: profile),
       ),
+      // The front desk's fourth slot (the enum keeps its old name).
+      if (_desk)
+        AppointmentsPage(
+          key: const ValueKey('appointments'),
+          onStartBill: _startBillFromAppointment,
+          onOpenNotifications: () => _openNotifications(context),
+        )
+      else
       _page(
         key: const ValueKey('earnings'),
         title: 'Earnings',
@@ -628,11 +664,19 @@ class _EmployeeDashboardTab extends ConsumerWidget {
   // know that 3 was Billing - numbering owned by another class that broke
   // silently whenever the tab list was reordered.
   final VoidCallback onOpenWork;
+  // The front desk: shortcuts to New bill and Add expense instead of a
+  // stylist's own work, clients and earnings.
+  final bool desk;
+  final VoidCallback? onOpenAppointments;
+  final void Function(Appointment)? onStartBill;
 
   const _EmployeeDashboardTab({
     required this.profile,
     required this.state,
     required this.onOpenWork,
+    this.desk = false,
+    this.onOpenAppointments,
+    this.onStartBill,
   });
 
   /// Where this employee stands against their target for the current month.
@@ -764,6 +808,9 @@ class _EmployeeDashboardTab extends ConsumerWidget {
     final isClockedIn = todayRecord != null && todayRecord.clockIn != null && todayRecord.clockOut == null;
     final shiftDone = todayRecord != null && todayRecord.clockIn != null && todayRecord.clockOut != null;
     final firstName = _displayFirstName(profile.name);
+    // Keeps the expenses notifier alive so Add expense's save can finish
+    // (it is autoDispose; a bare ref.read would drop it mid-save).
+    if (desk) ref.watch(expensesProvider);
 
     final myBills = state.bills.where((b) => b.items.any((i) => i.employeeId == profile.id)).toList()
       ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
@@ -771,7 +818,14 @@ class _EmployeeDashboardTab extends ConsumerWidget {
 
     // Stats
     final todayBills = myBills.where((b) => b.createdAt != null && _isSameDay(b.createdAt!, now)).toList();
-    final todayCustomers = todayBills.map((b) => b.customerId).toSet().length;
+    // The front desk counts everyone billed at her branch today, not her own work.
+    final todayCustomers = (desk
+            ? state.bills.where((b) =>
+                b.branchId == profile.branchId && b.createdAt != null && _isSameDay(b.createdAt!, now))
+            : todayBills)
+        .map((b) => b.customerId)
+        .toSet()
+        .length;
     var todayServices = 0;
     var todayProducts = 0;
     var todayBilled = 0.0;
@@ -918,8 +972,55 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
+          if (desk) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _buildShortcut(
+                    icon: PhosphorIconsRegular.receipt,
+                    label: 'New bill',
+                    onTap: onOpenWork,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildShortcut(
+                    icon: PhosphorIconsRegular.calendarPlus,
+                    label: 'Book',
+                    onTap: () => openAppointmentForm(context, day: DateTime.now()),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildShortcut(
+                    icon: PhosphorIconsRegular.wallet,
+                    label: 'Expense',
+                    onTap: () => showAddExpenseDialog(context, ref),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (onOpenAppointments != null && onStartBill != null) ...[
+              UpcomingAppointmentsCard(onOpenAll: onOpenAppointments!, onStartBill: onStartBill!),
+              const SizedBox(height: 14),
+            ],
+            FrontDeskToday(
+              state: state,
+              branchId: profile.branchId,
+              onOpenDues: () => openAppSubPage(
+                context,
+                title: 'Dues',
+                subtitle: 'What clients still owe, by client',
+                child: const DuesView(),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // Today's work - what this person has done so far, opening the
           // My work tab. (A "New bill" card sat here; staff don't bill.)
+          if (!desk) ...[
           InkWell(
             onTap: onOpenWork,
             borderRadius: BorderRadius.circular(16),
@@ -971,6 +1072,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
+          ],
 
           // 3. Three Stat Cards (Shift Hours, Clients, Earned Today)
           Row(
@@ -1024,6 +1126,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (!desk) ...[
               const SizedBox(width: 8),
               Expanded(
                 child: _buildMetricCard(
@@ -1043,6 +1146,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                   ),
                 ),
               ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
@@ -1054,6 +1158,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           const SizedBox(height: 14),
 
           // 6. Recent Bills Handled
+          if (!desk)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1117,6 +1222,37 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           const SizedBox(height: 88),
         ],
       ),
+    );
+  }
+
+  Widget _buildShortcut({required IconData icon, required String label, required VoidCallback onTap}) {
+    return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 72,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.borderSubtle),
+            boxShadow: AppTheme.cardShadow,
+          ),
+          // Icon over label, so three shortcuts fit side by side on a phone.
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 22, color: AppTheme.primaryBlue),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+              ),
+            ],
+          ),
+        ),
     );
   }
 

@@ -74,6 +74,7 @@ EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay}) => Emplo
       productCommissionPct: canSeePay ? e.productCommissionPct : 0,
       branchId: e.branchId,
       branchName: e.branchName,
+      role: e.role,
     );
 
 Customer customerFromFS(FSCustomer c) => Customer(

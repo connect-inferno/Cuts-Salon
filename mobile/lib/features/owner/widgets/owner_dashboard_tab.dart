@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../appointments/appointments_page.dart' show UpcomingAppointmentsCard;
+import '../../../data/appointment.dart' show Appointment;
 
 import 'needs_attention.dart' show bellCount;
 import '../../../widgets/liquid_nav_bar.dart';
@@ -8,7 +10,6 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_page_header.dart';
-import '../../../widgets/app_settings_page.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
@@ -51,6 +52,8 @@ class OwnerDashboardTab extends ConsumerWidget {
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenDues;
   final VoidCallback? onSelectBranch;
+  final VoidCallback? onOpenAppointments;
+  final void Function(Appointment)? onStartBill;
   // Which branch the header pill is pointed at; null means the whole salon.
   final String? selectedBranchId;
 
@@ -68,6 +71,8 @@ class OwnerDashboardTab extends ConsumerWidget {
     this.onOpenTeam,
     this.onOpenDues,
     this.onSelectBranch,
+    this.onOpenAppointments,
+    this.onStartBill,
     this.selectedBranchId,
   });
 
@@ -168,10 +173,6 @@ class OwnerDashboardTab extends ConsumerWidget {
                   badgeCount: bellCount(state),
                   onTap: () => onOpenNotifications?.call(),
                 ),
-                appSettingsAction(
-                  tooltip: 'Salon settings',
-                  onTap: () => onOpenSettings?.call(),
-                ),
               ],
             ),
             Expanded(child: _buildContent(context, ref, state)),
@@ -235,7 +236,18 @@ class OwnerDashboardTab extends ConsumerWidget {
       const SizedBox(height: 18),
       ..._buildSetupChecklist(state),
     ];
-    final people = [..._buildStaffToday(state), ..._buildRecentBills(state)];
+    final people = [
+      if (onOpenAppointments != null && onStartBill != null) ...[
+        UpcomingAppointmentsCard(
+          onOpenAll: onOpenAppointments!,
+          onStartBill: onStartBill!,
+          branchId: selectedBranchId,
+        ),
+        const SizedBox(height: 18),
+      ],
+      ..._buildStaffToday(state),
+      ..._buildRecentBills(state),
+    ];
     Widget column(List<Widget> children) =>
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
     return LayoutBuilder(
