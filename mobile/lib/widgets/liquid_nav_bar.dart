@@ -4,8 +4,8 @@ import '../theme.dart';
 
 /// The bottom bar shared by the owner and employee dashboards.
 ///
-/// A plain bar docked to the bottom edge: white, a hairline on top, the
-/// current tab in brand teal and the rest in grey. It used to be a floating
+/// A white pill floating above the bottom edge (Stitch redesign): hairline,
+/// one soft shadow, the current tab on a navy-tinted pill. It used to be a floating
 /// "liquid glass" capsule with a stretching, bouncing indicator, blur and a
 /// specular highlight - impressive in a demo, but it was the single most
 /// "generated-looking" thing in the app and it drew the eye away from the
@@ -55,7 +55,7 @@ class LiquidNavBar extends StatefulWidget {
   /// this as bottom padding, or its last row is permanently parked behind
   /// the capsule. Add MediaQuery's bottom padding to it on a device with a
   /// home indicator.
-  static const double barInset = 72;
+  static const double barInset = 84;
 
   const LiquidNavBar({
     super.key,
@@ -75,30 +75,71 @@ class LiquidNavBar extends StatefulWidget {
 }
 
 class _LiquidNavBarState extends State<LiquidNavBar> {
-  static const Color _active = AppTheme.primaryBlue;
-  static const Color _idle = Color(0xFF667085);
-  static const double _barHeight = 62;
+  static const Color _activeIcon = AppTheme.primaryBlue;
+  static const Color _activeLabel = AppTheme.slateDark;
+  static const Color _idle = Color(0xFF525866);
+  static const double _barHeight = 64;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: _barHeight,
-          child: Row(
-            children: [
-              for (var i = 0; i < widget.items.length; i++)
-                Expanded(
-                  child: widget.items[i] == null
-                      ? _buildCenterAction()
-                      : _buildSlot(widget.items[i]!, i == widget.selectedIndex),
-                ),
-            ],
+    // A white pill floating just above the bottom edge (the Scaffold's
+    // extendBody lets the page scroll under it, hence barInset).
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 12),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Container(
+            height: _barHeight,
+            margin: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: AppTheme.borderSubtle),
+              boxShadow: const [
+                BoxShadow(color: Color(0x140F172A), blurRadius: 20, offset: Offset(0, 6)),
+                BoxShadow(color: Color(0x0A0F172A), blurRadius: 4, offset: Offset(0, 1)),
+              ],
+            ),
+            // One grey pill behind the slots slides to the tab you pick.
+            child: LayoutBuilder(builder: (context, box) {
+              final n = widget.items.length;
+              final i = widget.selectedIndex;
+              final slot = box.maxWidth / n;
+              final show = i != null && i >= 0 && i < n && widget.items[i] != null;
+              return Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    left: (show ? i : 0) * slot + (slot - 50) / 2,
+                    top: (_barHeight - 46) / 2,
+                    width: 50,
+                    height: 30,
+                    child: AnimatedOpacity(
+                      opacity: show ? 1 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: const Color(0xFFEAEDF2), borderRadius: BorderRadius.circular(99)),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < n; i++)
+                        Expanded(
+                          child: widget.items[i] == null
+                              ? _buildCenterAction()
+                              : _buildSlot(widget.items[i]!, i == widget.selectedIndex),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            }),
           ),
         ),
       ),
@@ -106,7 +147,6 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
   }
 
   Widget _buildSlot(LiquidNavItem item, bool selected) {
-    final color = selected ? _active : _idle;
     return Semantics(
       selected: selected,
       button: true,
@@ -119,31 +159,35 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // A soft teal pill behind the current tab's icon - enough to find
-            // your place at a glance, without the old travelling capsule.
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
               decoration: BoxDecoration(
-                color: selected ? AppTheme.primaryLight : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(99),
               ),
               child: Badge(
                 isLabelVisible: item.badgeCount > 0,
-                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 12)),
+                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 11)),
                 backgroundColor: const Color(0xFFDC2626),
-                child: Icon(selected ? item.activeIcon : item.icon, size: 22, color: color),
+                child: Icon(
+                  selected ? item.activeIcon : item.icon,
+                  size: 20,
+                  color: selected ? _activeIcon : _idle,
+                ),
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               item.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
+                height: 1.15,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: color,
+                color: selected ? _activeLabel : _idle,
               ),
             ),
           ],
@@ -157,7 +201,7 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
     if (onTap == null) return const SizedBox.shrink();
     return Center(
       child: Material(
-        color: _active,
+        color: _activeIcon,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),

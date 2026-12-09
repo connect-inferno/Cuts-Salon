@@ -68,6 +68,20 @@
       ],
       "cwd": "website",
       "port": 5190
+    },
+    {
+      "name": "flutter-web-redesign",
+      "runtimeExecutable": "flutter",
+      "runtimeArgs": [
+        "run",
+        "-d",
+        "web-server",
+        "--release",
+        "--web-port=5176",
+        "--web-hostname=127.0.0.1"
+      ],
+      "cwd": ".claude/worktrees/redesign-app-ui/mobile",
+      "port": 5176
     }
   ]
 }

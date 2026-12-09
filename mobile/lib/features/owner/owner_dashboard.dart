@@ -34,7 +34,13 @@ const double kOwnerMobileBreakpoint = 900;
 // every real owner), so anyone other than that one test account would see
 // someone else's initials on their own account.
 String _ownerInitials(String? name) {
-  final initials = (name ?? '').split(' ').where((n) => n.isNotEmpty).map((n) => n[0].toUpperCase()).take(2).join();
+  final initials =
+      (name ?? '')
+          .split(' ')
+          .where((n) => n.isNotEmpty)
+          .map((n) => n[0].toUpperCase())
+          .take(2)
+          .join();
   return initials.isEmpty ? 'OW' : initials;
 }
 
@@ -113,7 +119,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     openAppSubPage(
       context,
       title: 'Services',
-      subtitle: 'Your service menu and prices',
       actions: [
         AppPageAction(
           icon: PhosphorIconsBold.plus,
@@ -125,7 +130,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               context,
               ref,
               data?.categories ?? const <ServiceCategory>[],
-              branch: data?.branches.where((b) => b.id == branch.value).firstOrNull,
+              branch:
+                  data?.branches.where((b) => b.id == branch.value).firstOrNull,
             );
           },
         ),
@@ -138,14 +144,22 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   /// The app-bar branch chooser for Services and Products (2+ branches only).
   /// Products have no "All branches": stock is counted per branch.
-  Widget _branchPicker(ValueNotifier<String?> branch, String title, {bool allowAll = true}) => Consumer(
-        builder: (context, ref, _) {
-          final branches = ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
-          if (branches.length < 2) return const SizedBox.shrink();
-          return ValueListenableBuilder<String?>(
-            valueListenable: branch,
-            builder: (context, id, _) => BranchButton(
-              label: branches.where((b) => b.id == id).firstOrNull?.name ?? 'All branches',
+  Widget _branchPicker(
+    ValueNotifier<String?> branch,
+    String title, {
+    bool allowAll = true,
+  }) => Consumer(
+    builder: (context, ref, _) {
+      final branches =
+          ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+      if (branches.length < 2) return const SizedBox.shrink();
+      return ValueListenableBuilder<String?>(
+        valueListenable: branch,
+        builder:
+            (context, id, _) => BranchButton(
+              label:
+                  branches.where((b) => b.id == id).firstOrNull?.name ??
+                  'All branches',
               tooltip: title,
               onTap: () async {
                 const all = '';
@@ -155,38 +169,31 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                   title: title,
                   items: [if (allowAll) all, ...names.keys],
                   labelOf: (id) => names[id] ?? 'All branches',
+                  selected: id ?? (allowAll ? all : null),
                   searchHint: 'Search branches',
                 );
-                if (picked != null) branch.value = names.containsKey(picked) ? picked : null;
+                if (picked != null) {
+                  branch.value = names.containsKey(picked) ? picked : null;
+                }
               },
             ),
-          );
-        },
       );
+    },
+  );
 
   /// Products - retail stock - with "Add product" in its header. Opened from
   /// the drawer and from Home's low-stock row.
   void _openProducts(BuildContext context) {
     // The branch the page shows - always one, starting at the main branch -
     // so its stock is what you see and update, and Add puts a product there.
-    final branches = ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
-    final branch = ValueNotifier<String?>(mainBranchId([for (final b in branches) (id: b.id, name: b.name)]));
+    final branches =
+        ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+    final branch = ValueNotifier<String?>(
+      mainBranchId([for (final b in branches) (id: b.id, name: b.name)]),
+    );
     openAppSubPage(
       context,
       title: 'Products',
-      subtitle: 'What you sell, and stock',
-      actions: [
-        AppPageAction(
-          icon: PhosphorIconsBold.plus,
-          label: 'Add',
-          tooltip: 'Add a product',
-          onTap: () => showAddProductDialog(
-            context,
-            ref,
-            branch: ref.read(appDataProvider).valueOrNull?.branches.where((b) => b.id == branch.value).firstOrNull,
-          ),
-        ),
-      ],
       trailing: _branchPicker(branch, 'Show the products of', allowAll: false),
       child: OwnerInventoryTab(products: true, branch: branch),
     );
@@ -194,19 +201,40 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   Widget _buildDrawer(BuildContext context, {required bool isModal}) {
     final appData = ref.watch(appDataProvider).valueOrNull;
-    final salonName = appData?.settings?.salonName ?? ref.watch(authControllerProvider).salonName ?? 'Salon';
+    final salonName =
+        appData?.settings?.salonName ??
+        ref.watch(authControllerProvider).salonName ??
+        'Salon';
     final auth = ref.watch(authControllerProvider);
-    final ownerName = appData?.employeeById(auth.userId ?? '')?.name ?? auth.name;
-    final lowStockCount = appData?.inventory.where((p) => p.isLowStock).length ?? 0;
+    final ownerName =
+        appData?.employeeById(auth.userId ?? '')?.name ?? auth.name;
+    final lowStockCount =
+        appData?.inventory.where((p) => p.isLowStock).length ?? 0;
 
-    void go(String title, String subtitle, Widget page, {List<AppPageAction> actions = const []}) {
+    void go(
+      String title,
+      String subtitle,
+      Widget page, {
+      List<AppPageAction> actions = const [],
+    }) {
       if (isModal) Navigator.pop(context);
-      openAppSubPage(context, title: title, subtitle: subtitle, actions: actions, child: page);
+      openAppSubPage(
+        context,
+        title: title,
+        subtitle: subtitle,
+        actions: actions,
+        child: page,
+      );
     }
 
     return AppDrawer(
       isModal: isModal,
       title: salonName,
+      subtitle: switch (appData?.branches.length ?? 0) {
+        0 => null,
+        1 => appData!.branches.first.name,
+        final n => '$n branches',
+      },
       userName: ownerName ?? 'Owner',
       userRole: 'Owner',
       avatarInitials: _ownerInitials(ownerName),
@@ -220,49 +248,50 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         // bar already shows them, and repeating them at the top of the menu
         // pushed what the menu is actually for below the fold.
         if (!isModal)
+          AppDrawerSection(
+            title: 'Go to',
+            items: [
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.squaresFour,
+                label: 'Home',
+                selected: _activeTab == OwnerTab.dashboard,
+                onTap: () {
+                  if (isModal) Navigator.pop(context);
+                  _switchToTab(OwnerTab.dashboard);
+                },
+              ),
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.receipt,
+                label: 'Billing',
+                selected: _activeTab == OwnerTab.billing,
+                onTap: () {
+                  if (isModal) Navigator.pop(context);
+                  _switchToTab(OwnerTab.billing);
+                },
+              ),
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.usersThree,
+                label: 'Clients',
+                selected: _activeTab == OwnerTab.clients,
+                onTap: () {
+                  if (isModal) Navigator.pop(context);
+                  _switchToTab(OwnerTab.clients);
+                },
+              ),
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.calendarDots,
+                label: 'Appointments',
+                selected: _activeTab == OwnerTab.appointments,
+                onTap: () {
+                  if (isModal) Navigator.pop(context);
+                  _switchToTab(OwnerTab.appointments);
+                },
+              ),
+            ],
+          ),
         AppDrawerSection(
-          title: 'Go to',
-          items: [
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.squaresFour,
-              label: 'Home',
-              selected: _activeTab == OwnerTab.dashboard,
-              onTap: () {
-                if (isModal) Navigator.pop(context);
-                _switchToTab(OwnerTab.dashboard);
-              },
-            ),
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.receipt,
-              label: 'Billing',
-              selected: _activeTab == OwnerTab.billing,
-              onTap: () {
-                if (isModal) Navigator.pop(context);
-                _switchToTab(OwnerTab.billing);
-              },
-            ),
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.usersThree,
-              label: 'Clients',
-              selected: _activeTab == OwnerTab.clients,
-              onTap: () {
-                if (isModal) Navigator.pop(context);
-                _switchToTab(OwnerTab.clients);
-              },
-            ),
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.calendarDots,
-              label: 'Appointments',
-              selected: _activeTab == OwnerTab.appointments,
-              onTap: () {
-                if (isModal) Navigator.pop(context);
-                _switchToTab(OwnerTab.appointments);
-              },
-            ),
-          ],
-        ),
-        AppDrawerSection(
-          title: 'Operations',
+          // Attendance is on Home and in Team, so the menu holds the rest.
+          title: 'Salon',
           items: [
             AppDrawerItem(
               icon: PhosphorIconsRegular.identificationBadge,
@@ -280,9 +309,16 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             // top of this screen, so they had no obvious route to their own
             // clock-in at all.
             AppDrawerItem(
-              icon: PhosphorIconsRegular.calendarCheck,
-              label: 'Attendance',
-              onTap: () => go('Attendance', "Your shift, and today's roster", const OwnerAttendanceTab()),
+              icon: PhosphorIconsRegular.chartLineUp,
+              label: 'Reports',
+              onTap:
+                  () => go(
+                    'Reports',
+                    '',
+                    OwnerReportsTab(
+                      onStartBill: (c) => _startBillFromReports(context, c),
+                    ),
+                  ),
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.scissors,
@@ -305,47 +341,42 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             AppDrawerItem(
               icon: PhosphorIconsRegular.ticket,
               label: 'Packages',
-              onTap: () => go(
-                'Packages',
-                'Prepaid credit for clients',
-                const OwnerPackagesPage(),
-                actions: [
-                  AppPageAction(
-                    icon: PhosphorIconsBold.plus,
-                    label: 'Sell',
-                    tooltip: 'Sell a package',
-                    onTap: () => showSellPackageDialog(context, ref),
-                  ),
-                ],
-              ),
+              onTap: () {
+                if (isModal) Navigator.pop(context);
+                openAppSubPage(
+                  context,
+                  title: 'Packages',
+                  child: const OwnerPackagesPage(),
+                );
+              },
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.wallet,
               label: 'Expenses',
-              onTap: () => go(
-                'Expenses',
-                'Rent, bills and other costs',
-                const OwnerExpensesTab(),
-                actions: [
-                  AppPageAction(
-                    icon: PhosphorIconsBold.plus,
-                    label: 'Add',
-                    tooltip: 'Add expense',
-                    onTap: () => showAddExpenseDialog(context, ref),
+              onTap:
+                  () => go(
+                    'Expenses',
+                    'Rent, bills and other costs',
+                    const OwnerExpensesTab(),
+                    actions: [
+                      AppPageAction(
+                        icon: PhosphorIconsBold.plus,
+                        label: 'Add',
+                        tooltip: 'Add expense',
+                        onTap: () => showAddExpenseDialog(context, ref),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.chartLineUp,
-              label: 'Reports',
-              onTap: () => go('Reports', 'Takings, profit, team, clients and stock - month by month',
-                  OwnerReportsTab(onStartBill: (c) => _startBillFromReports(context, c))),
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.whatsappLogo,
               label: 'WhatsApp',
-              onTap: () => go('WhatsApp', 'Automatic messages to clients', const OwnerWhatsAppPage()),
+              onTap:
+                  () => go(
+                    'WhatsApp',
+                    'Automatic messages to clients',
+                    const OwnerWhatsAppPage(),
+                  ),
             ),
           ],
         ),
@@ -367,8 +398,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       selectedIndex: _activeTab == OwnerTab.team ? null : _activeTab.index,
       items: [
         LiquidNavItem(
-          icon: PhosphorIconsRegular.squaresFour,
-          activeIcon: PhosphorIconsFill.squaresFour,
+          icon: PhosphorIconsRegular.house,
+          activeIcon: PhosphorIconsFill.house,
           label: 'Home',
           onTap: () => _switchToTab(OwnerTab.dashboard),
         ),
@@ -387,7 +418,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         LiquidNavItem(
           icon: PhosphorIconsRegular.calendarDots,
           activeIcon: PhosphorIconsFill.calendarDots,
-          label: 'Appointments',
+          label: 'Book',
           onTap: () => _switchToTab(OwnerTab.appointments),
         ),
         LiquidNavItem(
@@ -411,66 +442,166 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   // the tap, so it looked like a branch picker while selecting nothing - the
   // header then always showed branches.first regardless of what you chose.
   void _showBranchSelector(BuildContext context, List<dynamic> branches) {
-    showModalBottomSheet(
+    Widget branchRow({
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required bool selected,
+      required VoidCallback onTap,
+    }) =>
+        InkWell(
+          onTap: onTap,
+          child: Container(
+            color: selected ? AppTheme.primaryLight.withValues(alpha: 0.45) : null,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: selected ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 18,
+                    color: selected ? AppTheme.primaryBlue : AppTheme.slateDark,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: AppTheme.slateDark,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected) ...[
+                  const SizedBox(width: 10),
+                  const Icon(PhosphorIconsBold.check, size: 17, color: AppTheme.primaryBlue),
+                ],
+              ],
+            ),
+          ),
+        );
+
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
+        final rows = <Widget>[
+          if (branches.isEmpty)
+            branchRow(
+              icon: PhosphorIconsRegular.storefront,
+              title: 'Main Branch',
+              subtitle: 'No branches set up yet - add one from the menu',
+              selected: true,
+              onTap: () => Navigator.pop(ctx),
+            )
+          else ...[
+            branchRow(
+              icon: PhosphorIconsRegular.storefront,
+              title: 'All branches',
+              subtitle: 'Salon-wide totals',
+              selected: _selectedBranchId == null,
+              onTap: () {
+                setState(() => _selectedBranchId = null);
+                Navigator.pop(ctx);
+              },
+            ),
+            for (final b in branches)
+              branchRow(
+                icon: PhosphorIconsRegular.mapPin,
+                title: b.name,
+                subtitle: b.address?.isNotEmpty == true
+                    ? '${b.address}'.trim()
+                    : (b.active ? 'Active branch' : 'Deactivated'),
+                selected: _selectedBranchId == b.id,
+                onTap: () {
+                  setState(() => _selectedBranchId = b.id);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ];
+
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.72),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Select Branch',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (branches.isEmpty)
-                  ListTile(
-                    leading: const Icon(PhosphorIconsFill.mapPin, color: AppTheme.primaryBlue),
-                    title: const Text('Main Branch', style: TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: const Text('No branches set up yet - add one from the menu'),
-                    trailing: const Icon(PhosphorIconsBold.check, color: AppTheme.primaryBlue),
-                    onTap: () => Navigator.pop(ctx),
-                  )
-                else ...[
-                  ListTile(
-                    leading: const Icon(PhosphorIconsFill.buildings, color: AppTheme.primaryBlue),
-                    title: const Text('All Branches', style: TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: const Text('Salon-wide totals'),
-                    trailing: _selectedBranchId == null
-                        ? const Icon(PhosphorIconsBold.check, color: AppTheme.primaryBlue)
-                        : null,
-                    onTap: () {
-                      setState(() => _selectedBranchId = null);
-                      Navigator.pop(ctx);
-                    },
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Select branch',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                        ),
+                      ),
+                      Material(
+                        color: const Color(0xFFF1F2F4),
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => Navigator.pop(ctx),
+                          child: const SizedBox(
+                            width: 34,
+                            height: 34,
+                            child: Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateDark),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  for (final b in branches)
-                    ListTile(
-                      leading: const Icon(PhosphorIconsFill.mapPin, color: AppTheme.primaryBlue),
-                      title: Text(b.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(b.address?.isNotEmpty == true
-                          ? b.address
-                          : (b.active ? 'Active branch' : 'Deactivated')),
-                      trailing: _selectedBranchId == b.id
-                          ? const Icon(PhosphorIconsBold.check, color: AppTheme.primaryBlue)
-                          : null,
-                      onTap: () {
-                        setState(() => _selectedBranchId = b.id);
-                        Navigator.pop(ctx);
-                      },
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < rows.length; i++) ...[
+                          if (i > 0) const Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.borderSubtle),
+                          rows[i],
+                        ],
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -491,7 +622,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   void _showProfileMenu(BuildContext context, String salonName) {
     openAppSubPage(
       context,
-      title: 'My Profile',
+      title: 'Profile',
       subtitle: salonName,
       child: const OwnerProfileView(),
     );
@@ -526,31 +657,34 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   /// went with staff billing, since an approved discount only ever applied
   /// to a bill a stylist made.)
   void _openNotifications(BuildContext context) {
-    final payments = ref.read(appDataProvider).valueOrNull?.pendingPaymentRequestCount ?? 0;
+    final payments =
+        ref.read(appDataProvider).valueOrNull?.pendingPaymentRequestCount ?? 0;
     openAppSubPage(
       context,
       title: 'Notifications',
-      subtitle: payments > 0
-          ? '$payments payment${payments == 1 ? '' : 's'} waiting for you to confirm'
-          : 'No payments waiting to confirm',
+      subtitle:
+          payments > 0
+              ? '$payments payment${payments == 1 ? '' : 's'} waiting for you to confirm'
+              : 'No payments waiting to confirm',
       child: OwnerPaymentRequestsView(
         header: NeedsAttentionCard(
-          onOpen: (kind) => switch (kind) {
-            AttentionKind.dues => _openDues(context),
-            AttentionKind.lowStock => _openProducts(context),
-            AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
-          },
+          onOpen:
+              (kind) => switch (kind) {
+                AttentionKind.dues => _openDues(context),
+                AttentionKind.lowStock => _openProducts(context),
+                AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
+              },
         ),
       ),
     );
   }
 
   void _openDues(BuildContext context) => openAppSubPage(
-        context,
-        title: 'Dues',
-        subtitle: 'What clients still owe, by client',
-        child: const DuesView(),
-      );
+    context,
+    title: 'Dues',
+    subtitle: 'What clients still owe, by client',
+    child: const DuesView(),
+  );
 
   // ─── Shell ────────────────────────────────────────────────────────────
 
@@ -559,7 +693,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     final isMobile = MediaQuery.of(context).size.width < kOwnerMobileBreakpoint;
 
     final appData = ref.watch(appDataProvider).valueOrNull;
-    final salonName = appData?.settings?.salonName ?? ref.watch(authControllerProvider).salonName ?? 'Salon';
+    final salonName =
+        appData?.settings?.salonName ??
+        ref.watch(authControllerProvider).salonName ??
+        'Salon';
     final branches = appData?.branches ?? [];
 
     return Scaffold(
@@ -572,45 +709,61 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       bottomNavigationBar: isMobile ? Builder(builder: _buildNavBar) : null,
       body: SafeArea(
         bottom: !isMobile,
-        child: isMobile
-            // No bottom padding here on purpose: the page is meant to run
-            // under the glass bar and be visible through it. Each tab's own
-            // scrollable carries LiquidNavBar.barInset instead, so content
-            // passes beneath the capsule while scrolling but the last row
-            // still comes to rest clear of it.
-            ? PageView(
-                controller: _pageController,
-                // Tabs change from the bar only. Swiping the page sideways
-                // used to flip to the next tab, which fired by accident while
-                // scrolling the horizontal filter-chip rows on every list.
-                physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (index) {
-                  setState(() => _activeTab = OwnerTab.values[index]);
-                },
-                // Each tab can be pulled down to reload (PullToRefresh).
-                children: [
-                  for (final page in _buildPages(context, salonName, branches))
-                    PullToRefresh(key: page.key, child: page),
-                ],
-              )
-            : Row(
-                children: [
-                  _buildDrawer(context, isModal: false),
-                  Expanded(
-                    child: AppPageSwitcher(
-                      child: Builder(builder: (context) {
-                        final page = _buildPages(context, salonName, branches)[_activeTab.index];
-                        return PullToRefresh(key: page.key, child: page);
-                      }),
+        child:
+            isMobile
+                // No bottom padding here on purpose: the page is meant to run
+                // under the glass bar and be visible through it. Each tab's own
+                // scrollable carries LiquidNavBar.barInset instead, so content
+                // passes beneath the capsule while scrolling but the last row
+                // still comes to rest clear of it.
+                ? PageView(
+                  controller: _pageController,
+                  // Tabs change from the bar only. Swiping the page sideways
+                  // used to flip to the next tab, which fired by accident while
+                  // scrolling the horizontal filter-chip rows on every list.
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (index) {
+                    setState(() => _activeTab = OwnerTab.values[index]);
+                  },
+                  // Each tab can be pulled down to reload (PullToRefresh).
+                  children: [
+                    for (final page in _buildPages(
+                      context,
+                      salonName,
+                      branches,
+                    ))
+                      PullToRefresh(key: page.key, child: page),
+                  ],
+                )
+                : Row(
+                  children: [
+                    _buildDrawer(context, isModal: false),
+                    Expanded(
+                      child: AppPageSwitcher(
+                        child: Builder(
+                          builder: (context) {
+                            final page =
+                                _buildPages(
+                                  context,
+                                  salonName,
+                                  branches,
+                                )[_activeTab.index];
+                            return PullToRefresh(key: page.key, child: page);
+                          },
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
       ),
     );
   }
 
-  List<Widget> _buildPages(BuildContext context, String salonName, List<dynamic> branches) {
+  List<Widget> _buildPages(
+    BuildContext context,
+    String salonName,
+    List<dynamic> branches,
+  ) {
     return [
       OwnerDashboardTab(
         key: const ValueKey('dashboard'),
@@ -618,23 +771,28 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         // Attendance is a section of Team's settings, but it's also a daily
         // job, so Home keeps a one-tap route straight into it rather than
         // making the owner go Team -> gear -> Attendance every morning.
-        onOpenAttendance: () => openAppSubPage(
-          context,
-          title: 'Attendance',
-          subtitle: 'Today\'s clock-ins and shifts',
-          child: const OwnerAttendanceTab(),
-        ),
+        onOpenAttendance:
+            () => openAppSubPage(
+              context,
+              title: 'Attendance',
+              subtitle: 'Today\'s clock-ins and shifts',
+              child: const OwnerAttendanceTab(),
+            ),
         onOpenClients: () => _switchToTab(OwnerTab.clients),
         onOpenServices: () => _openServices(context),
         onOpenProducts: () => _openProducts(context),
         onOpenTeam: () => _switchToTab(OwnerTab.team),
         onOpenDues: () => _openDues(context),
-        onOpenReports: () => openAppSubPage(
-          context,
-          title: 'Reports',
-          subtitle: 'Takings, profit, team, clients and stock - month by month',
-          child: OwnerReportsTab(onStartBill: (c) => _startBillFromReports(context, c)),
-        ),
+        onOpenReports:
+            () => openAppSubPage(
+              context,
+              title: 'Reports',
+              subtitle:
+                  'Takings, profit, team, clients and stock - month by month',
+              child: OwnerReportsTab(
+                onStartBill: (c) => _startBillFromReports(context, c),
+              ),
+            ),
         onOpenNotifications: () => _openNotifications(context),
         onOpenProfile: () => _showProfileMenu(context, salonName),
         onOpenSettings: () => openOwnerBusinessSettings(context),
@@ -644,7 +802,9 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         // Drop the selection if that branch has since disappeared, so the
         // header can't keep pointing at a branch that no longer loads.
         selectedBranchId:
-            branches.any((b) => b.id == _selectedBranchId) ? _selectedBranchId : null,
+            branches.any((b) => b.id == _selectedBranchId)
+                ? _selectedBranchId
+                : null,
       ),
       OwnerBillingTab(
         key: const ValueKey('billing'),
@@ -661,7 +821,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         key: const ValueKey('appointments'),
         onStartBill: _startBillFromAppointment,
         onOpenNotifications: () => _openNotifications(context),
-        notificationCount: switch (ref.watch(appDataProvider).valueOrNull) { final d? => bellCount(d), null => 0 },
+        notificationCount: switch (ref.watch(appDataProvider).valueOrNull) {
+          final d? => bellCount(d),
+          null => 0,
+        },
       ),
       OwnerEmployeesTab(
         key: const ValueKey('team'),

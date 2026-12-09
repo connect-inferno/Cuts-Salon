@@ -56,10 +56,17 @@ class AppPageHeader extends StatelessWidget {
   /// switch. Kept out of [actions] because it shows a value, not an icon.
   final Widget? trailing;
 
+  /// A small control under the title and subtitle - Home's branch pill.
+  final Widget? below;
+
   /// Draws the hairline under the header. Pages that scroll their own
   /// content under a pinned header want it; pages where the header is the
   /// first item of a scroll view generally don't.
   final bool showDivider;
+
+  /// The band's colour. Home sits its header on the page's own grey, as the
+  /// design has it, so the greeting doesn't read as a separate white bar.
+  final Color color;
 
   const AppPageHeader({
     super.key,
@@ -69,7 +76,9 @@ class AppPageHeader extends StatelessWidget {
     this.onLeadingTap,
     this.actions = const [],
     this.trailing,
+    this.below,
     this.showDivider = true,
+    this.color = Colors.white,
   // Normally two (bell + gear). Owner Home carries four - its payment and
   // review QR buttons sit beside them - which still leaves its short title
   // room on a 320px phone. Anything beyond that belongs in the gear sheet.
@@ -79,7 +88,7 @@ class AppPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: color,
         border: showDivider
             ? const Border(bottom: BorderSide(color: AppTheme.borderSubtle, width: 1))
             : null,
@@ -89,6 +98,9 @@ class AppPageHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
           child: Row(
+            // With a line under the title (Home's branch chip), the icons
+            // stay level with the title instead of floating mid-block.
+            crossAxisAlignment: below != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
               _buildLeading(context),
               const SizedBox(width: 10),
@@ -121,6 +133,7 @@ class AppPageHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                    if (below != null) ...[const SizedBox(height: 6), below!],
                   ],
                 ),
               ),
@@ -180,20 +193,20 @@ class _AppHeaderIconButton extends StatelessWidget {
           message: action.tooltip,
           child: Material(
             color: AppTheme.primaryBlue,
-            borderRadius: BorderRadius.circular(12),
+            shape: const StadiumBorder(),
             child: InkWell(
               onTap: action.onTap,
-              borderRadius: BorderRadius.circular(12),
+              customBorder: const StadiumBorder(),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(action.icon, size: 15, color: Colors.white),
-                    const SizedBox(width: 6),
+                    Icon(action.icon, size: 13, color: Colors.white),
+                    const SizedBox(width: 5),
                     Text(
                       label,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
                     ),
                   ],
                 ),

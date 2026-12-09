@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/staff_advance.dart';
 import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -2257,6 +2258,22 @@ class SalonFirestore {
     final snap = await db.collection('appointments').where('customerId', isEqualTo: customerId).get();
     return [for (final d in snap.docs) Appointment.fromMap(d.id, d.data())];
   }
+
+  /// Salary advances, newest first; pass the filter the caller's role needs.
+  Stream<List<StaffAdvance>> watchStaffAdvances({String? branchId, String? employeeId}) {
+    Query<Map<String, dynamic>> q = db.collection('staffAdvances');
+    if (branchId != null) q = q.where('branchId', isEqualTo: branchId);
+    if (employeeId != null) q = q.where('employeeId', isEqualTo: employeeId);
+    // shortcut: newest 500 not guaranteed past 500 entries; add orderBy + an index then.
+    return q.limit(500).snapshots().map((snap) {
+      final list = [for (final d in snap.docs) StaffAdvance.fromMap(d.id, d.data())];
+      // Sorted here, not in the query, so no composite index is needed.
+      list.sort((a, b) => (b.createdAt ?? DateTime(9999)).compareTo(a.createdAt ?? DateTime(9999)));
+      return list;
+    });
+  }
+
+  Future<void> addStaffAdvance(StaffAdvance a) => db.collection('staffAdvances').add(a.toMap());
 
   Future<void> saveAppointment(Appointment a) => a.id.isEmpty
       ? db.collection('appointments').add(a.toMap())

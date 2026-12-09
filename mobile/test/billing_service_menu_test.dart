@@ -6,7 +6,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/data/app_data.dart';
@@ -151,7 +150,7 @@ Future<void> _openPicker(WidgetTester tester) async {
 }
 
 Future<void> _done(WidgetTester tester) async {
-  await tester.tap(find.text('Done'));
+  await tester.tap(find.byKey(const Key('pickerDone')));
   await tester.pumpAndSettle();
 }
 
@@ -162,7 +161,7 @@ void main() {
       expect(find.text('Add services'), findsOneWidget);
       expect(find.text('Mens Cut'), findsNothing);
       expect(find.text('Cut with Wash'), findsNothing);
-      expect(find.text('Payment Method'), findsNothing);
+      expect(find.text('Payment'), findsNothing);
     });
 
     testWidgets("an appointment's Start bill fills in client, stylist and services", (tester) async {
@@ -183,7 +182,7 @@ void main() {
       expect(find.text('Ravi'), findsOneWidget);
       expect(find.text('Mens Cut'), findsOneWidget);
       expect(find.text('Fruit Facial'), findsOneWidget);
-      expect(find.text('Payment Method'), findsOneWidget);
+      expect(find.text('Payment'), findsOneWidget);
     });
 
     testWidgets('a booking split between stylists bills each line to its own', (tester) async {
@@ -230,7 +229,7 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('addProducts')));
       await tester.tap(find.byKey(const Key('addProducts')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(PhosphorIconsBold.plus).last);
+      await tester.tap(find.text('Add').first);
       await tester.pumpAndSettle();
       await _done(tester);
       await tester.ensureVisible(find.byKey(const Key('lineStaff_p')));
@@ -261,8 +260,8 @@ void main() {
       await tester.pumpAndSettle();
       await _done(tester);
       expect(find.text('Mens Cut'), findsOneWidget);
-      expect(find.text('Payment Method'), findsOneWidget);
-      expect(find.text('Total Amount'), findsOneWidget);
+      expect(find.text('Payment'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
     });
 
     testWidgets('a line can be taken off the bill', (tester) async {
@@ -274,7 +273,7 @@ void main() {
       await tester.tap(find.byTooltip('Remove Mens Cut'));
       await tester.pumpAndSettle();
       expect(find.text('Mens Cut'), findsNothing);
-      expect(find.text('Payment Method'), findsNothing);
+      expect(find.text('Payment'), findsNothing);
     });
 
     testWidgets('leaving by the back arrow keeps what was picked', (tester) async {
@@ -293,14 +292,17 @@ void main() {
       await tester.tap(find.text('Mens Cut'));
       await tester.pumpAndSettle();
       await _done(tester);
-      await tester.ensureVisible(find.text('10%'));
+      await tester.ensureVisible(find.text('%'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('10%'));
+      await tester.tap(find.text('%'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('discountValue')), '10');
       await tester.pumpAndSettle();
       expect(find.textContaining('10% (₹30 off)'), findsOneWidget);
-      await tester.tap(find.byTooltip('More discount'));
+      // Over 25% is capped at 25, as before.
+      await tester.enterText(find.byKey(const Key('discountValue')), '40');
       await tester.pumpAndSettle();
-      expect(find.text('11%'), findsOneWidget);
+      expect(find.textContaining('25% ('), findsOneWidget);
     });
   });
 
@@ -316,7 +318,7 @@ void main() {
     testWidgets('come last, after payment and discount', (tester) async {
       await billWithCut(tester);
       expect(
-        tester.getTopLeft(find.text('Total Amount')).dy,
+        tester.getTopLeft(find.text('Total')).dy,
         greaterThan(tester.getTopLeft(find.text('Discount')).dy),
       );
     });
@@ -328,10 +330,8 @@ void main() {
       await tester.pumpAndSettle();
       await _done(tester);
       // ₹300 at 18%: ₹54 tax, as ₹27 + ₹27.
-      expect(find.text('CGST (9%)'), findsOneWidget);
-      expect(find.text('SGST (9%)'), findsOneWidget);
-      expect(find.text('₹27'), findsNWidgets(2));
-      expect(find.textContaining('GST (18%)'), findsNothing);
+      expect(find.text('GST 18% (CGST 9% + SGST 9%)'), findsOneWidget);
+      expect(find.text('₹54'), findsOneWidget);
     });
 
     testWidgets('an ordinary bill has nothing to split', (tester) async {
@@ -342,27 +342,27 @@ void main() {
 
     testWidgets('pay later with nothing typed owes the whole bill', (tester) async {
       await billWithCut(tester);
-      await tester.tap(find.text('Split / later'));
+      await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       expect(find.text('Paying now'), findsOneWidget);
       expect(find.text('Still owed'), findsOneWidget);
-      expect(find.text('Paying now, ₹300 owed'), findsOneWidget);
+      expect(find.text('₹300'), findsWidgets);
     });
 
     testWidgets('part payment splits the total, and the bottom bar follows', (tester) async {
       await billWithCut(tester);
-      await tester.tap(find.text('Split / later'));
+      await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '100');
       await tester.pumpAndSettle();
-      expect(find.text('Paying now, ₹200 owed'), findsOneWidget);
+      expect(find.text('Still owed'), findsOneWidget);
       expect(find.text('₹100'), findsWidgets);
       expect(find.text('₹200'), findsOneWidget);
     });
 
     testWidgets('cash and UPI together can pay the whole bill', (tester) async {
       await billWithCut(tester);
-      await tester.tap(find.text('Split / later'));
+      await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '200');
       await tester.enterText(find.byKey(const Key('splitUpi')), '100');
@@ -373,7 +373,7 @@ void main() {
 
     testWidgets('cash and UPI can leave some owed', (tester) async {
       await billWithCut(tester);
-      await tester.tap(find.text('Split / later'));
+      await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '100');
       await tester.enterText(find.byKey(const Key('splitUpi')), '50');
@@ -383,7 +383,7 @@ void main() {
 
     testWidgets('typing more than the bill pays it all, owing nothing', (tester) async {
       await billWithCut(tester);
-      await tester.tap(find.text('Split / later'));
+      await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '999');
       await tester.pumpAndSettle();
@@ -441,11 +441,10 @@ void main() {
       await _pump(tester, _data(bills: [bill]));
       await _openPicker(tester);
       expect(find.text('Popular'), findsOneWidget);
-      expect(find.text('Most billed'), findsOneWidget);
       expect(find.text('Fruit Facial'), findsOneWidget);
     });
 
-    testWidgets('a popular service goes on the bill in one tap, and off in another', (tester) async {
+    testWidgets('a popular service goes on the bill in one tap and leaves the row', (tester) async {
       final bill = Bill(
         id: 'b',
         invoiceNumber: 'INV',
@@ -466,10 +465,9 @@ void main() {
       expect(find.byKey(const Key('popularServices')), findsOneWidget);
       await tester.tap(find.byKey(const Key('popular_3')));
       await tester.pumpAndSettle();
-      expect(find.text('Fruit Facial'), findsNWidgets(2)); // the chip and the bill line
-      await tester.tap(find.byKey(const Key('popular_3')));
-      await tester.pumpAndSettle();
-      expect(find.text('Fruit Facial'), findsOneWidget); // just the chip again
+      // The bill line only: a picked service leaves the Popular row.
+      expect(find.text('Fruit Facial'), findsOneWidget);
+      expect(find.byKey(const Key('popular_3')), findsNothing);
     });
 
     testWidgets('no popular bar before the salon has bills', (tester) async {
@@ -483,7 +481,7 @@ void main() {
       await tester.tap(find.text('Mens Cut'));
       await tester.pumpAndSettle();
       expect(find.text('1'), findsOneWidget);
-      expect(find.text('1 item added'), findsOneWidget);
+      expect(find.text('Done · 1 selected'), findsOneWidget);
     });
 
     testWidgets('Gents hides Ladies services and keeps ones for both', (tester) async {
@@ -549,7 +547,7 @@ void main() {
       await _pump(tester, _data(inventory: [gel]), size: const Size(320, 640));
       await tester.tap(find.byKey(const Key('addProducts')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(PhosphorIconsBold.plus).last);
+      await tester.tap(find.text('Add').first);
       await tester.pumpAndSettle();
       await _done(tester);
       Text qty() => tester.widget<Text>(find.byKey(const Key('qty_p')));
@@ -581,7 +579,7 @@ void main() {
       await _pump(tester, _data(inventory: [gel]), size: const Size(320, 640));
       await tester.tap(find.byKey(const Key('addProducts')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(PhosphorIconsBold.plus).last);
+      await tester.tap(find.text('Add').first);
       await tester.pumpAndSettle();
       await _done(tester);
       await tester.tap(find.byTooltip('Change price of Hair Gel for this bill'));
@@ -635,7 +633,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.text('Nothing added yet'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
     });
 
     testWidgets('any amount can be typed', (tester) async {
@@ -681,7 +679,7 @@ void main() {
       expect(find.text('Paid from package'), findsOneWidget);
       expect(find.text('-₹1,000'), findsOneWidget);
       expect(find.text('₹0'), findsWidgets);
-      expect(find.text('Payment Method'), findsNothing);
+      expect(find.text('Payment'), findsNothing);
     });
 
     testWidgets('credit short of the bill leaves the rest to pay', (tester) async {
@@ -689,7 +687,7 @@ void main() {
       await addCut(tester);
       expect(find.text('-₹400'), findsOneWidget);
       expect(find.text('₹600'), findsWidgets);
-      expect(find.text('Payment Method'), findsOneWidget);
+      expect(find.text('Payment'), findsOneWidget);
     });
 
     testWidgets('credit can be switched off for a bill', (tester) async {
@@ -698,7 +696,7 @@ void main() {
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       expect(find.text('Paid from package'), findsNothing);
-      expect(find.text('Payment Method'), findsOneWidget);
+      expect(find.text('Payment'), findsOneWidget);
     });
 
     testWidgets('expired credit is not offered', (tester) async {

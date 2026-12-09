@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../theme.dart';
-import '../../../widgets/app_page_header.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
@@ -131,53 +130,137 @@ class OwnerDashboardTab extends ConsumerWidget {
     return '₹$grouped,$last3';
   }
 
-  String _formatDate() {
-    final now = DateTime.now();
-    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final weekday = weekdays[now.weekday - 1];
-    final month = months[now.month - 1];
-    return '$weekday, $month ${now.day}';
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncData = ref.watch(appDataProvider);
 
     return asyncData.when(
-      loading: () => const AppLoadingView(),
+      loading: () => const AppLoadingView(shape: SkeletonShape.home),
       error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
       data: (state) => Container(
-        color: AppTheme.bgSubtle,
+        color: AppTheme.bgSurface,
         child: Column(
           children: [
-            // The same header every other page wears. This page used to
-            // draw two: a "salon name + branch pill + bell + avatar" bar,
-            // and then a 28px "Dashboard" title under it - so the top third
-            // of the screen was chrome before a single number appeared.
-            AppPageHeader(
-              title: 'Home',
-              subtitle: _headerSubtitle(state),
-              actions: [
-                // The two things held up to a client at the counter: pay,
-                // then review. One button with the choices in words - a bare
-                // star never said "review QR". Added and changed in Profile.
-                AppPageAction(
-                  icon: PhosphorIconsRegular.qrCode,
-                  tooltip: 'Show a QR to a client',
-                  onTap: () => _chooseQr(context),
-                ),
-                AppPageAction(
-                  icon: PhosphorIconsRegular.bell,
-                  tooltip: 'Notifications',
-                  badgeCount: bellCount(state),
-                  onTap: () => onOpenNotifications?.call(),
-                ),
-              ],
-            ),
+            _buildHomeHeader(context, ref, state),
             Expanded(child: _buildContent(context, ref, state)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildHomeHeader(BuildContext context, WidgetRef ref, AppData state) {
+    final bell = bellCount(state);
+    Widget circleBtn({
+      required IconData icon,
+      required String tip,
+      required VoidCallback onTap,
+      int badge = 0,
+    }) =>
+        Tooltip(
+          message: tip,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Material(
+                color: Colors.white,
+                shape: const CircleBorder(side: BorderSide(color: AppTheme.borderSubtle)),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Icon(icon, size: 19, color: AppTheme.slateDark),
+                  ),
+                ),
+              ),
+              if (badge > 0)
+                Positioned(
+                  top: -4,
+                  right: -2,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                    decoration: const BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$badge',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+
+    return SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 960;
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 1160 : 720),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 14, wide ? 24 : 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _greeting(ref),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.slateDark,
+                                  letterSpacing: -0.5,
+                                  height: 1.15,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _headerSubtitle(state),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        circleBtn(
+                          icon: PhosphorIconsRegular.qrCode,
+                          tip: 'Show a QR to a client',
+                          onTap: () => _chooseQr(context),
+                        ),
+                        const SizedBox(width: 8),
+                        circleBtn(
+                          icon: PhosphorIconsRegular.bell,
+                          tip: 'Notifications',
+                          badge: bell,
+                          onTap: () => onOpenNotifications?.call(),
+                        ),
+                      ],
+                    ),
+                    if (state.branches.length > 1) ...[
+                      const SizedBox(height: 12),
+                      _buildBranchSelector(state),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -211,14 +294,14 @@ class OwnerDashboardTab extends ConsumerWidget {
     );
   }
 
-  /// Date plus the scope the numbers below are for, so the header says what
-  /// you are looking at instead of leaving the branch pill to imply it.
+  /// "Glow Studio · Tue, 8 Dec".
   String _headerSubtitle(AppData state) {
-    final branches = state.branches;
-    final selected = branches.where((b) => b.id == selectedBranchId);
-    if (selected.isNotEmpty) return '${_formatDate()} · ${selected.first.name}';
-    if (branches.length > 1) return '${_formatDate()} · All branches';
-    return _formatDate();
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final now = DateTime.now();
+    final date = '${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
+    final salon = state.settings?.salonName ?? '';
+    return salon.isEmpty ? date : '$salon · $date';
   }
 
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
@@ -230,9 +313,9 @@ class OwnerDashboardTab extends ConsumerWidget {
     // mostly-zero tiles and the separate target and payments cards repeated
     // the takings card. A laptop gets two columns instead of a phone strip.
     final day = [
-      _buildGreeting(ref, state),
-      const SizedBox(height: 14),
       _buildTodaySummary(context, ref, dashboard, state),
+      const SizedBox(height: 12),
+      _buildQuickActions(),
       const SizedBox(height: 18),
       ..._buildSetupChecklist(state),
     ];
@@ -268,7 +351,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                           Expanded(flex: 5, child: column(day)),
                           const SizedBox(width: 24),
                           // Lined up with the takings card, under the greeting.
-                          Expanded(flex: 4, child: Padding(padding: const EdgeInsets.only(top: 40), child: column(people))),
+                          Expanded(flex: 4, child: column(people)),
                         ],
                       )
                     : column([...day, ...people]),
@@ -282,28 +365,41 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   // ─── Today ─────────────────────────────────────────────────────────────────
 
-  /// "Good afternoon, Amit" over the salon's name - the first line a person
-  /// reads should be about them and their salon, not the word "Home".
-  Widget _buildGreeting(WidgetRef ref, AppData state) {
+  /// "Good afternoon, Amit" - the page's title.
+  String _greeting(WidgetRef ref) {
     final hour = DateTime.now().hour;
     final part = hour < 12 ? 'Good morning' : (hour < 17 ? 'Good afternoon' : 'Good evening');
     final name = (ref.watch(authControllerProvider).name ?? '').trim().split(' ').first;
-    final salon = state.settings?.salonName ?? '';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            name.isEmpty ? part : '$part, $name',
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.4),
+    return name.isEmpty ? part : '$part, $name';
+  }
+
+  /// The two jobs this page is opened for, under the takings card.
+  Widget _buildQuickActions() {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: onOpenBilling,
+              icon: const Icon(PhosphorIconsBold.plus, size: 16),
+              label: const Text('New bill'),
+            ),
           ),
-          if (salon.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(salon, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
-          ],
-        ],
-      ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: onOpenAttendance,
+              style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
+              icon: const Icon(PhosphorIconsRegular.userCheck, size: 17),
+              label: const Text('Attendance'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -318,58 +414,57 @@ class OwnerDashboardTab extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Label and branch on one line - a decorative navy dash used to
-          // sit here, saying nothing.
           Row(
             children: [
               const Expanded(
                 child: Text("Today's takings", style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
               ),
-              if (state.branches.length > 1) _buildBranchSelector(state),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _formatCurrency(dashboard.todaySales),
-            style: const TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.slateDark,
-              letterSpacing: -1.2,
-              height: 1.15,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 6),
-          // Wraps rather than truncating - on a phone the bill count was
-          // being cut off behind "...".
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _buildDeltaPill(dashboard.todaySales, trend.length >= 2 ? trend[trend.length - 2] : 0),
               Text(
-                '$bills bill${bills == 1 ? '' : 's'}  ·  $clients client${clients == 1 ? '' : 's'}  ·  '
-                '${_formatCurrency(dashboard.weekSales)} this week',
-                style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                '$bills bill${bills == 1 ? '' : 's'} · $clients client${clients == 1 ? '' : 's'}',
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: DsCountUp(
+                  value: dashboard.todaySales,
+                  format: _formatCurrency,
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.slateDark,
+                    letterSpacing: -1.2,
+                    height: 1.15,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              _buildDeltaPill(dashboard.todaySales, trend.length >= 2 ? trend[trend.length - 2] : 0),
+            ],
+          ),
           const SizedBox(height: 14),
-          // Last 7 days' takings, today last - the shape of the week at a
-          // glance, under the one number that matters most.
+          // Last 7 days' takings, today last.
           SizedBox(
             height: 44,
             width: double.infinity,
             child: CustomPaint(painter: _SparklinePainter(trend)),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(_weekdayShort(6), style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-              const Spacer(),
-              const Text('Today', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+              for (var ago = 6; ago >= 0; ago--)
+                Text(
+                  _weekdayShort(ago)[0],
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: ago == 0 ? FontWeight.w700 : FontWeight.w400,
+                    color: ago == 0 ? AppTheme.slateDark : AppTheme.textMuted,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -378,28 +473,6 @@ class OwnerDashboardTab extends ConsumerWidget {
           _buildMoneyIn(dashboard),
           const SizedBox(height: 12),
           _buildTargetLine(context, ref, dashboard.todaySales, state.settings?.dailyRevenueTarget ?? 0),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: onOpenBilling,
-                  style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
-                  icon: const Icon(PhosphorIconsBold.receipt, size: 17),
-                  label: const Text('New bill'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onOpenAttendance,
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13)),
-                  icon: const Icon(PhosphorIconsRegular.calendarCheck, size: 17),
-                  label: const Text('Attendance'),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -455,22 +528,24 @@ class OwnerDashboardTab extends ConsumerWidget {
   Widget _buildBranchSelector(AppData state) {
     final selected = state.branches.where((b) => b.id == selectedBranchId);
     final label = selected.isNotEmpty ? selected.first.name : 'All branches';
-    return InkWell(
-      onTap: onSelectBranch,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppTheme.primaryLight,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
-            const SizedBox(width: 4),
-            const Icon(PhosphorIconsRegular.caretDown, size: 12, color: AppTheme.primaryBlue),
-          ],
+    return Material(
+      color: Colors.white,
+      shape: const StadiumBorder(side: BorderSide(color: AppTheme.borderSubtle)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onSelectBranch,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(PhosphorIconsRegular.storefront, size: 15, color: AppTheme.slateMedium),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+              const SizedBox(width: 4),
+              const Icon(PhosphorIconsRegular.caretDown, size: 12, color: AppTheme.slateLight),
+            ],
+          ),
         ),
       ),
     );
@@ -574,19 +649,57 @@ class OwnerDashboardTab extends ConsumerWidget {
   /// icon beside the number, so the card is a glance, not a screenful.
   // ─── Recent bills ─────────────────────────────────────────────────────────
 
+  Widget _homeSectionHeader(String title, String actionLabel, VoidCallback? onTap) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.slateDark,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            _seeAll(actionLabel, onTap),
+          ],
+        ),
+      );
+
+  Widget _neutralAvatar(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
+    return Container(
+      width: 38,
+      height: 38,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: Color(0xFFF1F2F4), shape: BoxShape.circle),
+      child: Text(initials, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+    );
+  }
+
+  Widget _statusBadge(String label, {required Color bg, required Color fg}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
+        child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg)),
+      );
+
   List<Widget> _buildRecentBills(AppData state) {
     final bills = [...state.bills]..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
     final recent = bills.take(4).toList();
     if (recent.isEmpty) return const [];
     return [
-      const SizedBox(height: 18),
-      DsSectionLabel('Recent bills', trailing: _seeAll('All bills', onOpenBilling)),
+      const SizedBox(height: 20),
+      _homeSectionHeader('Recent bills', 'All bills', onOpenBilling),
       DsCard(
         padding: EdgeInsets.zero,
         child: Column(
           children: [
             for (var i = 0; i < recent.length; i++) ...[
-              if (i > 0) const Divider(height: 1, indent: 66, color: AppTheme.borderSubtle),
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
               _billRow(recent[i]),
             ],
           ],
@@ -598,24 +711,54 @@ class OwnerDashboardTab extends ConsumerWidget {
   Widget _billRow(Bill bill) {
     final name = (bill.customerName?.isNotEmpty ?? false) ? bill.customerName! : 'Walk-in';
     final services = bill.itemCount;
-    return DsListRow(
-      leading: DsAvatar(name),
-      title: name,
-      subtitle: '${bill.invoiceNumber}  ·  ${billWhenLabel(bill.createdAt, DateTime.now())}'
-          '${services > 0 ? '  ·  $services item${services == 1 ? '' : 's'}' : ''}',
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
+    final detail = '${bill.invoiceNumber} · ${billWhenLabel(bill.createdAt, DateTime.now())}'
+        '${services > 0 ? ' · $services item${services == 1 ? '' : 's'}' : ''}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+      child: Row(
         children: [
-          Text(
-            _formatCurrency(bill.finalAmount),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark,
-                fontFeatures: [FontFeature.tabularFigures()]),
+          _neutralAvatar(name),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.3),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 3),
-          bill.isFullyPaid
-              ? const DsPill('Paid', color: AppTheme.accentGreen)
-              : DsPill('Due ${_formatCurrency(bill.amountDue)}', color: AppTheme.accentAmber),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _formatCurrency(bill.finalAmount),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.slateDark,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              bill.isFullyPaid
+                  ? _statusBadge('Paid', bg: const Color(0xFFECFDF5), fg: const Color(0xFF16794B))
+                  : _statusBadge('Due ${_formatCurrency(bill.amountDue)}', bg: const Color(0xFFFEF3C7), fg: const Color(0xFF92400E)),
+            ],
+          ),
         ],
       ),
     );
@@ -635,31 +778,74 @@ class OwnerDashboardTab extends ConsumerWidget {
       return null;
     }
 
+    String shortTime(DateTime? t) {
+      if (t == null) return '';
+      final local = t.toLocal();
+      final h = local.hour % 12 == 0 ? 12 : local.hour % 12;
+      final m = local.minute.toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+
     return [
       const SizedBox(height: 18),
-      DsSectionLabel('Staff today', trailing: _seeAll('Attendance', onOpenAttendance)),
+      _homeSectionHeader('Staff today', 'Attendance', onOpenAttendance),
       DsCard(
         padding: EdgeInsets.zero,
         child: Column(
           children: [
             for (var i = 0; i < staff.length && i < 6; i++) ...[
-              if (i > 0) const Divider(height: 1, indent: 66, color: AppTheme.borderSubtle),
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
               () {
                 final emp = staff[i];
                 final rec = todayFor(emp.id);
-                final pill = switch (rec?.status) {
-                  'PRESENT' => DsPill(rec?.clockIn != null ? 'In since ${_timeLabel(rec!.clockIn)}' : 'Present',
-                      color: AppTheme.accentGreen),
-                  'LATE' => DsPill(rec?.clockIn != null ? 'Late · ${_timeLabel(rec!.clockIn)}' : 'Late',
-                      color: AppTheme.accentAmber),
-                  'ABSENT' => const DsPill('Absent', color: AppTheme.accentRed),
-                  _ => const DsPill('Not in yet'),
-                };
-                return DsListRow(
-                  leading: DsAvatar(emp.name),
-                  title: emp.name,
-                  subtitle: emp.roleTitle.isNotEmpty ? emp.roleTitle : null,
-                  trailing: pill,
+                final pill = rec?.clockOut != null
+                    ? _statusBadge('Left ${_timeLabel(rec!.clockOut)}', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium)
+                    : switch (rec?.status) {
+                        'PRESENT' => _statusBadge(
+                            rec?.clockIn != null ? 'In since ${shortTime(rec!.clockIn)}' : 'Present',
+                            bg: const Color(0xFFECFDF5),
+                            fg: const Color(0xFF16794B),
+                          ),
+                        'LATE' => _statusBadge(
+                            rec?.clockIn != null ? 'Late · ${shortTime(rec!.clockIn)}' : 'Late',
+                            bg: const Color(0xFFFEF3C7),
+                            fg: const Color(0xFF92400E),
+                          ),
+                        'ABSENT' => _statusBadge('Absent', bg: const Color(0xFFFEE2E2), fg: const Color(0xFFB91C1C)),
+                        _ => _statusBadge('Not in yet', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
+                      };
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+                  child: Row(
+                    children: [
+                      _neutralAvatar(emp.name),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              emp.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                            ),
+                            if (emp.roleTitle.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                emp.roleTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      pill,
+                    ],
+                  ),
                 );
               }(),
             ],
@@ -676,8 +862,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Text(label,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
+        child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue)),
       ),
     );
   }
@@ -811,25 +996,25 @@ class OwnerDashboardTab extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            DsProgressBar(value: (actual / target).clamp(0.0, 1.0)),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     reached
                         ? 'Daily target of ${_formatCurrency(target)} reached'
-                        : '${_formatCurrency(target - actual)} to go to the ${_formatCurrency(target)} target',
+                        : '${_formatCurrency(actual)} of ${_formatCurrency(target)} daily target',
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: reached ? FontWeight.w600 : FontWeight.w500,
-                      color: reached ? AppTheme.accentGreen : AppTheme.slateMedium,
+                      fontSize: 12,
+                      fontWeight: reached ? FontWeight.w600 : FontWeight.w400,
+                      color: reached ? AppTheme.accentGreen : AppTheme.slateLight,
                     ),
                   ),
                 ),
-                const Text('Edit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
+                const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
               ],
             ),
-            const SizedBox(height: 8),
-            DsProgressBar(value: (actual / target).clamp(0.0, 1.0)),
           ],
         ),
       ),

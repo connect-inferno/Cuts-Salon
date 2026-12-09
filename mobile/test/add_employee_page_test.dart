@@ -1,8 +1,6 @@
 // Creating a staff account sets a login, a roster entry and a pay agreement
 // in one go. Two things there are worth pinning: the commission labels must
-// be readable (the dialog this replaced clipped them to "Service Com..." and
-// "Product Com...", which are the numbers that decide what someone is paid),
-// and the validation has to survive the rewrite.
+// be readable, and the password option + validation have to survive edits.
 //
 // The page only touches appDataProvider on the success path, so everything
 // below runs under a bare ProviderScope and never reaches Firestore.
@@ -10,7 +8,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/owner/widgets/add_employee_page.dart';
@@ -47,31 +44,18 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// Whether the branch chip carrying [name] is the selected one.
-///
-/// Selection is drawn as a filled storefront icon rather than any text
-/// change, so asserting on the branch name alone cannot tell a successful
-/// tap from one that missed - which is exactly what used to happen here.
-bool _branchSelected(WidgetTester tester, String name) {
-  final icon = tester.widget<Icon>(
-    find.descendant(
-      of: find.ancestor(of: find.text(name), matching: find.byType(InkWell)),
-      matching: find.byType(Icon),
-    ),
-  );
-  return icon.icon == PhosphorIconsFill.storefront;
-}
-
-Finder _inPreview(String text) => find.descendant(
-      of: find.byKey(const Key('addEmployeePreview')),
-      matching: find.text(text),
-    );
-
-Future<void> _fillRequired(WidgetTester tester, {String password = 'longenough1'}) async {
+Future<void> _fillRequired(
+  WidgetTester tester, {
+  String password = 'longenough1',
+  String? salary = '15000',
+}) async {
   await tester.enterText(find.byType(TextField).at(0), 'Jamie Davis');
-  await tester.enterText(find.byType(TextField).at(1), '9876543210');
-  await tester.enterText(find.byType(TextField).at(3), 'jamie@salon.com');
-  await tester.enterText(find.byType(TextField).at(4), password);
+  await tester.enterText(find.byType(TextField).at(1), 'jamie@salon.com');
+  await tester.enterText(find.byType(TextField).at(2), password);
+  await tester.enterText(find.byType(TextField).at(3), '9876543210');
+  if (salary != null) {
+    await tester.enterText(find.byType(TextField).at(4), salary);
+  }
   await tester.pump();
 }
 
@@ -81,88 +65,77 @@ void main() {
       testWidgets('are shown in full at ${size.width.toInt()}px', (tester) async {
         await _pump(tester, size: size);
 
-        // The whole point of the rewrite: these two were clipped to
-        // "Service Com..." / "Product Com..." in the dialog.
-        expect(find.text('Service Commission (%)'), findsOneWidget);
-        expect(find.text('Product Commission (%)'), findsOneWidget);
+        expect(find.text('Service commission %'), findsOneWidget);
+        expect(find.text('Product commission %'), findsOneWidget);
       });
     }
   });
 
-  testWidgets('groups the form into its three decisions', (tester) async {
+  testWidgets('shows all expected form fields including password', (tester) async {
     await _pump(tester);
 
-    expect(find.text('Who they are'), findsOneWidget);
-    expect(find.text('How they sign in'), findsOneWidget);
-    expect(find.text('Branch and pay'), findsOneWidget);
-  });
-
-  testWidgets('preview fills in from the name and role', (tester) async {
-    await _pump(tester);
-
-    expect(find.text('New team member'), findsOneWidget);
-    // The role field is pre-filled, so it already shows in the preview.
-    expect(_inPreview('Hair Stylist'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField).at(0), 'Jamie Davis');
-    await tester.pump();
-
-    expect(_inPreview('Jamie Davis'), findsOneWidget);
-    expect(_inPreview('JD'), findsOneWidget);
-  });
-
-  testWidgets('shows what the service rate actually pays', (tester) async {
-    await _pump(tester);
-
-    // Defaults to 15%, so a typo like 1.5 is visible as a rupee figure
-    // before the pay terms are saved.
-    expect(find.text('On ₹1,000 of services they earn ₹150'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField).at(6), '30');
-    await tester.pump();
-
-    expect(find.text('On ₹1,000 of services they earn ₹300'), findsOneWidget);
+    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Phone'), findsOneWidget);
+    expect(find.text('+91'), findsOneWidget);
+    expect(find.text('Job'), findsOneWidget);
+    expect(find.text('Stylist'), findsOneWidget);
+    expect(find.text('Receptionist'), findsOneWidget);
+    expect(find.text('Branch'), findsOneWidget);
+    expect(find.text('Base salary'), findsOneWidget);
+    expect(find.text('Receptionists bill and book for their branch only'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Add to team'), findsOneWidget);
   });
 
   group('validation', () {
     testWidgets('an empty form is rejected', (tester) async {
       await _pump(tester);
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Create Account'));
+      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.pump();
 
-      expect(
-        find.text('Name, email, and phone are required.'),
-        findsOneWidget,
-      );
+      expect(find.text('Name, email, and phone are required.'), findsOneWidget);
     });
 
     testWidgets('a short password is rejected', (tester) async {
       await _pump(tester);
       await _fillRequired(tester, password: 'short');
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Create Account'));
+      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.pump();
+
+      expect(find.text('Password must be at least 8 characters.'), findsOneWidget);
+    });
+
+    testWidgets('missing salary is rejected', (tester) async {
+      await _pump(tester);
+      await _fillRequired(tester, salary: null);
+
+      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.pump();
 
       expect(
-        find.text('Password must be at least 8 characters.'),
+        find.text('Enter their monthly base salary (0 if they are paid only commission).'),
         findsOneWidget,
       );
     });
 
-    testWidgets('the password rule reports progress as you type',
-        (tester) async {
+    testWidgets('the password rule reports progress as you type', (tester) async {
       await _pump(tester);
 
-      await tester.enterText(find.byType(TextField).at(4), 'abc');
+      await tester.enterText(find.byType(TextField).at(2), 'abc');
       await tester.pump();
       expect(find.text('5 more characters needed'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).at(4), 'abcdefg');
+      await tester.enterText(find.byType(TextField).at(2), 'abcdefg');
       await tester.pump();
       expect(find.text('1 more character needed'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).at(4), 'abcdefgh');
+      await tester.enterText(find.byType(TextField).at(2), 'abcdefgh');
       await tester.pump();
       expect(find.text('Long enough'), findsOneWidget);
     });
@@ -171,8 +144,7 @@ void main() {
   testWidgets('the password can be revealed and hidden', (tester) async {
     await _pump(tester);
 
-    TextField passwordField() =>
-        tester.widget<TextField>(find.byType(TextField).at(4));
+    TextField passwordField() => tester.widget<TextField>(find.byType(TextField).at(2));
 
     expect(passwordField().obscureText, isTrue);
     await tester.ensureVisible(find.byTooltip('Show password'));
@@ -185,19 +157,27 @@ void main() {
     expect(passwordField().obscureText, isTrue);
   });
 
-  testWidgets('choosing Receptionist says what the job can do and fills the title', (tester) async {
+  testWidgets('choosing Receptionist resets commission rates to 0', (tester) async {
     await _pump(tester);
 
-    expect(find.text('Sees their own work, attendance and pay. Does not make bills.'), findsOneWidget);
+    TextField svcField() => tester.widget<TextField>(find.byType(TextField).at(5));
+    TextField prodField() => tester.widget<TextField>(find.byType(TextField).at(6));
+
+    expect(svcField().controller?.text, '10');
+    expect(prodField().controller?.text, '5');
+
+    await tester.ensureVisible(find.text('Receptionist'));
     await tester.tap(find.text('Receptionist'));
     await tester.pump();
 
-    expect(find.textContaining('Makes bills, takes dues'), findsOneWidget);
-    // The job title box now says Receptionist, and commission starts at 0.
-    expect(find.widgetWithText(TextField, 'Receptionist'), findsOneWidget);
-    final values = tester.widgetList<TextField>(find.byType(TextField)).map((f) => f.controller?.text).toList();
-    expect(values, isNot(contains('15')));
-    expect(values.where((v) => v == '0').length, 2);
+    expect(svcField().controller?.text, '0');
+    expect(prodField().controller?.text, '0');
+
+    await tester.tap(find.text('Stylist'));
+    await tester.pump();
+
+    expect(svcField().controller?.text, '10');
+    expect(prodField().controller?.text, '5');
   });
 
   group('branch', () {
@@ -206,8 +186,7 @@ void main() {
       expect(find.text('Vishram bagh'), findsOneWidget);
     });
 
-    testWidgets('several branches are all offered and switchable',
-        (tester) async {
+    testWidgets('several branches are offered and switchable', (tester) async {
       await _pump(tester, branches: [
         _branch('b1', 'Vishram bagh'),
         _branch('b2', 'Camp'),
@@ -215,29 +194,18 @@ void main() {
       ]);
 
       expect(find.text('Vishram bagh'), findsOneWidget);
-      expect(find.text('Camp'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('addEmployeeBranch')));
+      await tester.tap(find.byKey(const Key('addEmployeeBranch')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Kothrud').last);
+      await tester.pumpAndSettle();
+
       expect(find.text('Kothrud'), findsOneWidget);
-
-      // The first branch is selected until something changes it.
-      expect(_branchSelected(tester, 'Vishram bagh'), isTrue);
-      expect(_branchSelected(tester, 'Kothrud'), isFalse);
-
-      // ensureVisible first: the third chip sits below the fold at this
-      // viewport, and tapping it blind lands outside the render tree - the
-      // tap silently does nothing and every assertion below still passes.
-      await tester.ensureVisible(find.text('Kothrud'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kothrud'));
-      await tester.pumpAndSettle();
-
-      // Selection moved, and the branches that were not tapped are intact.
-      expect(_branchSelected(tester, 'Kothrud'), isTrue);
-      expect(_branchSelected(tester, 'Vishram bagh'), isFalse);
-      expect(find.text('Vishram bagh'), findsOneWidget);
-      expect(find.text('Camp'), findsOneWidget);
     });
 
-    testWidgets('many branches wrap instead of overflowing', (tester) async {
+    testWidgets('many branches render cleanly in dropdown at 320px', (tester) async {
       await _pump(
         tester,
         size: const Size(320, 640),
@@ -246,40 +214,7 @@ void main() {
         ],
       );
 
-      expect(find.text('Branch Number 5'), findsOneWidget);
+      expect(find.text('Branch Number 0'), findsOneWidget);
     });
-  });
-
-  testWidgets('Cancel closes the page', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => Scaffold(
-                      body: AddEmployeePage(
-                        assignableBranches: [_branch('b1', 'Main')],
-                      ),
-                    ),
-                  ),
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    expect(find.text('Who they are'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Who they are'), findsNothing);
   });
 }

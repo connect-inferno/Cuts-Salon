@@ -13,8 +13,9 @@ import '../theme.dart';
 class BirthdayPicker extends StatefulWidget {
   final String? initial;
   final ValueChanged<String?> onChanged;
+  final bool compact;
 
-  const BirthdayPicker({super.key, this.initial, required this.onChanged});
+  const BirthdayPicker({super.key, this.initial, required this.onChanged, this.compact = false});
 
   @override
   State<BirthdayPicker> createState() => _BirthdayPickerState();
@@ -57,11 +58,11 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     return Row(
       children: [
         Expanded(
-          flex: 2,
+          flex: widget.compact ? 1 : 2,
           child: _dropdown<int>(
             key: const Key('birthdayDay'),
             hint: 'Day',
-            icon: PhosphorIconsRegular.cake,
+            icon: widget.compact ? null : PhosphorIconsRegular.cake,
             value: _day,
             items: [for (var d = 1; d <= maxDay; d++) DropdownMenuItem(value: d, child: Text('$d'))],
             onChanged: (d) => _set(day: d),
@@ -69,7 +70,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
         ),
         const SizedBox(width: 10),
         Expanded(
-          flex: 3,
+          flex: widget.compact ? 1 : 3,
           child: _dropdown<int>(
             key: const Key('birthdayMonth'),
             hint: 'Month',
@@ -100,29 +101,35 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     required ValueChanged<T?> onChanged,
   }) {
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: AppTheme.borderSubtle),
     );
-    return DropdownButtonFormField<T>(
-      key: key,
-      value: value,
-      items: items,
-      onChanged: onChanged,
-      isExpanded: true,
-      menuMaxHeight: 320,
-      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+    return InputDecorator(
       decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
         prefixIcon: icon == null ? null : Icon(icon, size: 18, color: AppTheme.slateLight),
         filled: true,
-        fillColor: AppTheme.bgSubtle,
+        fillColor: widget.compact ? Colors.white : AppTheme.bgSubtle,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         border: border,
         enabledBorder: border,
-        focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          key: key,
+          value: value,
+          hint: Text(
+            hint,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
+            overflow: TextOverflow.ellipsis,
+          ),
+          items: items,
+          onChanged: onChanged,
+          isExpanded: true,
+          isDense: true,
+          menuMaxHeight: 320,
+          icon: const Icon(PhosphorIconsRegular.caretDown, size: 15, color: AppTheme.slateLight),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
         ),
       ),
     );
@@ -139,8 +146,16 @@ class WhatsAppOptInTile extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final DateTime? recordedAt;
   final String? recordedBy;
+  final bool compact;
 
-  const WhatsAppOptInTile({super.key, required this.value, required this.onChanged, this.recordedAt, this.recordedBy});
+  const WhatsAppOptInTile({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.recordedAt,
+    this.recordedBy,
+    this.compact = false,
+  });
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -153,6 +168,50 @@ class WhatsAppOptInTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return InkWell(
+        key: const Key('whatsappOptIn'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Checkbox(
+                      value: value,
+                      onChanged: (v) => onChanged(v ?? false),
+                      activeColor: AppTheme.primaryBlue,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                      side: const BorderSide(color: AppTheme.borderStrong, width: 1.5),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'OK to send WhatsApp messages',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                    ),
+                  ),
+                ],
+              ),
+              if (_recordedLine != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 32, top: 2),
+                  child: Text(_recordedLine!, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return CheckboxListTile(
       key: const Key('whatsappOptIn'),
       value: value,

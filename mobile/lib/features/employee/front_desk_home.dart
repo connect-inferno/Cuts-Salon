@@ -6,7 +6,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../data/app_data.dart';
 import '../../data/attendance_labels.dart';
@@ -85,101 +84,97 @@ class FrontDeskToday extends ConsumerWidget {
     final team = state.employees.where((e) => e.active && !e.isReceptionist && e.branchId == branchId).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
 
+    const muted = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+    const figure = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Money: what came in today, and what's still owed.
+        // Money: what came in today by method, and what's still owed.
         DsCard(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Taken today', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
-                    const SizedBox(height: 2),
-                    Text(formatInr(total),
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateDark,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        )),
-                    const SizedBox(height: 2),
-                    Text(
-                      split.isEmpty
-                          ? 'No bills yet today'
-                          : split.map((e) => '${paymentMethodLabel(e.key)} ${formatInr(e.value)}').join(' · '),
-                      style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium),
-                    ),
-                  ],
+              const Text('Taken today', style: muted),
+              DsCountUp(
+                value: total.toDouble(),
+                format: formatInr,
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.slateDark,
+                  letterSpacing: -0.8,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
+              const SizedBox(height: 10),
+              const Divider(height: 1, color: AppTheme.bgMuted),
+              const SizedBox(height: 10),
+              if (split.isEmpty)
+                const Text('No bills yet today', style: muted)
+              else
+                Row(
+                  children: [
+                    for (final e in split.take(3))
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(paymentMethodLabel(e.key), style: muted),
+                            Text(formatInr(e.value), style: figure),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               if (d.owed > 0) ...[
-                const Divider(height: 1, color: AppTheme.borderSubtle),
+                const SizedBox(height: 10),
+                const Divider(height: 1, color: AppTheme.bgMuted),
                 InkWell(
                   onTap: onOpenDues,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-                      child: Row(
-                        children: [
-                          const Icon(PhosphorIconsRegular.handCoins, size: 20, color: AppTheme.accentAmber),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('${formatInr(d.owed)} to collect',
-                                    style: const TextStyle(
-                                        fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                                Text('Owed by ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
-                                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
-                              ],
-                            ),
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${formatInr(d.owed)} owed by ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentAmber),
                           ),
-                          const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
-                        ],
-                      ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ] else
+                const SizedBox(height: 8),
             ],
           ),
         ),
         if (team.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _TeamToday(team: team),
         ],
-        if (d.birthdays.isNotEmpty) ...[
-          const SizedBox(height: 14),
+        for (final c in d.birthdays) ...[
+          const SizedBox(height: 12),
           DsCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: DsSectionTitle('Birthdays today'),
-                ),
-                for (final c in d.birthdays)
-                  DsListRow(
-                    leading: DsAvatar(c.name, size: 36),
-                    title: c.name,
-                    subtitle: c.phone,
-                    showChevron: false,
-                    trailing: IconButton(
-                      tooltip: 'Wish ${c.name} on WhatsApp',
-                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, color: AppTheme.accentGreen),
-                      onPressed: () => _wish(context, c, state.settings?.salonName),
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Birthday today', style: muted),
+                      Text(c.name, style: figure),
+                    ],
                   ),
-                const SizedBox(height: 6),
+                ),
+                TextButton(
+                  onPressed: () => _wish(context, c, state.settings?.salonName),
+                  child: const Text('Wish on WhatsApp'),
+                ),
               ],
             ),
           ),
@@ -214,29 +209,31 @@ class _TeamToday extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final records = ref.watch(_teamTodayProvider(team.map((e) => e.id).join(',')));
     return DsCard(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-            child: DsSectionTitle("Who's in today"),
-          ),
-          for (final e in team)
-            DsListRow(
-              leading: DsAvatar(e.name, size: 36),
-              title: e.name,
-              subtitle: e.roleTitle.isNotEmpty ? e.roleTitle : 'Stylist',
-              showChevron: false,
-              trailing: records.when(
-                loading: () => const SizedBox(
-                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                // Rules not deployed yet, or offline: say nothing rather than guess.
-                error: (_, __) => const DsPill('Not known'),
-                data: (r) => _status(r[e.id]),
+          const Text('Team today', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+          const SizedBox(height: 4),
+          for (final (i, e) in team.indexed) ...[
+            if (i > 0) const Divider(height: 1, color: AppTheme.bgMuted),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(e.name, style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
+                  ),
+                  records.when(
+                    loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    // Rules not deployed yet, or offline: say nothing rather than guess.
+                    error: (_, __) => const DsPill('Not known'),
+                    data: (r) => _status(r[e.id]),
+                  ),
+                ],
               ),
             ),
-          const SizedBox(height: 6),
+          ],
         ],
       ),
     );

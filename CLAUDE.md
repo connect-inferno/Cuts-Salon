@@ -593,6 +593,23 @@ receptionist's `get` (never list) of her branch stylists' attendance
 records. The app already on Vercel keeps working; the app that uses them
 can merge any time after.
 
+**Staff advances (`feat/premium-redesign`) - rules deployed to
+`test-salon-ee06a` only on 2026-12-09** (250 rules tests passed first).
+Additive: the `staffAdvances` rule. Deploy to every salon
+(`scripts/deploy-salons.sh rules`) before this app reaches `main`, or the
+Advances card and the front desk's Team page error there.
+
+## Staff advances
+
+- `staffAdvances/{id}` (`lib/data/staff_advance.dart`): a salary advance -
+  employeeId, branchId (the stylist's), amount, method CASH/UPI, `paidBy`
+  /`paidByName` (who handed it over, picked in the form), `givenBy`
+  /`givenByName` (who typed it in - rules force the caller), note, server
+  `createdAt`. Never edited or deleted.
+- Owner: Advances card on each stylist's page in Team. Front desk:
+  Menu > Team (`DeskTeamPage`, her branch's stylists, advances only - no
+  pay). A stylist may read only their own. Not yet taken off payroll.
+
 ## Appointments
 
 - `appointments/{id}` (`lib/data/appointment.dart`): customerId (no client

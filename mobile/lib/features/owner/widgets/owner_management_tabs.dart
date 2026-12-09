@@ -4,6 +4,8 @@ import '../../../data/gstin.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
+import '../../../widgets/ds.dart';
+import '../../../data/branch_menu.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../widgets/async_state_views.dart';
@@ -18,8 +20,6 @@ String _formatRupees(double amount) {
   final grouped = rest.replaceAllMapped(RegExp(r'\B(?=(\d{2})+(?!\d))'), (m) => ',');
   return '₹$grouped,$last3';
 }
-
-const _kMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // --- BRANCH MANAGEMENT ---
 
@@ -192,215 +192,20 @@ class OwnerBranchTab extends StatelessWidget {
 
   /// One stat on a branch card: a quiet label line with its icon, then the
   /// number on its own line at full box width.
-  Widget _branchStatBox({
-    required String label,
-    required String value,
-    Color? valueColor,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.bgSubtle,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.bgMuted),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Label only - at a third of a phone width the little icon in
-          // front of it was what pushed "Per staff" into "Per sta...".
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.slateLight,
-            ),
-          ),
-          const SizedBox(height: 5),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-                color: valueColor ?? AppTheme.slateDark,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildBody(BuildContext context, WidgetRef ref, AppData state) {
-    final totalRevenue = state.branches.fold<double>(0, (sum, b) => sum + b.monthlyRevenue);
-    final activeCount = state.branches.where((b) => b.active).length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Row: Title & Add Branch Pill Button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // No hardcoded newline: this page is opened inside Salon
-                    // Settings, which already draws a header, so a forced
-                    // two-line title stacked a second heading under the first
-                    // and pushed the Add Branch button out of line with it.
-                    const Text(
-                      'Branches',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 19,
-                        letterSpacing: -0.4,
-                        height: 1.2,
-                        color: AppTheme.slateDark,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$activeCount active · ${_formatRupees(totalRevenue)} this month',
-                      style: const TextStyle(
-                        color: AppTheme.slateLight,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: () => _showAddBranchDialog(context, ref),
-                icon: const Icon(PhosphorIconsBold.plus, size: 14, color: Colors.white),
-                label: const Text(
-                  'Add branch',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          // All-branches total - only with more than one branch; with one it
-          // repeated that branch's own number right underneath.
-          if (state.branches.length > 1) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppTheme.bgMuted, width: 1.2),
-              boxShadow: AppTheme.cardShadow,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    PhosphorIconsFill.buildings,
-                    size: 22,
-                    color: AppTheme.primaryBlue,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'All branches this month',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateLight,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _formatRupees(totalRevenue),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
-                          color: AppTheme.slateDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.bgMuted,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '${state.branches.length} branch${state.branches.length == 1 ? '' : 'es'}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateMedium,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_kMonthNames[DateTime.now().month - 1]} ${DateTime.now().year}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          ] else
-            const SizedBox(height: 4),
-
           // Active Branches Vertical List
           if (state.branches.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 40),
               child: Center(
                 child: Text(
-                  'No branches yet. Add your first branch above.',
+                  'No branches yet. Add your first branch below.',
                   style: TextStyle(color: AppTheme.textMuted),
                 ),
               ),
@@ -416,172 +221,73 @@ class OwnerBranchTab extends StatelessWidget {
                 final branchEmployees = state.employees.where((e) => e.branchId == branch.id).toList();
                 final revenuePerEmployee = branch.employeeCount > 0 ? branch.monthlyRevenue / branch.employeeCount : 0.0;
 
-                return Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.bgMuted, width: 1.2),
-                    boxShadow: AppTheme.cardShadow,
-                  ),
+                final mainId = mainBranchId([for (final b in state.branches) (id: b.id, name: b.name)]);
+                const small = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+                Widget stat(String label, String value) => Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(label, style: small),
+                        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                      ]),
+                    );
+                // The design's branch card: name, address, phone and staff,
+                // this month's takings - plus the served / per-staff figures.
+                return DsCard(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Status Badge & Edit Pencil
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: branch.active ? const Color(0xFFDCFCE7) : AppTheme.bgMuted,
-                              borderRadius: BorderRadius.circular(8),
+                          Expanded(
+                            child: Row(children: [
+                              Flexible(
+                                child: Text(branch.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                              ),
+                              const SizedBox(width: 8),
+                              if (!branch.active)
+                                const DsPill('Inactive')
+                              else if (branch.id == mainId && state.branches.length > 1)
+                                const DsPill('Main'),
+                            ]),
+                          ),
+                          TextButton(
+                            onPressed: () => _showEditBranchDialog(context, ref, branch, branchEmployees),
+                            child: const Text('Edit'),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(branch.address?.isNotEmpty == true ? branch.address! : 'No address yet', style: small),
+                            Text(
+                              [
+                                if (branch.phone?.isNotEmpty == true) branch.phone!,
+                                '${branch.employeeCount} staff',
+                              ].join(' · '),
+                              style: small,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                            const Divider(height: 22, color: AppTheme.bgMuted),
+                            Row(
                               children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: branch.active ? const Color(0xFF16A34A) : AppTheme.textMuted,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  branch.active ? 'Active' : 'Inactive',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: branch.active ? const Color(0xFF16A34A) : AppTheme.textMuted,
-                                  ),
-                                ),
+                                const Expanded(child: Text('This month', style: TextStyle(fontSize: 13, color: AppTheme.slateMedium))),
+                                Text(_formatRupees(branch.monthlyRevenue),
+                                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                               ],
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 17, color: AppTheme.slateLight),
-                            onPressed: () => _showEditBranchDialog(context, ref, branch, branchEmployees),
-                            tooltip: 'Edit Branch',
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Branch Name
-                      Text(
-                        branch.name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateDark,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-
-                      // Location & real headcount (no fabricated "chair
-                      // occupancy" - there's no such data in this app).
-                      Row(
-                        children: [
-                          const Icon(PhosphorIconsRegular.mapPin, size: 13, color: AppTheme.slateLight),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              branch.address?.isNotEmpty == true
-                                  ? branch.address!
-                                  : 'No address yet',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.slateLight,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Monthly Revenue Row
-                      const Text(
-                        'This month',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateLight,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatRupees(branch.monthlyRevenue),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.6,
-                          color: AppTheme.slateDark,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Metrics 3-Item Row.
-                      //
-                      // Each box stacks its value over its label instead of
-                      // sitting the two beside an icon: at a third of a phone
-                      // width the horizontal version had about 40px for the
-                      // value, which is what turned "4 Stylists" into
-                      // "4 Styli..." and made the card look broken. The icon
-                      // moved onto the label line, where being clipped would
-                      // cost nothing, and the value now gets the full width.
-                      // IntrinsicHeight is what makes the stretch legal.
-                      //
-                      // A Row's cross axis is vertical, and this Row sits in
-                      // a Column inside a SingleChildScrollView, so it is
-                      // handed maxHeight: infinity. CrossAxisAlignment.stretch
-                      // then tries to size the three boxes to that infinite
-                      // height, which throws during layout and takes the whole
-                      // Branches tab down with it. main.dart logs Flutter
-                      // errors without presenting them, so this surfaced as a
-                      // silently blank tab - the header, the pills and the
-                      // "3 branches" line rendered, and everything below them
-                      // was empty - rather than as a red error overlay.
-                      //
-                      // IntrinsicHeight bounds the cross axis to the tallest
-                      // box, which is the equal heights the stretch wanted.
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                          Expanded(
-                            child: _branchStatBox(
-                              // "Served here", not "belong here" - the client
-                              // directory is shared by every branch, so this
-                              // counts distinct clients billed at this one.
-                              label: 'Served',
-                              value: '${branch.customerCount}',
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _branchStatBox(
-                              label: 'Staff',
-                              value: '${branch.employeeCount}',
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _branchStatBox(
-                              label: 'Per staff',
-                              // A dash, not "₹0", when nobody is assigned -
-                              // zero staff isn't zero takings per person.
-                              value: branch.employeeCount > 0 ? _formatRupees(revenuePerEmployee) : '-',
-                              valueColor: AppTheme.primaryBlue,
-                            ),
-                          ),
+                            const SizedBox(height: 10),
+                            Row(children: [
+                              // "Served here": the client list is shared, so this
+                              // counts distinct clients billed at this branch.
+                              stat('Served', '${branch.customerCount}'),
+                              stat('Staff', '${branch.employeeCount}'),
+                              // A dash, not "₹0", when nobody is assigned.
+                              stat('Per staff', branch.employeeCount > 0 ? _formatRupees(revenuePerEmployee) : '-'),
+                            ]),
                           ],
                         ),
                       ),
@@ -590,6 +296,12 @@ class OwnerBranchTab extends StatelessWidget {
                 );
               },
             ),
+          const SizedBox(height: 14),
+          OutlinedButton(
+            onPressed: () => _showAddBranchDialog(context, ref),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: const Text('+ Add branch'),
+          ),
 
           // Bottom Spacing for floating navbar
           const SizedBox(height: 32),
@@ -784,7 +496,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
         final asyncData = ref.watch(appDataProvider);
 
         return asyncData.when(
-          loading: () => const AppLoadingView(),
+          loading: () => const AppLoadingView(shape: SkeletonShape.form),
           error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
           data: (state) {
             return Align(
@@ -798,57 +510,19 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Salon Business Configuration Card
+                  // Section cards, as the design has them: Salon, Tax, Staff,
+                  // Clients - then Save.
                   Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppTheme.bgMuted, width: 1.2),
-                      boxShadow: AppTheme.cardShadow,
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppTheme.primaryLight,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(PhosphorIconsFill.slidersHorizontal, size: 16, color: AppTheme.primaryBlue),
-                            ),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Salon details',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14,
-                                      color: AppTheme.slateDark,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Printed on bills. GST and the late-day pay cut are set here too.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.slateLight,
-                                      fontWeight: FontWeight.w400,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-
+                        DsCard(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Salon', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                              const SizedBox(height: 12),
                         // BUSINESS TRADING NAME
                         const Text(
                           'Salon name',
@@ -910,6 +584,17 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                         ),
                         const SizedBox(height: 16),
 
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        DsCard(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Tax', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                              const SizedBox(height: 12),
                         // The GSTIN comes first: GST can only be charged by a
                         // GST-registered salon, so the switch below needs it.
                         const Text(
@@ -976,11 +661,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                         ),
                         const SizedBox(height: 16),
 
-                        // GST Rate & Late Attendance Penalty Row
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
+                        Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
@@ -1008,10 +689,18 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        DsCard(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Staff', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                              const SizedBox(height: 12),
+                        Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
@@ -1034,11 +723,17 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 16),
-
+                        const SizedBox(height: 14),
+                        DsCard(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Clients', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                              const SizedBox(height: 12),
                         const Text(
                           'VIP after total spend of',
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
@@ -1056,7 +751,10 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                           'Clients who have spent this much get the VIP badge. 0 = only the ones you mark.',
                           style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
-                        const SizedBox(height: 22),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 18),
 
                         // Save - the app's flat primary button colour.
                         Container(
@@ -1124,22 +822,20 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
   }) {
     return InputDecoration(
       filled: true,
-      fillColor: AppTheme.bgSubtle,
+      fillColor: AppTheme.bgMuted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      prefixIcon: icon != null
-          ? Icon(icon, size: 18, color: AppTheme.slateLight)
-          : null,
+      // Plain boxes, as the design has them - `icon` is no longer drawn.
       prefixText: prefixText,
       prefixStyle: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateLight, fontSize: 13),
       hintText: hint,
       hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.borderSubtle),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.borderSubtle),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
       ),
       // Without this, a disabled field (the GST rate while GST is off) falls
       // back to the theme's default and stops looking like the others.

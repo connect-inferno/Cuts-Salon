@@ -143,7 +143,7 @@ void main() {
       _data(inventory: [_item('p', 'Hair Gel', 10), _item('q', 'Wax', 2), _item('r', 'Serum', 0)]),
       products: true,
     );
-    expect(find.text('2 left - running low'), findsOneWidget);
+    expect(find.text('2 left'), findsOneWidget);
     await tester.tap(find.byKey(const Key('productsFilter_low')));
     await tester.pumpAndSettle();
     expect(find.text('Wax'), findsOneWidget);

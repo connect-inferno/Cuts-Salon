@@ -139,7 +139,6 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const DsSectionLabel('QR codes'),
         DsCard(
           padding: EdgeInsets.zero,
           child: Column(
@@ -148,14 +147,6 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
               const Divider(height: 1, indent: 72, color: AppTheme.borderSubtle),
               _row(QrKind.review),
             ],
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Text(
-            'Upload a photo or screenshot of each QR. It is shrunk to a small file and shown '
-            'from the QR button at the top of Home, ready to show a client.',
-            style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.slateLight),
           ),
         ),
       ],
@@ -179,7 +170,7 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                 const SizedBox(height: 2),
                 Text(
-                  url == null ? kind.uploadHint : 'Added - shown from the Home screen',
+                  url == null ? kind.uploadHint : 'Shown from Home',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, height: 1.35),
@@ -221,12 +212,11 @@ class _QrThumb extends StatelessWidget {
       height: 44,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppTheme.primaryLight,
+        color: AppTheme.bgMuted,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: url == null
-          ? Icon(icon, size: 20, color: AppTheme.primaryBlue)
+          ? Icon(icon, size: 20, color: AppTheme.slateDark)
           : _QrImage(url: url!, fit: BoxFit.cover),
     );
   }

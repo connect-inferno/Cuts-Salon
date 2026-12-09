@@ -60,7 +60,7 @@ void main() {
 
     testWidgets('offers to erase long-gone clients, asking first', (tester) async {
       await pump(tester, [_c('a', lastVisit: DateTime(2020, 1, 1)), _c('b', lastVisit: DateTime(2021, 3, 1))]);
-      expect(find.text("2 clients haven't visited in 3 years"), findsOneWidget);
+      expect(find.textContaining("2 clients haven't visited in 3 years"), findsOneWidget);
       await tester.tap(find.byKey(const Key('eraseRetention')));
       await tester.pumpAndSettle();
       expect(find.text('Erase 2 clients?'), findsOneWidget);

@@ -10,14 +10,7 @@ import '../../../widgets/app_dialog.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 
-/// The archived-client list, as a section of Client Settings.
-///
-/// Archiving is reversible and the documents are never deleted (see the
-/// comment on [Customer.archived] and the customer-delete rule in
-/// firestore.rules), so the only thing missing was somewhere to see what
-/// had been archived and put it back. The main directory used to carry an
-/// "Archived" filter chip mixed in with All/VIP/Recent, which put a rarely
-/// used recovery tool next to the everyday filters.
+/// The archived-client list and DPDP retention clean-up.
 class OwnerArchivedClientsView extends ConsumerWidget {
   const OwnerArchivedClientsView({super.key});
 
@@ -26,7 +19,7 @@ class OwnerArchivedClientsView extends ConsumerWidget {
     final asyncData = ref.watch(appDataProvider);
 
     return asyncData.when(
-      loading: () => const AppLoadingView(),
+      loading: () => const AppLoadingView(shape: SkeletonShape.list),
       error: (err, st) => AppErrorView(
         error: err,
         onRetry: () => ref.read(appDataProvider.notifier).refresh(),
@@ -43,10 +36,21 @@ class OwnerArchivedClientsView extends ConsumerWidget {
         }
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 32 + MediaQuery.paddingOf(context).bottom),
           children: [
-            if (due > 0) ...[_RetentionCard(count: due), const SizedBox(height: 16)],
-            for (final c in archived) ...[_ArchivedRow(customer: c), const SizedBox(height: 10)],
+            if (due > 0) ...[RetentionCard(count: due), const SizedBox(height: 16)],
+            if (archived.isNotEmpty)
+              DsCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < archived.length; i++) ...[
+                      if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                      _ArchivedRow(customer: archived[i]),
+                    ],
+                  ],
+                ),
+              ),
           ],
         );
       },
@@ -55,17 +59,16 @@ class OwnerArchivedClientsView extends ConsumerWidget {
 }
 
 /// Clients gone for [kClientRetentionYears] years: one confirmed tap erases
-/// their personal details (DPDP - keep data only while it's needed). Never
-/// automatic, because it can't be undone.
-class _RetentionCard extends ConsumerStatefulWidget {
-  const _RetentionCard({required this.count});
+/// their personal details.
+class RetentionCard extends ConsumerStatefulWidget {
+  const RetentionCard({super.key, required this.count});
   final int count;
 
   @override
-  ConsumerState<_RetentionCard> createState() => _RetentionCardState();
+  ConsumerState<RetentionCard> createState() => RetentionCardState();
 }
 
-class _RetentionCardState extends ConsumerState<_RetentionCard> {
+class RetentionCardState extends ConsumerState<RetentionCard> {
   bool _busy = false;
 
   String get _who => widget.count == 1 ? '1 client' : '${widget.count} clients';
@@ -76,16 +79,16 @@ class _RetentionCardState extends ConsumerState<_RetentionCard> {
       builder: (ctx) => AppDialog(
         icon: PhosphorIconsRegular.eraser,
         title: 'Erase $_who?',
-        child: const Text(
-          'Their name, phone, email, birthday and notes are removed for good. '
-          'Their bills stay, under "Removed client". This cannot be undone.',
-          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
-        ),
         actions: AppDialogActions(
           submitLabel: 'Erase',
           submitColor: AppTheme.accentRed,
           onCancel: () => Navigator.pop(ctx, false),
           onSubmit: () => Navigator.pop(ctx, true),
+        ),
+        child: const Text(
+          'Their name, phone, email, birthday and notes are removed for good. '
+          'Their bills stay, under "Removed client". This cannot be undone.',
+          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
         ),
       ),
     );
@@ -106,33 +109,33 @@ class _RetentionCardState extends ConsumerState<_RetentionCard> {
   Widget build(BuildContext context) {
     return DsCard(
       key: const Key('retentionCard'),
+      padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            "$_who haven't visited in $kClientRetentionYears years",
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+            "$_who haven't visited in $kClientRetentionYears years — they owe nothing and have no package credit",
+            style: const TextStyle(fontSize: 14, height: 1.4, color: AppTheme.slateDark),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'The law asks you to keep personal details only while you need them. '
-            'Erase theirs - bills are kept. Clients who owe money or have package '
-            'credit are left alone.',
-            style: TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            key: const Key('eraseRetention'),
-            onPressed: _busy ? null : _erase,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.accentRed,
-              side: const BorderSide(color: AppTheme.borderStrong),
-              minimumSize: const Size(0, 44),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton(
+              key: const Key('eraseRetention'),
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: _busy ? null : _erase,
+              child: _busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Erase their details'),
             ),
-            icon: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(PhosphorIconsRegular.eraser, size: 16),
-            label: Text('Erase their details'),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            "This can't be undone",
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppTheme.slateLight),
           ),
         ],
       ),
@@ -153,32 +156,17 @@ class _EmptyArchive extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.all(18),
-              decoration: const BoxDecoration(
-                color: AppTheme.primaryLight,
-                shape: BoxShape.circle,
-              ),
+              decoration: const BoxDecoration(color: AppTheme.primaryLight, shape: BoxShape.circle),
               child: const Icon(PhosphorIconsRegular.archive, size: 30, color: AppTheme.primaryBlue),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Nothing archived',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.slateDark,
-              ),
-            ),
+            const Text('Nothing archived', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
             const SizedBox(height: 5),
             const Text(
               'Archiving a client hides them from the directory and from '
               'billing. Their past bills are always kept.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.slateLight,
-                height: 1.4,
-              ),
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight, height: 1.4),
             ),
           ],
         ),
@@ -197,7 +185,20 @@ class _ArchivedRow extends ConsumerStatefulWidget {
 }
 
 class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
-  bool _restoring = false;
+  bool _busy = false;
+
+  String _lastVisitSubtitle(Customer cust) {
+    if (cust.erased) return 'Bills kept for tax records';
+    final last = cust.lastVisitAt;
+    if (last == null) return '${cust.phone} · No visits';
+    final days = DateTime.now().difference(last).inDays;
+    final when = days >= 365
+        ? '${(days / 365).floor()} yr${(days / 365).floor() == 1 ? '' : 's'} ago'
+        : days >= 30
+            ? '${(days / 30).floor()} mo ago'
+            : '$days days ago';
+    return '${cust.phone} · Last visit $when';
+  }
 
   Future<void> _confirmRestore() async {
     final cust = widget.customer;
@@ -206,38 +207,74 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
       builder: (ctx) => AppDialog(
         icon: PhosphorIconsRegular.arrowCounterClockwise,
         title: 'Restore ${cust.name}?',
-        child: const Text(
-          'They will appear in the client directory and can be billed again.',
-          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium),
-        ),
         actions: AppDialogActions(
           submitLabel: 'Restore',
           onCancel: () => Navigator.pop(ctx, false),
           onSubmit: () => Navigator.pop(ctx, true),
+        ),
+        child: const Text(
+          'They will appear in the client directory and can be billed again.',
+          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium),
         ),
       ),
     );
 
     if (confirmed != true || !mounted) return;
 
-    setState(() => _restoring = true);
+    setState(() => _busy = true);
     try {
       await ref.read(appDataProvider.notifier).unarchiveCustomer(cust.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${cust.name} restored.'),
-            backgroundColor: AppTheme.accentGreen,
-            behavior: SnackBarBehavior.floating,
-          ),
+          SnackBar(content: Text('${cust.name} restored.'), backgroundColor: AppTheme.accentGreen, behavior: SnackBarBehavior.floating),
         );
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _restoring = false);
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: AppTheme.accentRed));
+      }
+    }
+  }
+
+  Future<void> _confirmErase() async {
+    final cust = widget.customer;
+    final finishing = cust.erased;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        icon: PhosphorIconsRegular.trash,
+        iconColor: AppTheme.accentRed,
+        iconBackground: const Color(0xFFFEE2E2),
+        title: finishing ? 'Finish erasing?' : 'Erase ${cust.name}\'s details?',
+        actions: AppDialogActions(
+          submitLabel: finishing ? 'Finish' : 'Erase',
+          submitColor: AppTheme.accentRed,
+          onCancel: () => Navigator.pop(ctx, false),
+          onSubmit: () => Navigator.pop(ctx, true),
+        ),
+        child: Text(
+          finishing
+              ? 'Erasing stopped partway last time. This removes the client\'s name from the rest of their bills and messages.'
+              : 'Their name, phone number, email, gender, birthday, notes and WhatsApp consent are removed for good. '
+                  'Bill amounts and dates are kept for your accounts. This cannot be undone.',
+          style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(appDataProvider.notifier).eraseCustomer(cust.id);
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString()), backgroundColor: AppTheme.accentRed),
+          const SnackBar(content: Text('Client details erased.'), backgroundColor: AppTheme.accentGreen),
         );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: AppTheme.accentRed));
       }
     }
   }
@@ -246,79 +283,66 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
   Widget build(BuildContext context) {
     final cust = widget.customer;
 
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppTheme.bgMuted,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(PhosphorIconsFill.userMinus, size: 19, color: AppTheme.slateLight),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  cust.name,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
-                  ),
+                  cust.erased ? 'Removed client' : cust.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: cust.erased ? FontWeight.w500 : FontWeight.w600,
+                    fontStyle: cust.erased ? FontStyle.italic : FontStyle.normal,
+                    color: cust.erased ? AppTheme.slateLight : AppTheme.slateDark,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${cust.phone} · ${cust.visitCount} visit${cust.visitCount == 1 ? '' : 's'}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.slateLight,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  _lastVisitSubtitle(cust),
+                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          if (_restoring)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            OutlinedButton(
-              onPressed: _confirmRestore,
-              style: OutlinedButton.styleFrom(
+          if (_busy)
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          else if (cust.erased && cust.erasureDone)
+            const SizedBox.shrink()
+          else if (cust.erased)
+            TextButton(
+              onPressed: _confirmErase,
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryBlue,
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-                side: const BorderSide(color: AppTheme.borderStrong),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
-              child: const Text(
-                'Restore',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.slateMedium,
-                ),
+              child: const Text('Finish erasing', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            )
+          else ...[
+            TextButton(
+              onPressed: _confirmRestore,
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryBlue,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
+              child: const Text('Unarchive', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             ),
+            IconButton(
+              icon: const Icon(PhosphorIconsRegular.trash, size: 16, color: AppTheme.slateLight),
+              tooltip: 'Erase details',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+              onPressed: _confirmErase,
+            ),
+          ],
         ],
       ),
     );

@@ -299,6 +299,39 @@ console.log('Client packages');
   await t('a package cannot be deleted', assertFails(deleteDoc(doc(owner, 'clientPackages/live'))));
 }
 
+console.log('Staff advances');
+{
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'employees/emp1'), { branchId: 'br1' });
+    await updateDoc(doc(ctx.firestore(), 'employees/emp2'), { branchId: 'br2' });
+  });
+  const owner = env.authenticatedContext('owner1').firestore();
+  const rec = env.authenticatedContext('rec1').firestore();
+  const staff = env.authenticatedContext('emp1').firestore();
+  const staff2 = env.authenticatedContext('emp2').firestore();
+  const adv = (by, extra = {}) => ({
+    employeeId: 'emp1', branchId: 'br1', amount: 2000, method: 'CASH', givenBy: by, givenByName: 'X', note: '', createdAt: serverTimestamp(), ...extra,
+  });
+  await t('owner can record an advance', assertSucceeds(setDoc(doc(owner, 'staffAdvances/v1'), adv('owner1'))));
+  await t('front desk can record one for her branch', assertSucceeds(setDoc(doc(rec, 'staffAdvances/v2'), adv('rec1', { method: 'UPI' }))));
+  await t('front desk cannot record for another branch', assertFails(setDoc(doc(rec, 'staffAdvances/v3'), adv('rec1', { employeeId: 'emp2', branchId: 'br2' }))));
+  await t("branch must be the stylist's own", assertFails(setDoc(doc(owner, 'staffAdvances/v4'), adv('owner1', { employeeId: 'emp2' }))));
+  await t("cannot record in someone else's name", assertFails(setDoc(doc(rec, 'staffAdvances/v5'), adv('owner1'))));
+  await t('stylist cannot record an advance', assertFails(setDoc(doc(staff, 'staffAdvances/v6'), adv('emp1'))));
+  await t('method must be cash or UPI', assertFails(setDoc(doc(owner, 'staffAdvances/v7'), adv('owner1', { method: 'CARD' }))));
+  await t('amount must be above zero', assertFails(setDoc(doc(owner, 'staffAdvances/v8'), adv('owner1', { amount: 0 }))));
+  await t('no extra fields', assertFails(setDoc(doc(owner, 'staffAdvances/v9'), adv('owner1', { paidBack: true }))));
+  await t('date must be server time', assertFails(setDoc(doc(owner, 'staffAdvances/v10'), adv('owner1', { createdAt: Timestamp.fromMillis(0) }))));
+  await t('stylist reads own advances', assertSucceeds(getDocs(query(collection(staff, 'staffAdvances'), where('employeeId', '==', 'emp1')))));
+  await t("stylist cannot read others' advances", assertFails(getDocs(query(collection(staff2, 'staffAdvances'), where('employeeId', '==', 'emp1')))));
+  await t('front desk reads her branch', assertSucceeds(getDocs(query(collection(rec, 'staffAdvances'), where('branchId', '==', 'br1')))));
+  await t('front desk cannot read every branch', assertFails(getDocs(collection(rec, 'staffAdvances'))));
+  await t('can say someone else handed it over', assertSucceeds(setDoc(doc(rec, 'staffAdvances/v11'), adv('rec1', { paidBy: 'owner1', paidByName: 'Owner' }))));
+  await t('the giver must be a real person', assertFails(setDoc(doc(rec, 'staffAdvances/v12'), adv('rec1', { paidBy: 'nobody' }))));
+  await t('an advance cannot be edited', assertFails(updateDoc(doc(owner, 'staffAdvances/v1'), { amount: 1 })));
+  await t('an advance cannot be deleted', assertFails(deleteDoc(doc(owner, 'staffAdvances/v1'))));
+}
+
 console.log('Appointments');
 {
   const owner = env.authenticatedContext('owner1').firestore();

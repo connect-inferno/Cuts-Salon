@@ -9,11 +9,69 @@ class BranchButton extends StatelessWidget {
   final String label;
   final String tooltip;
   final VoidCallback onTap;
+  final bool pill;
 
-  const BranchButton({super.key, required this.label, required this.tooltip, required this.onTap});
+  const BranchButton({
+    super.key,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+    this.pill = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    if (pill) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.white,
+          shape: StadiumBorder(side: BorderSide(color: AppTheme.borderSubtle)),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const StadiumBorder(),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150, minHeight: 34),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      PhosphorIconsRegular.storefront,
+                      size: 14,
+                      color: AppTheme.slateMedium,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.slateDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      PhosphorIconsBold.caretDown,
+                      size: 11,
+                      color: AppTheme.slateMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -21,27 +79,31 @@ class BranchButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 150, minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppTheme.bgSurface,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.borderSubtle),
-          ),
+          // Plain text and a caret, as the design has it - a boxed button
+          // squeezed the page title in a phone's app bar.
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(PhosphorIconsRegular.storefront, size: 15, color: AppTheme.primaryBlue),
-              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.slateDark,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(PhosphorIconsBold.caretDown, size: 11, color: AppTheme.slateLight),
+              const Icon(
+                PhosphorIconsBold.caretDown,
+                size: 12,
+                color: AppTheme.slateMedium,
+              ),
             ],
           ),
         ),

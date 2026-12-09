@@ -125,14 +125,6 @@ class _MasterSwitchCardState extends ConsumerState<_MasterSwitchCard> {
         children: [
           Row(
             children: [
-              // The WhatsApp mark keeps its own green - the one place it's used.
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: AppTheme.accentGreenBg, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(PhosphorIconsFill.whatsappLogo, size: 22, color: Color(0xFF16A34A)),
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,12 +279,6 @@ class _TaskListState extends ConsumerState<_TaskList> {
   }
 }
 
-IconData _taskIcon(WhatsAppTask task) => switch (task) {
-      WhatsAppTask.bill => PhosphorIconsRegular.receipt,
-      WhatsAppTask.birthday => PhosphorIconsRegular.cake,
-      WhatsAppTask.reminder => PhosphorIconsRegular.clockCounterClockwise,
-    };
-
 class _TaskRow extends StatelessWidget {
   final WhatsAppTask task;
   final SalonSettings settings;
@@ -339,16 +325,6 @@ class _TaskRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: live ? AppTheme.primaryLight : AppTheme.bgSurface,
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(_taskIcon(task), size: 19, color: live ? AppTheme.primaryBlue : AppTheme.textMuted),
-            ),
-            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

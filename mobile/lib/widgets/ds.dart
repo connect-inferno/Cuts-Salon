@@ -6,7 +6,7 @@ import '../theme.dart';
 /// palette notes in theme.dart).
 ///
 /// Rules these encode, so screens don't each reinvent them:
-///  * one card style - white, hairline border, 16 radius, the barely-there
+///  * one card style - white, hairline border, 20 radius, the barely-there
 ///    AppTheme.cardShadow;
 ///  * navy for anything you act on (buttons, links, progress, selection);
 ///  * icon tiles in one quiet navy tint - flat, never a gradient or glow;
@@ -28,6 +28,7 @@ class DsCard extends StatefulWidget {
 
 class _DsCardState extends State<DsCard> {
   bool _hover = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -39,11 +40,15 @@ class _DsCardState extends State<DsCard> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
+      // A tappable card sinks a touch while pressed, so it feels physical.
+      child: AnimatedScale(
+      scale: _pressed && onTap != null ? 0.98 : 1,
+      duration: const Duration(milliseconds: 120),
       child: AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       transform: Matrix4.translationValues(0, lifted ? -1.5 : 0, 0),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: lifted
             ? [
                 BoxShadow(color: AppTheme.slateDark.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2)),
@@ -54,7 +59,7 @@ class _DsCardState extends State<DsCard> {
       child: Material(
         color: AppTheme.cardBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: AppTheme.borderSubtle),
         ),
         clipBehavior: Clip.antiAlias,
@@ -62,11 +67,13 @@ class _DsCardState extends State<DsCard> {
             ? body
             : InkWell(
                 onTap: onTap,
+                onHighlightChanged: (v) => setState(() => _pressed = v),
                 hoverColor: Colors.transparent,
                 highlightColor: AppTheme.primaryLight.withValues(alpha: 0.7),
                 splashColor: Colors.transparent,
                 child: body,
               ),
+      ),
       ),
       ),
     );
@@ -357,13 +364,20 @@ class DsProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Fills from empty when it first shows, and slides when the value moves.
+    final v = value.clamp(0.0, 1.0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
-      child: LinearProgressIndicator(
-        value: value.clamp(0.0, 1.0),
-        minHeight: 5,
-        backgroundColor: AppTheme.primaryLight,
-        color: value >= 1 ? AppTheme.accentGreen : AppTheme.primaryBlue,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: MediaQuery.of(context).disableAnimations ? v : 0, end: v),
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeOutCubic,
+        builder: (_, t, _) => LinearProgressIndicator(
+          value: t,
+          minHeight: 5,
+          backgroundColor: AppTheme.primaryLight,
+          color: value >= 1 ? AppTheme.accentGreen : AppTheme.primaryBlue,
+        ),
       ),
     );
   }
@@ -473,4 +487,57 @@ class DsPill extends StatelessWidget {
       child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
     );
   }
+}
+
+/// A money figure that counts up to [value] when it first shows (and
+/// glides to a new value when it changes). Off when the phone asks for
+/// reduced motion.
+class DsCountUp extends StatelessWidget {
+  final double value;
+  final String Function(double) format;
+  final TextStyle style;
+
+  const DsCountUp({super.key, required this.value, required this.format, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return Text(format(value), style: style);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => Text(format(v.roundToDouble()), style: style),
+    );
+  }
+}
+
+/// Shrinks its child to 97% while a finger is on it, so a big button feels
+/// pressed. Listens only; taps still reach the button underneath.
+class DsPressable extends StatefulWidget {
+  final Widget child;
+
+  const DsPressable({super.key, required this.child});
+
+  @override
+  State<DsPressable> createState() => _DsPressableState();
+}
+
+class _DsPressableState extends State<DsPressable> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => _set(true),
+        onPointerUp: (_) => _set(false),
+        onPointerCancel: (_) => _set(false),
+        child: AnimatedScale(
+          scale: _down && !MediaQuery.of(context).disableAnimations ? 0.97 : 1,
+          duration: const Duration(milliseconds: 110),
+          child: widget.child,
+        ),
+      );
 }

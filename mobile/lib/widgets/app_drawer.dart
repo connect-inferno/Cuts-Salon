@@ -56,6 +56,8 @@ class AppDrawerSection {
 class AppDrawer extends StatelessWidget {
   /// The salon's name - the "workspace".
   final String title;
+  /// Under the salon's name: its branch, or how many.
+  final String? subtitle;
 
   /// The signed-in person, shown in the account row at the bottom.
   final String userName;
@@ -75,6 +77,7 @@ class AppDrawer extends StatelessWidget {
   const AppDrawer({
     super.key,
     required this.title,
+    this.subtitle,
     required this.userName,
     required this.userRole,
     required this.avatarInitials,
@@ -156,16 +159,24 @@ class AppDrawer extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                letterSpacing: -0.2,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: _white(0.6))),
+              ],
             ),
           ),
           if (isModal)
@@ -234,7 +245,13 @@ class AppDrawer extends StatelessWidget {
                       onTap: onProfileTap,
                       borderRadius: BorderRadius.circular(10),
                       hoverColor: _white(0.06),
-                      child: Padding(padding: const EdgeInsets.all(8), child: person),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        // No log out here: the › says the profile opens (log out is in it).
+                        child: onLogout == null
+                            ? Row(children: [Expanded(child: person), Icon(PhosphorIconsBold.caretRight, size: 14, color: _white(0.6))])
+                            : person,
+                      ),
                     ),
                   ),
           ),
