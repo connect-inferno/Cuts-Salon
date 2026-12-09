@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../data/app_data_provider.dart';
+import '../../../data/attendance_labels.dart';
 import '../../../data/attendance_qr.dart';
 import '../../../data/models.dart';
 import '../../../theme.dart';
@@ -104,10 +105,14 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
 
     return Scaffold(
       backgroundColor: AppTheme.bgSurface,
+      // Navy bar, as the design has it: this screen faces the staff.
       appBar: AppBar(
-        title: const Text('Attendance QR'),
-        backgroundColor: AppTheme.cardBg,
-        foregroundColor: AppTheme.slateDark,
+        title: Text([
+          'Attendance',
+          ...branches.where((b) => b.id == _branchId).map((b) => b.name).take(1),
+        ].join(' · ')),
+        backgroundColor: AppTheme.primaryDarker,
+        foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: SafeArea(
@@ -138,21 +143,7 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
                 else
                   _buildQrCard(branches),
                 const SizedBox(height: 16),
-                const DsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('How staff use it', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                      SizedBox(height: 8),
-                      Text(
-                        'Staff open Stylux, tap Clock in (or Clock out) and point their camera at this code. '
-                        'The code changes every 30 seconds, so a photo of it stops working almost at once. '
-                        'Keep this screen open while staff arrive and leave - when it is closed, nobody can punch.',
-                        style: TextStyle(fontSize: 13, height: 1.45, color: AppTheme.slateMedium),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildInToday(state),
               ],
             ),
           ),
@@ -168,7 +159,6 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
     final secondsLeft = age == null
         ? attendanceQrRotation.inSeconds
         : (attendanceQrRotation.inSeconds - age.inSeconds).clamp(0, attendanceQrRotation.inSeconds);
-    final branchName = branches.where((b) => b.id == _branchId).map((b) => b.name).firstOrNull ?? '';
 
     Widget body;
     if (_payload != null && !expired) {
@@ -191,11 +181,39 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
             ),
           ),
           const SizedBox(height: 14),
-          DsProgressBar(value: secondsLeft / attendanceQrRotation.inSeconds),
-          const SizedBox(height: 8),
-          Text(
-            secondsLeft == 0 ? 'Changing now…' : 'New code in ${secondsLeft}s',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTheme.borderSubtle),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    value: secondsLeft / attendanceQrRotation.inSeconds,
+                    strokeWidth: 2.5,
+                    backgroundColor: AppTheme.primaryLight,
+                    color: AppTheme.primaryBlue,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  secondsLeft == 0 ? 'Changing now…' : 'New code in ${secondsLeft}s',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Staff: tap Clock in and scan this code',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppTheme.slateLight),
           ),
         ],
       );
@@ -227,18 +245,63 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
 
     return DsCard(
       padding: const EdgeInsets.all(20),
+      // The branch is in the bar; the card is just the code.
+      child: body,
+    );
+  }
+
+  /// Who has clocked in at this branch today, earliest first. From the
+  /// attendance the owner's app already loaded - no extra reads.
+  Widget _buildInToday(AppData? state) {
+    if (state == null) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final names = {for (final e in state.employees) e.id: e};
+    final rows = state.attendance
+        .where((r) =>
+            r.clockIn != null &&
+            r.date != null &&
+            r.date!.year == now.year &&
+            r.date!.month == now.month &&
+            r.date!.day == now.day &&
+            (names[r.employeeId]?.branchId ?? _branchId) == _branchId)
+        .toList()
+      ..sort((a, b) => a.clockIn!.compareTo(b.clockIn!));
+    return DsCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Scan to clock in or out',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('In today', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+              ),
+              Text('${rows.length} staff', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+            ],
           ),
-          if (branchName.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            DsPill(branchName),
-          ],
-          const SizedBox(height: 16),
-          body,
+          if (rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text('Nobody has clocked in yet', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+            ),
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  DsAvatar(names[r.employeeId]?.name ?? '?', size: 30),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(names[r.employeeId]?.name ?? 'Someone',
+                        style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
+                  ),
+                  Text(
+                    r.clockOut != null ? 'Left ${formatClockTime(r.clockOut!)}' : formatClockTime(r.clockIn!),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

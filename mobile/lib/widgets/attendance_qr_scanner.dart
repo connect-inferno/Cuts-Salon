@@ -106,6 +106,7 @@ class _AttendanceQrScannerState extends State<_AttendanceQrScanner> {
         titleTextStyle: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text(widget.clockingOut ? 'Scan to clock out' : 'Scan to clock in'),
+        leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: () => Navigator.of(context).maybePop()),
       ),
       body: _insecureWeb
           ? const _CameraMessage(

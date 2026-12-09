@@ -41,6 +41,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   // `late final` field on a rebuild throws LateInitializationError.
   late SalonFirestore _fs;
 
+  /// The front desk's branch: every bill query she makes is filtered to it
+  /// (the rules refuse the rest). Null for the owner and stylists.
+  String? get _deskBranch {
+    final auth = ref.read(authControllerProvider);
+    return auth.isReceptionist ? (auth.branchId ?? '') : null;
+  }
+
   @override
   Future<AppData> build() async {
     final auth = ref.watch(authControllerProvider);
@@ -123,7 +130,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   /// subcollection read per bill.
   void _watchNewBills() {
     final from = DateTime.now();
-    _live.add(_fs.watchBillsSince(from).listen((incoming) async {
+    _live.add(_fs.watchBillsSince(from, branchId: _deskBranch).listen((incoming) async {
       final current = state.value;
       if (current == null || incoming.isEmpty) return;
 
@@ -780,7 +787,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   // capped `bills` list in AppData would silently miss older visits once a
   // salon has more than listBills()'s page size in total.
   Future<List<Bill>> loadBillsForCustomer(String customerId) async {
-    final billsFS = await _fs.listBillsForCustomer(customerId);
+    final billsFS = await _fs.listBillsForCustomer(customerId, branchId: _deskBranch);
     // Items and payments are independent of each other, so they go out
     // together rather than one after the other.
     final itemsFuture = Future.wait(billsFS.map((b) => _fs.listBillItems(b.id)));

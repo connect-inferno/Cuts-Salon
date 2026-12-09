@@ -6,6 +6,7 @@ import '../../../data/models.dart';
 import '../../../data/salary_provider.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
+import '../../../widgets/ds.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../auth/auth_provider.dart';
 import 'owner_customers_employees_tab.dart' show OwnerEmployeeDetailPage;
@@ -109,22 +110,23 @@ class OwnerPayrollView extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${_kMonths[now.month - 1]} ${now.year}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.slateLight,
+                    'Total payroll · ${_kMonths[now.month - 1]} ${now.year}',
+                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                  ),
+                  const SizedBox(height: 4),
+                  // The design's headline: what goes out, and to how many.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: DsCountUp(
+                      value: totalBase + totalCommission,
+                      format: (v) => '${_rupees(v)} to pay · ${staff.length} ${staff.length == 1 ? 'person' : 'people'}',
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5),
                     ),
                   ),
                   const SizedBox(height: 10),
                   _summaryRow('Base salaries', _rupees(totalBase)),
                   _summaryRow('Commission owed', _rupees(totalCommission)),
-                  const Divider(height: 18, color: AppTheme.borderSubtle),
-                  _summaryRow(
-                    'Total if paid now',
-                    _rupees(totalBase + totalCommission),
-                    emphasise: true,
-                  ),
                   const SizedBox(height: 6),
                   Text(
                     outstandingRows == 0
@@ -180,7 +182,6 @@ class OwnerPayrollView extends ConsumerWidget {
 
   Widget _buildStaffRow(BuildContext context, _PayrollRow row) {
     final total = row.employee.baseSalary + row.commission;
-    final (avatarBg, avatarFg) = AppTheme.avatarColorsFor(row.employee.name);
 
     // Tapping opens the person's page, which is where their slip is made -
     // these rows used to be dead ends, with nothing saying where to go.
@@ -200,91 +201,41 @@ class OwnerPayrollView extends ConsumerWidget {
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: avatarBg,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              row.employee.name
-                  .split(' ')
-                  .where((n) => n.isNotEmpty)
-                  .map((n) => n[0].toUpperCase())
-                  .take(2)
-                  .join(),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: avatarFg,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   row.employee.name,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
-                  ),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  'Base ${_rupees(row.employee.baseSalary)} · commission ${_rupees(row.commission)}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.slateLight,
+                  [
+                    row.employee.roleTitle.isEmpty ? 'Staff' : row.employee.roleTitle,
+                    if (row.employee.branchName != null) row.employee.branchName!,
+                  ].join(' · '),
+                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                ),
+                const SizedBox(height: 8),
+                Text.rich(
+                  TextSpan(
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
+                    children: [
+                      TextSpan(text: 'Base ${_rupees(row.employee.baseSalary)} + Commission ${_rupees(row.commission)} = '),
+                      TextSpan(text: _rupees(total), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                _rupees(total),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.slateDark,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: row.alreadyPaid ? AppTheme.accentGreenBg : AppTheme.accentAmberBg,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  row.alreadyPaid ? 'Slip made' : 'Pending',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: row.alreadyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 6),
-          const Icon(Icons.chevron_right, size: 18, color: AppTheme.slateLight),
+          const SizedBox(width: 10),
+          // The slip is made on the person's page, so this is a status, not a button.
+          row.alreadyPaid ? const DsPill('Slip made', color: AppTheme.accentGreen) : const DsPill('Pending', color: AppTheme.accentAmber),
         ],
       ),
         ),

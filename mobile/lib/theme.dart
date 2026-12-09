@@ -43,7 +43,7 @@ class AppTheme {
   static const Color textMuted = Color(0xFF63636A); // 5.1:1+ on white, the page grey and navy tint
   static const Color borderSubtle = Color(0xFFE7E7E4);
   static const Color borderStrong = Color(0xFFD4D4D0);
-  static const Color bgSurface = Color(0xFFF5F5F4);
+  static const Color bgSurface = Color(0xFFFAFAFA);
   // Light steps either side of the page: input and row fills, and
   // pressed / sunken areas (once the cool #F8FAFC and #F1F5F9).
   static const Color bgSubtle = Color(0xFFFAFAF9);
@@ -135,7 +135,7 @@ class AppTheme {
       labelMedium: _pjs(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: slateMedium),
     );
 
-    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
     const buttonPadding = EdgeInsets.symmetric(horizontal: 22, vertical: 15);
 
     return ThemeData(
@@ -193,7 +193,7 @@ class AppTheme {
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: borderSubtle, width: 1),
         ),
         margin: EdgeInsets.zero,
@@ -279,27 +279,27 @@ class AppTheme {
         fillColor: bgSubtle,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: borderSubtle, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: borderSubtle, width: 1),
         ),
         disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: borderSubtle.withValues(alpha: 0.6), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: primaryBlue, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: accentRed, width: 1.3),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: accentRed, width: 1.6),
         ),
         labelStyle: _pjs(fontSize: 14, color: slateMedium, fontWeight: FontWeight.w500),
@@ -343,7 +343,7 @@ class AppTheme {
         elevation: 3,
         surfaceTintColor: Colors.transparent,
         shadowColor: slateDark.withValues(alpha: 0.12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titleTextStyle: _pjs(fontSize: 18, fontWeight: FontWeight.w700, color: slateDark),
         contentTextStyle: _pjs(fontSize: 14, color: slateMedium),
       ),
@@ -352,7 +352,7 @@ class AppTheme {
         contentTextStyle: _pjs(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w500),
         actionTextColor: primarySoft,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         elevation: 6,
       ),
       tooltipTheme: TooltipThemeData(
@@ -398,7 +398,7 @@ class AppTheme {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 8,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: slateLight,

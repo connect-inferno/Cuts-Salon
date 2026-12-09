@@ -25,50 +25,33 @@ class AccountAndLegalCard extends ConsumerWidget {
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
+      // Plain rows under one "Account" title, as the design has it.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _label('Password'),
-          _row(
-            icon: PhosphorIconsRegular.lockKey,
-            title: 'Change password',
-            subtitle: 'Enter your current password and a new one',
-            onTap: () => showChangePasswordDialog(context, ref),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Text('Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           ),
-          _divider(),
+          _row(title: 'Change password', onTap: () => showChangePasswordDialog(context, ref)),
           _row(
-            icon: PhosphorIconsRegular.envelopeSimple,
-            title: 'Forgot it? Get a reset link',
-            subtitle: email == null || email.isEmpty ? 'Sent to your sign-in email' : 'Sent to $email',
+            title: 'Reset password by email',
+            subtitle: email == null || email.isEmpty ? null : 'Sent to $email',
             onTap: () => confirmSendMyResetEmail(context, ref),
           ),
-          _label('Legal'),
-          _row(
-            icon: PhosphorIconsRegular.shieldCheck,
-            title: 'Privacy policy',
-            subtitle: 'What is stored and who can see it',
-            onTap: () => openPrivacyPolicy(context),
-          ),
-          _divider(),
-          _row(
-            icon: PhosphorIconsRegular.info,
-            title: 'Disclaimer',
-            subtitle: 'What the app does and does not promise',
-            onTap: () => openDisclaimer(context),
-          ),
-          // Log out last, as a plain row - it was a big pink button below
-          // this card, the loudest thing on the page for the rarest action.
-          const Divider(height: 1, color: AppTheme.borderSubtle),
+          _row(title: 'Privacy', onTap: () => openPrivacyPolicy(context)),
+          _row(title: 'Terms', onTap: () => openDisclaimer(context)),
           InkWell(
             key: const Key('profileLogout'),
             onTap: () => _confirmLogout(context, ref),
             child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Row(
                 children: [
-                  SizedBox(width: 24, child: Icon(PhosphorIconsRegular.signOut, size: 20, color: AppTheme.accentRed)),
-                  SizedBox(width: 14),
-                  Text('Log out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.accentRed)),
+                  Expanded(
+                    child: Text('Log out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.accentRed)),
+                  ),
+                  Icon(PhosphorIconsRegular.signOut, size: 18, color: AppTheme.accentRed),
                 ],
               ),
             ),
@@ -78,50 +61,31 @@ class AccountAndLegalCard extends ConsumerWidget {
     );
   }
 
-  static Widget _label(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-        child: Text(
-          text,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight),
-        ),
-      );
-
-  static Widget _divider() => const Padding(
-        padding: EdgeInsets.only(left: 64),
-        child: Divider(height: 1, color: AppTheme.borderSubtle),
-      );
-
-  static Widget _row({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
+  static Widget _row({required String title, String? subtitle, required VoidCallback onTap}) {
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            SizedBox(width: 24, child: Icon(icon, size: 20, color: AppTheme.slateLight)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                  const SizedBox(height: 1),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                  ),
-                ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
+                    if (subtitle != null)
+                      Text(subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.chevron_right, size: 20, color: AppTheme.slateLight),
-          ],
+              const Icon(Icons.chevron_right, size: 20, color: AppTheme.slateLight),
+            ],
+          ),
         ),
       ),
     );

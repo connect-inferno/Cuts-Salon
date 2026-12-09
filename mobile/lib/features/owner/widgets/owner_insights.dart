@@ -32,6 +32,7 @@ class InsightsBackfillBanner extends ConsumerStatefulWidget {
 
 class _InsightsBackfillBannerState extends ConsumerState<InsightsBackfillBanner> {
   bool _busy = false;
+  bool _dismissed = false;
   String? _error;
 
   Future<void> _run() async {
@@ -50,42 +51,51 @@ class _InsightsBackfillBannerState extends ConsumerState<InsightsBackfillBanner>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.primarySoft),
-      ),
-      child: Row(
+    if (_dismissed) return const SizedBox.shrink();
+    return DsCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 20, color: AppTheme.primaryBlue),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Add your past months',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                const SizedBox(height: 2),
-                Text(
-                  _error ?? 'Charts start from your newest bills. Add the last 12 months once so trends and profit are complete.',
-                  style: TextStyle(fontSize: 12, color: _error != null ? AppTheme.accentRed : AppTheme.slateMedium),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Add your past months',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                 ),
-              ],
+              ),
+              IconButton(
+                tooltip: 'Dismiss',
+                onPressed: _busy ? null : () => setState(() => _dismissed = true),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                icon: const Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateLight),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _error ?? 'Read your last 12 months of bills once so charts start full',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: _error != null ? AppTheme.accentRed : AppTheme.slateLight,
             ),
           ),
-          const SizedBox(width: 10),
-          FilledButton(
-            onPressed: _busy ? null : _run,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.primaryBlue,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 46,
+            child: ElevatedButton(
+              onPressed: _busy ? null : _run,
+              child: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Import past bills', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ),
-            child: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Add', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           ),
         ],
       ),

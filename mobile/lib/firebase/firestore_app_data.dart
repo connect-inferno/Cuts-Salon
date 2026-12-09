@@ -297,7 +297,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     fs.listServiceCategories(),
     fs.listServices(),
     fs.listInventory(),
-    fs.listBills(),
+    fs.listBills(branchId: auth.isReceptionist ? (auth.branchId ?? '') : null),
     // Expenses are deliberately absent: they belong to one screen and load
     // when it opens (see data/expenses_provider.dart), not on every sign-in.
     // One aggregate query, owner only - staff neither approve these nor

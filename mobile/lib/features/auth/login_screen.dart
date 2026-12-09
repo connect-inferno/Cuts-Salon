@@ -145,7 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     return Scaffold(
-      backgroundColor: AppTheme.bgSubtle,
+      backgroundColor: Colors.white,
       body: Stack(
         children: [
           SafeArea(
@@ -155,286 +155,97 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 12),
-
-                      // Logo Squircle Badge with Stylux Logo & Soft Purple Shadow
-                      Container(
-                        width: 76,
-                        height: 76,
-                        // Flat brand tile - the glow, gradient and the
-                        // ambient background blob were decoration only.
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryBlue,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Center(
-                          child: Image.asset(
-                            'assets/images/stylux_mark.png',
-                            width: 44,
-                            height: 44,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) => const Icon(
-                              PhosphorIconsFill.scissors,
-                              size: 36,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Brand Name & Subtitle
-                      const Text(
-                        'Stylux',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
-                          color: AppTheme.slateDark,
-                        ),
-                      ),
+                      // Plain page, as the design has it: wordmark, a big
+                      // greeting, two filled fields and one button.
+                      const Text('Stylux',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue, letterSpacing: -0.3)),
+                      const SizedBox(height: 72),
+                      const Text('Welcome back',
+                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppTheme.slateDark, letterSpacing: -0.8)),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Salon management',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.slateLight,
+                      const Text('Sign in to your salon', style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
+                      const SizedBox(height: 28),
+                      Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _label('Email'),
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              style: const TextStyle(fontSize: 15, color: AppTheme.slateDark),
+                              decoration: _field('you@yoursalon.com'),
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Please enter your email';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            _label('Password'),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              style: const TextStyle(fontSize: 15, color: AppTheme.slateDark),
+                              decoration: _field('Enter your password').copyWith(
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                                  icon: Icon(
+                                    _obscurePassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
+                                    size: 19,
+                                    color: AppTheme.slateLight,
+                                  ),
+                                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                ),
+                              ),
+                              onFieldSubmitted: (_) => state.isLoading ? null : _submit(),
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Please enter your password';
+                                }
+                                return null;
+                              },
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              // Sends a real reset link.
+                              child: TextButton(
+                                onPressed: _showForgotPasswordDialog,
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 52,
+                              child: ElevatedButton(
+                                onPressed: state.isLoading ? null : _submit,
+                                child: state.isLoading
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                                      )
+                                    : const Text('Sign in'),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 28),
-
-                      // Main Sign In Card
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppTheme.borderSubtle),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 26.0),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text(
-                                'Welcome back',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.slateDark,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-
-                              // Email Label & Pill Input
-                              const Text(
-                                'Email Address',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.slateDark,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: 'you@yoursalon.com',
-                                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
-                                  prefixIcon: const Icon(
-                                    PhosphorIconsRegular.envelopeSimple,
-                                    size: 19,
-                                    color: AppTheme.slateLight,
-                                  ),
-                                  filled: true,
-                                  fillColor: AppTheme.bgSubtle,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
-                                  ),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Please enter your email';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 18),
-
-                              // Password Label & Forgot Password Row
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Password',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                  // Sends a real reset link - it used to only say
-                                  // "Contact your Salon Superadmin".
-                                  GestureDetector(
-                                    onTap: _showForgotPasswordDialog,
-                                    child: const Text(
-                                      'Forgot password?',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.primaryBlue,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-
-                              // Password Pill Input
-                              TextFormField(
-                                controller: _passwordController,
-                                obscureText: _obscurePassword,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.slateDark,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: 'Enter your password',
-                                  hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
-                                  prefixIcon: const Icon(
-                                    PhosphorIconsRegular.lock,
-                                    size: 19,
-                                    color: AppTheme.slateLight,
-                                  ),
-                                  suffixIcon: IconButton(
-                                    icon: Icon(
-                                      _obscurePassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
-                                      size: 19,
-                                      color: AppTheme.slateLight,
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _obscurePassword = !_obscurePassword;
-                                      });
-                                    },
-                                  ),
-                                  filled: true,
-                                  fillColor: AppTheme.bgSubtle,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
-                                  ),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.isEmpty) {
-                                    return 'Please enter your password';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 24),
-
-                              // "Log In" - solid brand teal, like every
-                              // primary button in the app.
-                              Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryBlue,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: state.isLoading ? null : _submit,
-                                    child: Center(
-                                      child: state.isLoading
-                                          ? const SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.2,
-                                                color: Colors.white,
-                                              ),
-                                            )
-                                          : const Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  'Log In',
-                                                  style: TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: Colors.white,
-                                                  ),
-                                                ),
-                                                SizedBox(width: 8),
-                                                Icon(
-                                                  PhosphorIconsBold.arrowRight,
-                                                  size: 16,
-                                                  color: Colors.white,
-                                                ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-
-                              // Shield Security Note
-                              const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    PhosphorIconsFill.shieldCheck,
-                                    size: 14,
-                                    color: AppTheme.slateLight,
-                                  ),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'Only your salon\'s team can sign in here.',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppTheme.slateLight,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                      const SizedBox(height: 48),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(PhosphorIconsRegular.lockSimple, size: 14, color: AppTheme.slateLight),
+                          SizedBox(width: 6),
+                          Flexible(
+                            child: Text("Your salon's data stays in its own private space",
+                                style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                           ),
-                        ),
+                        ],
                       ),
                       const SizedBox(height: 14),
 
@@ -506,4 +317,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+
+  static Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+      );
+
+  static InputDecoration _field(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
+        filled: true,
+        fillColor: AppTheme.bgMuted,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+        ),
+      );
 }

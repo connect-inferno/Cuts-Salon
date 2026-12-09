@@ -58,9 +58,6 @@ class OwnerProfileView extends ConsumerWidget {
     final name = me?.name ?? auth.name ?? 'Owner';
     final email = me?.email.isNotEmpty == true ? me!.email : (auth.email ?? '-');
     final phone = me?.phone.isNotEmpty == true ? me!.phone : null;
-    final role = me?.roleTitle.isNotEmpty == true ? me!.roleTitle : 'Owner';
-    final branch = me?.branchName ??
-        state?.branches.where((b) => b.id == me?.branchId).map((b) => b.name).firstOrNull;
     final salonName = state?.settings?.salonName ?? auth.salonName ?? 'Salon';
     final branchCount = state?.branches.length ?? 0;
 
@@ -69,22 +66,33 @@ class OwnerProfileView extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _identityCard(name: name, role: role, salonName: salonName),
-          const SizedBox(height: 14),
-
-          _section(
-            title: 'Account',
-            // Only with a staff record to save into (see the note below).
-            onEdit: me == null ? null : () => _editAccount(context, ref, me),
-            rows: [
-              _Row(PhosphorIconsRegular.envelopeSimple, 'Email', email),
-              if (phone != null) _Row(PhosphorIconsRegular.phone, 'Phone', phone),
-              // (User ID and Salon ID used to be listed too - internal
-              // Firebase ids that mean nothing to an owner. Find them in the
-              // Firebase Console when debugging.)
+          // Who you are: a plain header, as the design has it. Edit keeps
+          // the name/phone change that used to sit on its own Account card.
+          Row(
+            children: [
+              DsAvatar(name, size: 48),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                    Text([email, if (phone != null) phone].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                  ],
+                ),
+              ),
+              if (me != null)
+                TextButton(
+                  key: const Key('editAccount'),
+                  onPressed: () => _editAccount(context, ref, me),
+                  child: const Text('Edit'),
+                ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           // Salon settings live here (Home's gear is gone): one place for
           // everything about the salon and the person running it.
@@ -96,22 +104,20 @@ class OwnerProfileView extends ConsumerWidget {
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
                   child: Text('Salon settings',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.slateLight)),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                 ),
                 DsListRow(
                   key: const Key('openBusiness'),
-                  leading: const Icon(PhosphorIconsRegular.storefront, size: 20, color: AppTheme.primaryBlue),
                   title: 'Business',
-                  subtitle: 'Name, phone, address, GST, late-day pay cut, WhatsApp',
+                  subtitle: 'Name, GST, late-day pay cut, WhatsApp',
                   onTap: () => openOwnerBusinessSettings(context),
                 ),
                 DsListRow(
                   key: const Key('openBranches'),
-                  leading: const Icon(PhosphorIconsRegular.buildings, size: 20, color: AppTheme.primaryBlue),
                   title: 'Branches',
-                  subtitle: branchCount > 1
-                      ? '$branchCount branches. Staff and bills are each tied to one.'
-                      : '${branch ?? 'One location'}. Add a branch to track takings separately.',
+                  subtitle: branchCount > 0
+                      ? state!.branches.map((b) => b.name).join(', ')
+                      : 'Add a branch to start billing',
                   onTap: () => openAppSubPage(
                     context,
                     title: 'Branches',
@@ -148,63 +154,6 @@ class OwnerProfileView extends ConsumerWidget {
 
           // Change password, reset link, privacy policy, disclaimer, log out.
           const AccountAndLegalCard(),
-        ],
-      ),
-    );
-  }
-
-  Widget _identityCard({
-    required String name,
-    required String role,
-    required String salonName,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: AppTheme.primaryDarker,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              _initials(name),
-              style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-          ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              role,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            salonName,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
-          ),
         ],
       ),
     );
@@ -288,94 +237,4 @@ class OwnerProfileView extends ConsumerWidget {
     );
   }
 
-  Widget _section({required String title, required List<_Row> rows, VoidCallback? onEdit}) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, onEdit == null ? 14 : 4, onEdit == null ? 16 : 4, onEdit == null ? 8 : 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.slateLight,
-                    ),
-                  ),
-                ),
-                if (onEdit != null)
-                  TextButton.icon(
-                    key: Key('edit$title'),
-                    onPressed: onEdit,
-                    icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 15),
-                    label: const Text('Edit'),
-                  ),
-              ],
-            ),
-          ),
-          for (int i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(rows[i].icon, size: 17, color: AppTheme.slateLight),
-                  const SizedBox(width: 12),
-                  Text(
-                    rows[i].label,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.slateLight,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      rows[i].value,
-                      textAlign: TextAlign.right,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.slateDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 4),
-        ],
-      ),
-    );
-  }
-
-  static String _initials(String? name) {
-    final parts = (name ?? '').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return 'OW';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
-  }
-}
-
-class _Row {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _Row(this.icon, this.label, this.value);
 }

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-import '../../../data/app_data.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
@@ -10,8 +9,9 @@ import '../../../data/service_menu.dart';
 import '../../../data/branch_menu.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_page_header.dart';
+import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
-import 'owner_billing_inventory_expenses_tab.dart' show showAddServiceDialog, showAddProductDialog;
+import 'owner_billing_inventory_expenses_tab.dart' show showAddServiceDialog;
 
 const String _popular = '__popular';
 const String _products = '__products';
@@ -29,7 +29,7 @@ class AudienceChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: AppTheme.bgSurface, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           for (final (option, label) in options)
@@ -46,14 +46,14 @@ class AudienceChoice extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: option == value ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: option == value ? AppTheme.borderSubtle : Colors.transparent),
+                      boxShadow: option == value ? AppTheme.cardShadow : null,
                     ),
                     child: Text(
                       label,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: option == value ? AppTheme.primaryBlue : AppTheme.slateLight,
+                        fontWeight: option == value ? FontWeight.w600 : FontWeight.w500,
+                        color: option == value ? AppTheme.slateDark : AppTheme.slateMedium,
                       ),
                     ),
                   ),
@@ -297,26 +297,29 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final opening = entries.firstOrNull;
     final current = entries.contains(_entry) ? _entry : opening;
 
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: AppTheme.borderSubtle),
+    );
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: widget.productsOnly ? AppTheme.bgSurface : Colors.white,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppPageHeader(
             title: widget.productsOnly ? 'Add products' : 'Add services',
-            subtitle: widget.clientName,
+            subtitle: widget.productsOnly ? null : widget.clientName,
             leading: AppPageLeading.back,
             // Only the owner adds to the menu (rules refuse the front desk).
             actions: [
-              if (!ref.watch(authControllerProvider).isReceptionist)
-              AppPageAction(
-                icon: PhosphorIconsBold.plus,
-                label: 'New',
-                tooltip: widget.productsOnly ? 'Add a new product' : 'Add a new service to the menu',
-                onTap: () => widget.productsOnly
-                    ? showAddProductDialog(context, ref)
-                    : showAddServiceDialog(context, ref, state.categories, audience: _audience),
-              ),
+              if (!widget.productsOnly && !ref.watch(authControllerProvider).isReceptionist)
+                AppPageAction(
+                  icon: PhosphorIconsBold.plus,
+                  label: 'New',
+                  tooltip: 'Add a new service to the menu',
+                  onTap: () => showAddServiceDialog(context, ref, state.categories, audience: _audience),
+                ),
             ],
           ),
           // On a laptop the rows were a screen wide, name at one edge and
@@ -329,7 +332,9 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  padding: widget.productsOnly
+                      ? const EdgeInsets.fromLTRB(16, 12, 16, 10)
+                      : const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -350,8 +355,16 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                         decoration: InputDecoration(
                           isDense: true,
                           hintText: widget.productsOnly ? 'Search products' : 'Search services',
-                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                          prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18),
+                          hintStyle: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
+                          filled: widget.productsOnly,
+                          fillColor: widget.productsOnly ? Colors.white : null,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                          prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
+                          border: widget.productsOnly ? border : null,
+                          enabledBorder: widget.productsOnly ? border : null,
+                          focusedBorder: widget.productsOnly
+                              ? border.copyWith(borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5))
+                              : null,
                           suffixIcon: query.isEmpty
                               ? null
                               : IconButton(
@@ -364,7 +377,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: AppTheme.borderSubtle),
+                if (!widget.productsOnly) const Divider(height: 1, color: AppTheme.borderSubtle),
                 Expanded(
                   child: widget.productsOnly
                       ? _buildProductList(state, query)
@@ -439,7 +452,6 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
-        _Title(isPopular ? 'Most billed' : current),
         for (final svc in services) _serviceRow(svc, showCategory: isPopular),
       ],
     );
@@ -466,11 +478,23 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final items = [...shelf.where((p) =>
         query.isEmpty || p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query))]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    if (shelf.isEmpty) return const _Empty('No products here yet - add one with New.');
+    if (shelf.isEmpty) return const _Empty('No products here yet.');
     if (items.isEmpty) return _Empty('No product matches "${_search.text.trim()}"');
     return ListView(
-      padding: const EdgeInsets.only(bottom: 12),
-      children: [for (final item in items) _productRow(item)],
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        DsCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                _productRow(items[i]),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -488,10 +512,10 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
       child: InkWell(
         onTap: () => _toggle(svc),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-          decoration: BoxDecoration(
-            color: picked ? AppTheme.primaryLight : null,
-            border: const Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
           ),
           child: Row(
             children: [
@@ -501,15 +525,14 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                   children: [
                     Text(
                       svc.name,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       price,
                       style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.slateMedium,
+                        fontSize: 12,
+                        color: AppTheme.slateLight,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -519,18 +542,16 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                width: 34,
-                height: 34,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 22,
+                height: 22,
                 decoration: BoxDecoration(
-                  color: picked ? AppTheme.primaryBlue : AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(10),
+                  color: picked ? AppTheme.primaryBlue : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: picked ? AppTheme.primaryBlue : AppTheme.borderStrong, width: 1.5),
                 ),
-                child: Icon(
-                  picked ? PhosphorIconsBold.check : PhosphorIconsBold.plus,
-                  size: 16,
-                  color: picked ? Colors.white : AppTheme.primaryBlue,
-                ),
+                child: picked ? const Icon(PhosphorIconsBold.check, size: 12, color: Colors.white) : null,
               ),
             ],
           ),
@@ -541,69 +562,152 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
 
   Widget _productRow(InventoryItem item) {
     final quantity = widget.products[item.id] ?? 0;
-    final low = item.stockCount <= 5;
-    Widget step(IconData icon, String tip, VoidCallback? onTap) => Tooltip(
+    final out = item.stockCount <= 0;
+    final low = !out && item.isLowStock;
+
+    final badgeBg = out
+        ? const Color(0xFFFEE2E2)
+        : low
+            ? const Color(0xFFFEF3C7)
+            : const Color(0xFFF1F2F4);
+    final badgeFg = out
+        ? const Color(0xFFB91C1C)
+        : low
+            ? const Color(0xFF92400E)
+            : AppTheme.slateMedium;
+    final badgeLabel = out
+        ? 'Out of stock'
+        : low
+            ? '${item.stockCount} left'
+            : '${item.stockCount} in stock';
+
+    Widget roundStep({
+      required IconData icon,
+      required String tip,
+      required VoidCallback? onTap,
+      required Color bg,
+      required Color fg,
+    }) =>
+        Tooltip(
           message: tip,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Icon(icon, size: 14, color: onTap == null ? AppTheme.borderStrong : AppTheme.primaryBlue),
+          child: Material(
+            color: bg,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: Icon(icon, size: 13, color: fg),
+              ),
             ),
           ),
         );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: quantity > 0 ? AppTheme.primaryLight : null,
-        border: const Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
-      ),
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                const SizedBox(height: 2),
                 Text(
-                  '${formatInr(item.price)} • ${item.stockCount} ${low ? 'left' : 'in stock'}',
-                  style: TextStyle(fontSize: 12, color: low ? AppTheme.accentAmber : AppTheme.slateLight),
+                  item.name,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: out ? AppTheme.textMuted : AppTheme.slateDark,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      formatInr(item.price),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: out ? AppTheme.textMuted : AppTheme.slateLight,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(99)),
+                      child: Text(
+                        badgeLabel,
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: badgeFg),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           if (quantity == 0)
-            InkWell(
-              onTap: item.stockCount > 0 ? () => _setQuantity(item, 1) : null,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(10)),
-                child: Icon(
-                  PhosphorIconsBold.plus,
-                  size: 16,
-                  color: item.stockCount > 0 ? AppTheme.primaryBlue : AppTheme.borderStrong,
+            Material(
+              color: Colors.white,
+              shape: StadiumBorder(
+                side: BorderSide(color: out ? AppTheme.borderSubtle.withValues(alpha: 0.7) : AppTheme.borderStrong),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: out ? null : () => _setQuantity(item, 1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                  child: Text(
+                    'Add',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: out ? AppTheme.textMuted : AppTheme.slateDark,
+                    ),
+                  ),
                 ),
               ),
             )
           else
             Container(
+              padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.primarySoft),
+                color: const Color(0xFFF1F2F4),
+                borderRadius: BorderRadius.circular(99),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  step(PhosphorIconsBold.minus, 'Less', () => _setQuantity(item, quantity - 1)),
-                  Text('$quantity', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                  step(PhosphorIconsBold.plus, 'More',
-                      quantity >= item.stockCount ? null : () => _setQuantity(item, quantity + 1)),
+                  roundStep(
+                    icon: PhosphorIconsBold.minus,
+                    tip: 'Less',
+                    onTap: () => _setQuantity(item, quantity - 1),
+                    bg: Colors.white,
+                    fg: AppTheme.slateDark,
+                  ),
+                  SizedBox(
+                    width: 26,
+                    child: Text(
+                      '$quantity',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.slateDark,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  roundStep(
+                    icon: PhosphorIconsBold.plus,
+                    tip: 'More',
+                    onTap: quantity >= item.stockCount ? null : () => _setQuantity(item, quantity + 1),
+                    bg: quantity >= item.stockCount ? AppTheme.borderStrong : AppTheme.primaryBlue,
+                    fg: Colors.white,
+                  ),
                 ],
               ),
             ),
@@ -613,56 +717,28 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
   }
 
   Widget _buildDock(AppData state) {
-    var total = 0.0;
-    for (final s in servicesAt(state.services, widget.branchId).where((s) => widget.services.contains(s.id))) {
-      total += widget.prices[s.id] ?? s.price;
-    }
-    for (final p in productsAt(state.inventory, widget.branchId)) {
-      total += p.price * (widget.products[p.id] ?? 0);
-    }
-    final count = widget.services.length + widget.products.length;
-
+    final count = widget.productsOnly
+        ? widget.products.values.fold<int>(0, (s, q) => s + q)
+        : widget.services.length + widget.products.length;
+    final label = widget.productsOnly
+        ? (count == 0 ? 'Done' : 'Done · $count ${count == 1 ? 'item' : 'items'}')
+        : (count == 0 ? 'Done' : 'Done · $count selected');
     return Container(
-      color: AppTheme.primaryBlue,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      count == 0 ? 'Nothing added yet' : '$count item${count == 1 ? '' : 's'} added',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.primarySoft),
-                    ),
-                    Text(
-                      formatInr(total),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppTheme.primaryBlue,
-                  minimumSize: const Size(96, 46),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('Done'),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              key: const Key('pickerDone'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: Text(label),
+            ),
           ),
         ),
       ),

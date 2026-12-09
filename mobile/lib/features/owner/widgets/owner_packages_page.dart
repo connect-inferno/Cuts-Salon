@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-import '../../../data/app_data.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/client_package.dart';
 import '../../../data/models.dart';
@@ -10,12 +9,18 @@ import '../../../data/money.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/async_state_views.dart';
+import '../../../widgets/ds.dart';
 import '../../../widgets/searchable_picker.dart';
 import '../../auth/auth_provider.dart';
 
 String packageDate(DateTime d) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
+String _shortPkgDate(DateTime d) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]}';
 }
 
 String planLabel(PackagePlan p) => 'Pay ${formatInr(p.pay)}, get ${formatInr(p.worth)}';
@@ -30,7 +35,7 @@ void _snack(BuildContext context, String message, {bool error = false}) {
 
 String _reason(Object e) => e.toString().replaceFirst('Exception: ', '');
 
-/// Menu > Packages: what the salon offers, and who holds credit.
+/// Menu > Packages: Plans on offer, Sell a package CTA, and Client balances.
 class OwnerPackagesPage extends ConsumerWidget {
   const OwnerPackagesPage({super.key});
 
@@ -48,51 +53,84 @@ class OwnerPackagesPage extends ConsumerWidget {
     final now = DateTime.now();
     final held = [...state.clientPackages]..sort((a, b) => a.expiresAt.compareTo(b.expiresAt));
     final clients = {for (final c in [...state.customers, ...state.archivedCustomers]) c.id: c.name};
-    final live = held.where((p) => p.isUsableAt(now)).toList();
-    final totalCredit = live.fold<double>(0, (sum, p) => sum + p.balance);
     final owner = ref.watch(authControllerProvider).isOwner;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.of(context).padding.bottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // The plans on offer are the owner's to set; the front desk sells them.
-              _heading('Packages on offer',
-                  action: owner ? 'Add plan' : null, onAction: owner ? () => _showPlanDialog(context, ref, plans) : null),
-              _card([
-                if (plans.isEmpty)
-                  const _Note('No packages yet. Add one to start selling prepaid credit.')
-                else
-                  for (var i = 0; i < plans.length; i++)
-                    _row(
-                      title: planLabel(plans[i]),
-                      subtitle: planValidity(plans[i]),
-                      onTap: owner ? () => _showPlanDialog(context, ref, plans, index: i) : null,
+              DsCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Plans on offer',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                            ),
+                          ),
+                          if (owner)
+                            GestureDetector(
+                              onTap: () => _showPlanDialog(context, ref, plans),
+                              child: const Text(
+                                '+ Add',
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-              ]),
-              const SizedBox(height: 20),
-              _heading(
-                'Clients with credit',
-                trailing: totalCredit > 0 ? '${formatInr(totalCredit)} held' : null,
+                    if (plans.isEmpty)
+                      const _Note('No packages yet. Tap + Add to offer prepaid credit.')
+                    else
+                      for (var i = 0; i < plans.length; i++) ...[
+                        if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                        _planRow(plans[i], owner ? () => _showPlanDialog(context, ref, plans, index: i) : null),
+                      ],
+                  ],
+                ),
               ),
-              _card([
-                if (held.isEmpty)
-                  const _Note('Packages you sell show here until the credit is used.')
-                else
-                  for (final p in held)
-                    _row(
-                      title: clients[p.customerId] ?? 'Unknown client',
-                      subtitle: p.isUsableAt(now)
-                          ? 'Expires ${packageDate(p.expiresAt)}'
-                          : 'Expired ${packageDate(p.expiresAt)}',
-                      value: '${formatInr(p.balance)} of ${formatInr(p.creditValue)}',
-                      warn: !p.isUsableAt(now),
-                    ),
-              ]),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () => showSellPackageDialog(context, ref),
+                  child: const Text('Sell a package'),
+                ),
+              ),
+              const SizedBox(height: 22),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'Client balances',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                ),
+              ),
+              DsCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (held.isEmpty)
+                      const _Note('Packages you sell show here until the credit is used.')
+                    else
+                      for (var i = 0; i < held.length; i++) ...[
+                        if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                        _balanceRow(clients[held[i].customerId] ?? 'Unknown client', held[i], now),
+                      ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -100,86 +138,86 @@ class OwnerPackagesPage extends ConsumerWidget {
     );
   }
 
-  Widget _heading(String text, {String? action, VoidCallback? onAction, String? trailing}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-          ),
-          if (trailing != null)
-            Text(trailing, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
-          if (action != null)
-            InkWell(
-              onTap: onAction,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  '+ $action',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _card(List<Widget> rows) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: AppTheme.borderSubtle),
-            rows[i],
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _row({required String title, required String subtitle, String? value, bool warn = false, VoidCallback? onTap}) {
+  Widget _planRow(PackagePlan p, VoidCallback? onEdit) {
+    final months = '${p.months} month${p.months == 1 ? '' : 's'}';
     return InkWell(
-      onTap: onTap,
+      onTap: onEdit,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 13, color: warn ? AppTheme.accentRed : AppTheme.slateLight),
-                  ),
-                ],
+              child: Text(
+                'Pay ${formatInr(p.pay)} get ${formatInr(p.worth)} · $months',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: AppTheme.slateDark),
               ),
             ),
-            if (value != null)
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.slateDark,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
+            if (onEdit != null) ...[
+              const SizedBox(width: 12),
+              const Text(
+                'Edit',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue),
               ),
-            if (onTap != null) const Icon(PhosphorIconsRegular.caretRight, size: 14, color: AppTheme.textMuted),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// Name and expiry, a bar of what's left, then "₹X left of ₹Y".
+  Widget _balanceRow(String name, ClientPackage p, DateTime now) {
+    final usable = p.isUsableAt(now);
+    final soon = usable && p.expiresAt.difference(now).inDays <= 30;
+    final left = p.creditValue <= 0 ? 0.0 : (p.balance / p.creditValue).clamp(0.0, 1.0);
+    final warnColor = !usable ? AppTheme.accentRed : (soon ? const Color(0xFFB45309) : AppTheme.slateLight);
+    final barColor = !usable ? AppTheme.accentRed : (soon ? const Color(0xFFB45309) : AppTheme.primaryBlue);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                ),
+              ),
+              Text(
+                '${usable ? 'expires' : 'expired'} ${_shortPkgDate(p.expiresAt)}',
+                style: TextStyle(fontSize: 12.5, color: warnColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: left),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (_, t, _) => LinearProgressIndicator(
+                value: t,
+                minHeight: 6,
+                backgroundColor: const Color(0xFFF1F2F4),
+                color: barColor,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${formatInr(p.balance)} left of ${formatInr(p.creditValue)}',
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.slateLight,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -451,42 +489,41 @@ class ClientPackageStrip extends ConsumerWidget {
     if (packages.isEmpty && !canSell) return const SizedBox.shrink();
     final credit = usableCredit(state.clientPackages, customer.id, now);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(
-          color: packages.isEmpty ? AppTheme.bgSurface : AppTheme.primaryLight,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            const Icon(PhosphorIconsRegular.ticket, size: 18, color: AppTheme.primaryBlue),
-            const SizedBox(width: 10),
-            Expanded(
-              child: packages.isEmpty
-                  ? const Text('No package', style: TextStyle(fontSize: 13, color: AppTheme.slateLight))
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${formatInr(credit)} package credit',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-                        ),
-                        Text(
-                          'Expires ${packageDate(packages.first.expiresAt)}',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                        ),
-                      ],
-                    ),
-            ),
-            if (canSell)
-              TextButton(
-                onPressed: () => showSellPackageDialog(context, ref, customer: customer),
-                child: const Text('Sell package'),
+    final worth = packages.fold<double>(0, (t, p) => t + p.creditValue);
+    return DsCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Package', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
               ),
-          ],
-        ),
+              if (canSell)
+                TextButton(
+                  onPressed: () => showSellPackageDialog(context, ref, customer: customer),
+                  child: const Text('Sell package'),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: packages.isEmpty
+                ? const Text('No package', style: TextStyle(fontSize: 13, color: AppTheme.slateLight))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DsProgressBar(value: worth <= 0 ? 0 : (credit / worth).clamp(0, 1).toDouble()),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${formatInr(credit)} left of ${formatInr(worth)} · expires ${packageDate(packages.first.expiresAt)}',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
       ),
     );
   }

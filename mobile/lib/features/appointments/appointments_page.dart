@@ -60,6 +60,12 @@ List<Appointment> _visible(WidgetRef ref) {
   return auth.isReceptionist ? all.where((a) => a.branchId == auth.branchId).toList() : all;
 }
 
+/// Today's bookings still to come, for the front desk's Home.
+int bookingsLeftToday(WidgetRef ref) {
+  final now = DateTime.now();
+  return appointmentsOn(_visible(ref), dayOf(now)).where((a) => a.isBooked).length;
+}
+
 // ─── The page ─────────────────────────────────────────────────────────────
 
 /// A month calendar with a dot under each day that has a booking, and that
@@ -116,12 +122,6 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
             title: 'Appointments',
             subtitle: upcoming == 0 ? 'Nothing coming up' : '$upcoming coming up',
             actions: [
-              AppPageAction(
-                icon: PhosphorIconsBold.plus,
-                label: 'Book',
-                tooltip: 'Book an appointment',
-                onTap: () => openAppointmentForm(context, day: _day),
-              ),
               if (widget.onOpenNotifications != null)
                 AppPageAction(
                   icon: PhosphorIconsRegular.bell,
@@ -132,10 +132,12 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
             ],
           ),
           Expanded(
-            child: LayoutBuilder(builder: (context, c) {
+            child: Stack(
+              children: [
+                Positioned.fill(child: LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth >= 900;
               return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + LiquidNavBar.barInset),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 80 + LiquidNavBar.barInset),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: wide ? 1080 : 560),
@@ -155,7 +157,26 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
                   ),
                 ),
               );
-            }),
+            })),
+                // "+ Book", floating above the nav bar as the design has it.
+                Positioned(
+                  right: 16,
+                  bottom: LiquidNavBar.barInset + 4,
+                  child: ElevatedButton.icon(
+                    key: const Key('bookAppointment'),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      elevation: 3,
+                    ),
+                    onPressed: () => openAppointmentForm(context, day: _day),
+                    icon: const Icon(PhosphorIconsBold.plus, size: 16),
+                    label: const Text('Book'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -189,18 +210,11 @@ class _DayList extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Text(
-                  '${isToday ? 'Today, ' : '${_weekdayNames[day.weekday - 1]}, '}${day.day} ${_monthNames[day.month - 1]}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: -0.2),
-                ),
-              ),
-              if (booked > 0)
-                Text('$booked booked', style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
-            ],
+          child: Text(
+            '${isToday ? 'Today, ' : '${_weekdayNames[day.weekday - 1]}, '}${day.day} ${_monthNames[day.month - 1]}'
+            '${appointments.isEmpty ? '' : ' · ${appointments.length} booking${appointments.length == 1 ? '' : 's'}'}'
+            '${booked > 0 && booked < appointments.length ? ' ($booked to come)' : ''}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: -0.2),
           ),
         ),
         if (loading)
@@ -228,17 +242,36 @@ class _DayList extends ConsumerWidget {
             ),
           )
         else
-          DsCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (var i = 0; i < appointments.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: AppTheme.borderSubtle),
-                  AppointmentRow(appointment: appointments[i], onStartBill: onStartBill),
+          for (final a in appointments)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 68,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Text(
+                        appointmentTime(a.startAt),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: a.isBooked ? AppTheme.slateDark : AppTheme.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: DsCard(
+                      padding: EdgeInsets.zero,
+                      child: AppointmentRow(appointment: a, onStartBill: onStartBill, inCard: true),
+                    ),
+                  ),
                 ],
-              ],
+              ),
             ),
-          ),
       ],
     );
   }
@@ -306,7 +339,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
         const SizedBox(height: 6),
         Row(
           children: [
-            for (final w in const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+            for (final w in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
               Expanded(
                 child: Center(
                   child: Text(w, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.textMuted)),
@@ -327,7 +360,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
   }
 
   Widget _cell(int n, int days, DateTime today) {
-    if (n < 1 || n > days) return const SizedBox(height: 48);
+    if (n < 1 || n > days) return const SizedBox(height: 44);
     final date = DateTime(_month.year, _month.month, n);
     final selected = date == widget.selected;
     final isToday = date == today;
@@ -348,11 +381,11 @@ class _MonthCalendarState extends State<MonthCalendar> {
         onTap: () => widget.onSelect(date),
         customBorder: const CircleBorder(),
         child: SizedBox(
-          height: 48,
+          height: 44,
           child: Center(
             child: Container(
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: selected ? AppTheme.primaryBlue : null,
@@ -398,43 +431,58 @@ class AppointmentRow extends ConsumerWidget {
   final Appointment appointment;
   final void Function(Appointment) onStartBill;
   final bool showDay;
+  // The Appointments day list: time sits outside the card, every row has a
+  // status pill (Booked too), no chevron.
+  final bool inCard;
+  final bool showChevron;
+  final bool hideTodayLabel;
 
-  const AppointmentRow({super.key, required this.appointment, required this.onStartBill, this.showDay = false});
+  const AppointmentRow({
+    super.key,
+    required this.appointment,
+    required this.onStartBill,
+    this.showDay = false,
+    this.inCard = false,
+    this.showChevron = true,
+    this.hideTodayLabel = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appDataProvider).valueOrNull;
     final a = appointment;
     final cancelled = a.status == kAppointmentCancelled;
+    final dayLabel = showDay ? appointmentDay(a.startAt, DateTime.now()) : null;
+    final showDayText = dayLabel != null && !(hideTodayLabel && dayLabel == 'Today');
     return InkWell(
       onTap: () => showAppointmentSheet(context, a, onStartBill: onStartBill),
       hoverColor: AppTheme.primaryLight.withValues(alpha: 0.5),
       highlightColor: AppTheme.primaryLight,
       splashColor: Colors.transparent,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        padding: EdgeInsets.fromLTRB(inCard ? 14 : 16, 13, 16, 13),
         child: Row(
           children: [
-            SizedBox(
-              width: 74,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (showDay)
-                    Text(appointmentDay(a.startAt, DateTime.now()),
-                        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-                  Text(
-                    appointmentTime(a.startAt),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: a.isBooked ? AppTheme.slateDark : AppTheme.textMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+            if (!inCard)
+              SizedBox(
+                width: 72,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showDayText)
+                      Text(dayLabel, style: const TextStyle(fontSize: 11.5, color: AppTheme.slateLight)),
+                    Text(
+                      appointmentTime(a.startAt),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: a.isBooked ? AppTheme.slateDark : AppTheme.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,10 +513,22 @@ class AppointmentRow extends ConsumerWidget {
               DsPill(cancelled ? 'Cancelled' : 'Done', color: cancelled ? AppTheme.textMuted : AppTheme.accentGreen),
             ] else if (isLate(a, DateTime.now())) ...[
               const SizedBox(width: 8),
-              const DsPill('Late', color: AppTheme.accentAmber),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(99)),
+                child: const Text(
+                  'Late',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                ),
+              ),
+            ] else if (inCard) ...[
+              const SizedBox(width: 8),
+              const DsPill('Booked', color: AppTheme.slateMedium),
             ],
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+            if (!inCard && showChevron) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+            ],
           ],
         ),
       ),
@@ -655,11 +715,43 @@ void _confirmCancel(BuildContext context, Future<void> Function() cancel, String
 // ─── Book / edit ──────────────────────────────────────────────────────────
 
 /// Opens the booking form: new (on [day]) or [editing] an existing booking.
-Future<void> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) => openAppSubPage(
-      context,
-      title: editing == null ? 'Book appointment' : 'Edit appointment',
-      subtitle: 'Client, time, services and who will do it',
-      child: _AppointmentForm(day: day, editing: editing),
+Future<void> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: 0.92,
+        child: Column(
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 8),
+              decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(editing == null ? 'Book appointment' : 'Edit appointment',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.4)),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(PhosphorIconsBold.x, size: 18, color: AppTheme.slateMedium),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: _AppointmentForm(day: day, editing: editing)),
+          ],
+        ),
+      ),
     );
 
 class _AppointmentForm extends ConsumerStatefulWidget {
@@ -745,11 +837,6 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
       ),
     );
     if (c != null) setState(() => _customerId = c.id);
-  }
-
-  Future<void> _pickStaff(AppData s) async {
-    final e = await _chooseStaff(s, 'Who will do it?');
-    if (e != null) setState(() => _employeeId = e.id);
   }
 
   /// One service done by someone else. Picking the main stylist undoes it.
@@ -865,215 +952,240 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
     final offered = {for (final m in servicesAt(s.services, branch.isEmpty ? null : branch)) m.id};
     final notOffered = _serviceIds.any((id) => !offered.contains(id)) && staff != null;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DsCard(
-                padding: EdgeInsets.zero,
-                child: Column(
+    final staffList = _staff(s);
+    // Half-hour slots around the chosen time; "Other" opens the clock.
+    final start = (_time.hour * 60 + _time.minute) ~/ 30 * 30 - 30;
+    final first = start.clamp(0, 24 * 60 - 180);
+    final slots = [
+      for (var k = 0; k < 6; k++) TimeOfDay(hour: (first + k * 30) ~/ 60, minute: (first + k * 30) % 60),
+    ];
+    String slotLabel(TimeOfDay t) => appointmentTime(DateTime(2000, 1, 1, t.hour, t.minute));
+    final onSlot = slots.any((t) => t == _time);
+
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _label('Client'),
+                _field(
+                  icon: PhosphorIconsRegular.magnifyingGlass,
+                  text: client == null ? null : '${client.name} · ${client.phone}',
+                  hint: 'Search client by name or phone',
+                  onTap: () => _pickClient(s),
+                ),
+                _label('Date'),
+                _field(
+                  icon: PhosphorIconsRegular.calendarBlank,
+                  text: '${_weekdayNames[_date.weekday - 1]}, ${_date.day} ${_monthNames[_date.month - 1]} ${_date.year}',
+                  onTap: _pickDate,
+                ),
+                _label('Time'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    _row(
-                      icon: PhosphorIconsRegular.user,
-                      label: 'Client',
-                      value: client?.name,
-                      placeholder: 'Choose a client',
-                      detail: client?.phone,
-                      onTap: () => _pickClient(s),
-                    ),
-                    _divider,
-                    _row(
-                      icon: PhosphorIconsRegular.identificationBadge,
-                      label: 'With',
-                      value: staff?.name,
-                      placeholder: 'Choose who will do it',
-                      detail: staff == null ? null : (staff.roleTitle.isNotEmpty ? staff.roleTitle : 'Stylist'),
-                      onTap: () => _pickStaff(s),
-                    ),
-                    _divider,
-                    _row(
-                      icon: PhosphorIconsRegular.calendarBlank,
-                      label: 'Date',
-                      value: '${_weekdayNames[_date.weekday - 1]}, ${_date.day} ${_monthNames[_date.month - 1]} ${_date.year}',
-                      onTap: _pickDate,
-                    ),
-                    _divider,
-                    _row(
-                      icon: PhosphorIconsRegular.clock,
-                      label: 'Time',
-                      value: appointmentTime(when),
-                      detail: inPast ? 'This time has already passed' : null,
-                      warn: inPast,
-                      onTap: _pickTime,
-                    ),
-                    _divider,
-                    _row(
-                      icon: PhosphorIconsRegular.scissors,
-                      label: 'Services',
-                      value: names.isEmpty ? null : names.join(', '),
-                      placeholder: 'Add services',
-                      detail: notOffered ? "Not all of these are offered at ${staff.name}'s branch" : null,
-                      warn: notOffered,
-                      onTap: () => _pickServices(s),
-                    ),
+                    for (final t in slots) _chip(slotLabel(t), t == _time, () => setState(() => _time = t)),
+                    _chip(onSlot ? 'Other' : slotLabel(_time), !onSlot, _pickTime),
                   ],
                 ),
-              ),
-              // Two or more services: each can go to a different stylist.
-              // Untouched, they all stay with the main one.
-              if (staff != null && _serviceIds.length > 1) ...[
-                const SizedBox(height: 16),
-                DsCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                if (inPast) _warn('This time has already passed'),
+                _label('Services', action: TextButton(onPressed: () => _pickServices(s), child: const Text('+ Add'))),
+                if (_serviceIds.isEmpty)
+                  _field(icon: PhosphorIconsRegular.scissors, hint: 'Add services', onTap: () => _pickServices(s))
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                        child: Text('Who does each service',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
-                        child: Text('Tap one if someone else does it',
-                            style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
-                      ),
-                      for (final (i, id) in _serviceIds.indexed)
-                        _staffLine(
-                          names[i],
-                          _staffName(s, _serviceStaff[id] ?? _employeeId),
-                          changed: (_serviceStaff[id] ?? _employeeId) != _employeeId,
-                          onTap: () => _pickServiceStaff(s, id, names[i]),
+                      for (final (i, id) in _serviceIds.toList().indexed)
+                        InputChip(
+                          label: Text(names[i]),
+                          onDeleted: () => setState(() {
+                            _serviceIds.remove(id);
+                            _serviceStaff.remove(id);
+                          }),
+                          deleteIcon: const Icon(PhosphorIconsBold.x, size: 12),
+                          backgroundColor: AppTheme.bgMuted,
+                          side: BorderSide.none,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          labelStyle: const TextStyle(fontSize: 13, color: AppTheme.slateDark),
                         ),
                     ],
                   ),
+                if (notOffered) _warn("Not all of these are offered at ${staff.name}'s branch"),
+                _label('Stylist'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in staffList)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => setState(() => _employeeId = e.id),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
+                          decoration: BoxDecoration(
+                            color: e.id == _employeeId ? AppTheme.primaryLight : Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.borderSubtle),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircleAvatar(
+                                radius: 12,
+                                backgroundColor: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.bgMuted,
+                                child: Text(e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: e.id == _employeeId ? Colors.white : AppTheme.slateMedium)),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(e.name.split(' ').first,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: 16),
-              DsCard(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
+                // Two or more services: each can go to a different stylist.
+                // Untouched, they all stay with the main one.
+                if (staff != null && _serviceIds.length > 1) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.borderSubtle),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Who does each service', style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                        for (final (i, id) in _serviceIds.indexed) ...[
+                          if (i > 0) const Divider(height: 1, color: AppTheme.bgMuted),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text('${names[i]} · ${_staffName(s, _serviceStaff[id] ?? _employeeId)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
+                              ),
+                              TextButton(onPressed: () => _pickServiceStaff(s, id, names[i]), child: const Text('Change')),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                _label('Notes (optional)'),
+                TextField(
                   controller: _notes,
                   maxLines: 3,
                   minLines: 2,
                   maxLength: 1000,
                   inputFormatters: kCapitalFirst,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Notes (optional)',
-                    hintText: 'e.g. First visit, prefers a quiet chair, colour formula',
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
+                  decoration: InputDecoration(
+                    hintText: 'Add any preference or reminder',
+                    filled: true,
+                    fillColor: AppTheme.bgMuted,
+                    counterText: '',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _saving ? null : () => _save(s),
-                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-                child: _saving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Text(widget.editing == null ? 'Book appointment' : 'Save changes'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: SizedBox(
+            height: 50,
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _saving ? null : () => _save(s),
+              child: _saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(widget.editing == null ? 'Book appointment' : 'Save changes'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  static const _divider = Divider(height: 1, indent: 52, color: AppTheme.borderSubtle);
+  Widget _label(String text, {Widget? action}) => Padding(
+        padding: EdgeInsets.only(top: 16, bottom: action == null ? 6 : 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium)),
+            ),
+            if (action != null) action,
+          ],
+        ),
+      );
 
-  Widget _staffLine(String service, String who, {required bool changed, required VoidCallback onTap}) => InkWell(
-        onTap: onTap,
-        hoverColor: AppTheme.primaryLight.withValues(alpha: 0.5),
-        highlightColor: AppTheme.primaryLight,
-        splashColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+  Widget _warn(String text) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(text, style: const TextStyle(fontSize: 12.5, color: AppTheme.accentAmber)),
+      );
+
+  Widget _field({required IconData icon, String? text, String hint = '', required VoidCallback onTap}) => Material(
+        color: AppTheme.bgMuted,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
+                Icon(icon, size: 16, color: AppTheme.slateLight),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(service,
+                  child: Text(text ?? hint,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
+                      style: TextStyle(fontSize: 14, color: text == null ? AppTheme.textMuted : AppTheme.slateDark)),
                 ),
-                const SizedBox(width: 12),
-                Text(who,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: changed ? AppTheme.primaryBlue : AppTheme.slateDark,
-                    )),
-                const SizedBox(width: 8),
-                const Icon(PhosphorIconsBold.caretRight, size: 13, color: AppTheme.textMuted),
               ],
             ),
           ),
         ),
       );
 
-  Widget _row({
-    required IconData icon,
-    required String label,
-    required String? value,
-    String placeholder = '',
-    String? detail,
-    bool warn = false,
-    required VoidCallback onTap,
-  }) {
-    final missing = value == null;
-    return InkWell(
-      onTap: onTap,
-      hoverColor: AppTheme.primaryLight.withValues(alpha: 0.5),
-      highlightColor: AppTheme.primaryLight,
-      splashColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 60),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: AppTheme.slateLight),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-                    const SizedBox(height: 1),
-                    Text(
-                      value ?? placeholder,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: missing ? AppTheme.primaryBlue : AppTheme.slateDark,
-                      ),
-                    ),
-                    if (detail != null)
-                      Text(detail,
-                          style: TextStyle(fontSize: 12.5, color: warn ? AppTheme.accentAmber : AppTheme.slateLight)),
-                  ],
-                ),
-              ),
-              const Icon(PhosphorIconsBold.caretRight, size: 13, color: AppTheme.textMuted),
-            ],
+  Widget _chip(String text, bool on, VoidCallback onTap) => InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: on ? AppTheme.primaryLight : AppTheme.bgMuted,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: on ? AppTheme.primaryBlue : Colors.transparent),
           ),
+          child: Text(text,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                color: on ? AppTheme.primaryBlue : AppTheme.slateDark,
+              )),
         ),
-      ),
-    );
-  }
+      );
 }
 
 // ─── Home card ────────────────────────────────────────────────────────────
@@ -1097,11 +1209,32 @@ class UpcomingAppointmentsCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
-            child: DsSectionTitle(
-              'Upcoming appointments',
-              actionLabel: next.length > shown.length ? 'See all ${next.length}' : 'Open',
-              onAction: onOpenAll,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Upcoming appointments',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.slateDark,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: onOpenAll,
+                  borderRadius: BorderRadius.circular(6),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Text(
+                      'See all',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           if (shown.isEmpty)
@@ -1122,8 +1255,14 @@ class UpcomingAppointmentsCard extends ConsumerWidget {
             )
           else
             for (var i = 0; i < shown.length; i++) ...[
-              if (i > 0) const Divider(height: 1, indent: 16, color: AppTheme.borderSubtle),
-              AppointmentRow(appointment: shown[i], onStartBill: onStartBill, showDay: true),
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+              AppointmentRow(
+                appointment: shown[i],
+                onStartBill: onStartBill,
+                showDay: true,
+                showChevron: false,
+                hideTodayLabel: true,
+              ),
             ],
         ],
       ),

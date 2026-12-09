@@ -31,7 +31,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(paymentRequestsProvider);
     return async.when(
-      loading: () => const AppLoadingView(),
+      loading: () => const AppLoadingView(shape: SkeletonShape.list),
       error: (err, st) => AppErrorView(
         error: err,
         onRetry: () => ref.read(paymentRequestsProvider.notifier).refresh(),

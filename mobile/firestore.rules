@@ -229,6 +229,34 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Salary advances: money a stylist took early (data/staff_advance.dart).
+    // Recorded by the owner, or by the front desk for a stylist on her own
+    // branch, stamped with who gave it and when (server time). Never edited
+    // or deleted - a wrong entry is fixed with a note on the next one. The
+    // stylist can read only their own; queries must filter by employeeId
+    // (staff) or branchId (front desk).
+    match /staffAdvances/{advanceId} {
+      allow read: if isOwner()
+        || (isReceptionist() && resource.data.branchId == myBranch())
+        || (isActiveEmployee() && resource.data.employeeId == request.auth.uid);
+      allow create: if (isOwner() || (isReceptionist() && request.resource.data.branchId == myBranch()))
+        && request.resource.data.keys().hasOnly(['employeeId', 'branchId', 'amount', 'method', 'givenBy', 'givenByName', 'paidBy', 'paidByName', 'note', 'createdAt'])
+        && request.resource.data.keys().hasAll(['employeeId', 'branchId', 'amount', 'method', 'givenBy', 'createdAt'])
+        && request.resource.data.givenBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0 && request.resource.data.amount < 10000000
+        && request.resource.data.method in ['CASH', 'UPI']
+        && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 500
+        && exists(/databases/$(database)/documents/employees/$(request.resource.data.employeeId))
+        && get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.get('branchId', '') == request.resource.data.branchId
+        // paidBy = who handed the money over (owner or a front desk), chosen
+        // in the form; givenBy above = who typed it in, always the caller.
+        && (!('paidBy' in request.resource.data)
+            || exists(/databases/$(database)/documents/employees/$(request.resource.data.paidBy)));
+      allow update, delete: if false;
+    }
+
     // Prepaid credit a client has bought (data/client_package.dart). Owner
     // only: staff don't bill, so a client's balance is none of their work.
     // Bought credit can't be invented or topped up after the sale: a package
@@ -289,7 +317,10 @@ service cloud.firestore {
     // for themselves or send a fake WhatsApp receipt to a client. Staff
     // still read bills for the dues list and their own work.
     match /bills/{billId} {
-      allow read: if isActiveEmployee();
+      // The front desk reads only her own branch's bills (her app filters
+      // every bill query by branchId); owner and stylists read them all.
+      allow read: if isActiveEmployee()
+        && (!isReceptionist() || resource.data.get('branchId', '') == myBranch());
       allow create: if isOwner();
       // The one exception to "bills never change": when the owner erases a
       // client (DPDP right to erasure - SalonFirestore.eraseCustomer), the

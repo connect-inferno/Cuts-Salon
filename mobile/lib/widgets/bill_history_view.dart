@@ -5,6 +5,7 @@ import '../data/app_data.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import 'app_sub_page.dart';
+import 'ds.dart';
 import '../data/gstin.dart';
 import 'dues_view.dart';
 import 'open_link.dart';
@@ -58,27 +59,6 @@ String _rupees(double amount) {
   final rest = whole.substring(0, whole.length - 3);
   final grouped = rest.replaceAllMapped(RegExp(r'\B(?=(\d{2})+(?!\d))'), (m) => ',');
   return '₹$grouped,$last3';
-}
-
-String _timeAgo(DateTime? when) {
-  if (when == null) return '-';
-  final now = DateTime.now();
-  final diff = now.difference(when);
-  if (diff.inMinutes < 1) return 'Just now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-  if (diff.inHours < 24 && now.day == when.day) {
-    final h = when.hour % 12 == 0 ? 12 : when.hour % 12;
-    final m = when.minute.toString().padLeft(2, '0');
-    return '$h:$m ${when.hour < 12 ? 'AM' : 'PM'}';
-  }
-  // Calendar days, not 24-hour blocks: a bill from 11 PM last night is
-  // "Yesterday", not "0d ago".
-  final days = DateTime(now.year, now.month, now.day)
-      .difference(DateTime(when.year, when.month, when.day))
-      .inDays;
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return '${days}d ago';
-  return '${when.day} ${_kMonths[when.month - 1]}';
 }
 
 bool _isToday(DateTime? d) {
@@ -244,11 +224,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 92),
-                sliver: SliverList.separated(
-                  itemCount: bills.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) => _billCard(context, bills[i]),
-                ),
+                sliver: SliverList.list(children: _dayGroups(context, bills)),
               ),
           ],
         ),
@@ -471,18 +447,67 @@ class _BillHistoryViewState extends State<BillHistoryView> {
     );
   }
 
-  Widget _billCard(BuildContext context, Bill bill) {
-    final paid = bill.isFullyPaid;
-    final partial = !paid && bill.amountPaid > 0;
-    final statusColor = paid
-        ? AppTheme.accentGreen
-        : (partial ? AppTheme.accentAmber : AppTheme.accentRed);
-    final statusBg = paid
-        ? AppTheme.accentGreenBg
-        : (partial ? AppTheme.accentAmberBg : AppTheme.accentRedBg);
-    final statusLabel = paid ? 'Paid' : (partial ? 'Part paid' : 'Unpaid');
+  /// Bills grouped by day, one card per day, as the design has it.
+  List<Widget> _dayGroups(BuildContext context, List<Bill> bills) {
+    final out = <Widget>[];
+    DateTime? day;
+    var rows = <Widget>[];
+    void flush() {
+      if (rows.isEmpty) return;
+      out.add(Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.borderSubtle),
+          boxShadow: AppTheme.cardShadow,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: rows),
+      ));
+      rows = [];
+    }
 
-    final itemCount = bill.itemCount;
+    for (final bill in bills) {
+      final w = bill.createdAt;
+      final d = w == null ? null : DateTime(w.year, w.month, w.day);
+      if (rows.isEmpty || d != day) {
+        flush();
+        day = d;
+        out.add(Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+          child: Text(_dayLabel(d), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
+        ));
+      } else {
+        rows.add(const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.bgMuted));
+      }
+      rows.add(_billRow(context, bill));
+    }
+    flush();
+    return out;
+  }
+
+  static String _dayLabel(DateTime? d) {
+    if (d == null) return 'Earlier';
+    final now = DateTime.now();
+    final days = DateTime(now.year, now.month, now.day).difference(d).inDays;
+    if (days == 0) return 'Today';
+    if (days == 1) return 'Yesterday';
+    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${wd[d.weekday - 1]}, ${d.day} ${_kMonths[d.month - 1]}';
+  }
+
+  Widget _billRow(BuildContext context, Bill bill) {
+    final paid = bill.isFullyPaid;
+    final w = bill.createdAt;
+    final time = w == null
+        ? ''
+        : '${w.hour % 12 == 0 ? 12 : w.hour % 12}:${w.minute.toString().padLeft(2, '0')} ${w.hour < 12 ? 'AM' : 'PM'}';
+    final items = bill.items.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
+    // The pill says how it was paid; an unpaid balance reads amber.
+    final pill = paid
+        ? DsPill(paymentMethodLabel(bill.paymentMethod))
+        : DsPill(bill.amountPaid > 0 ? '${_rupees(bill.amountDue)} due' : 'Pay later', color: AppTheme.accentAmber);
 
     return InkWell(
       onTap: () => showBillDetailSheet(
@@ -491,119 +516,42 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         state: widget.state,
         requestOnly: widget.onlyEmployeeId != null,
       ),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.borderSubtle),
-        ),
-        child: Column(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(PhosphorIconsFill.receipt, size: 20, color: AppTheme.primaryBlue),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _customerNameFor(bill),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateDark,
-                        ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_customerNameFor(bill),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                  const SizedBox(height: 1),
+                  Text([bill.invoiceNumber, if (time.isNotEmpty) time, if (_branchOf(widget.state, bill) != null) _branchOf(widget.state, bill)!].join(' · '),
+                      style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(items,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${bill.invoiceNumber}  ·  $itemCount item${itemCount == 1 ? '' : 's'}  ·  ${_timeAgo(bill.createdAt)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.slateLight,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      _rupees(bill.finalAmount),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.slateDark,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: statusBg,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        statusLabel,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: statusColor,
-                        ),
-                      ),
-                    ),
+                        style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
                   ],
-                ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(_rupees(bill.finalAmount),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3)),
+                const SizedBox(height: 4),
+                pill,
               ],
             ),
-            if (!paid) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppTheme.accentAmberBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(PhosphorIconsFill.warningCircle, size: 13, color: AppTheme.accentAmber),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '${_rupees(bill.amountDue)} still due'
-                        '${partial ? ' · ${_rupees(bill.amountPaid)} collected' : ''}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFB45309),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -667,115 +615,97 @@ Future<void> showBillDetailSheet(
                   ),
                 ),
                 const SizedBox(height: 16),
+                // Invoice on top, then who and when, as the design has it.
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            customerName,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.slateDark,
-                              letterSpacing: -0.3,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            '${bill.taxAmount > 0 ? 'Tax Invoice' : 'Bill'} ${bill.invoiceNumber}',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${bill.invoiceNumber}  ·  $dateLabel',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppTheme.slateLight,
+                          if (bill.taxAmount > 0 || (state.settings?.salonName ?? '').isNotEmpty || _branchOf(state, bill) != null)
+                            Text(
+                              [
+                                if ((state.settings?.salonName ?? '').isNotEmpty) state.settings!.salonName,
+                                if (_branchOf(state, bill) != null) _branchOf(state, bill)!,
+                                if (bill.taxAmount > 0 && (state.settings?.gstin ?? '').isNotEmpty) 'GSTIN ${state.settings!.gstin}',
+                                if (bill.taxAmount > 0) 'SAC $kSalonServiceSac',
+                              ].join(' · '),
+                              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                             ),
-                          ),
                         ],
                       ),
                     ),
-                    InkWell(
-                      onTap: () => Navigator.pop(ctx),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: const BoxDecoration(
-                          color: AppTheme.bgMuted,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(PhosphorIconsBold.x, size: 15, color: AppTheme.slateMedium),
-                      ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(PhosphorIconsBold.x, size: 16, color: AppTheme.slateMedium),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Client', style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                          Text(customerName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text('Date', style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                        Text(dateLabel, style: const TextStyle(fontSize: 13, color: AppTheme.slateDark)),
+                      ],
+                    ),
+                  ],
+                ),
+                const Divider(height: 24, color: AppTheme.bgMuted),
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // A bill with GST is a tax invoice: say so, with the
-                        // salon's GSTIN and the SAC code for its services.
-                        if (bill.taxAmount > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              [
-                                'Tax Invoice',
-                                if ((state.settings?.gstin ?? '').isNotEmpty) 'GSTIN ${state.settings!.gstin}',
-                                'SAC $kSalonServiceSac',
-                              ].join('  ·  '),
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
-                            ),
-                          ),
                         for (final item in bill.items) _billItemRow(item, state),
-                        const Divider(height: 24, color: AppTheme.borderSubtle),
-                        _totalRow('Subtotal', _rupees(bill.subTotal)),
-                        if (bill.discountAmount > 0)
-                          _totalRow(
-                            'Discount',
-                            '-${_rupees(bill.discountAmount)}',
-                            valueColor: AppTheme.accentGreen,
-                          ),
-                        if (bill.taxAmount > 0) ...[
-                          _totalRow('CGST', _rupees(splitGst(bill.taxAmount).cgst)),
-                          _totalRow('SGST', _rupees(splitGst(bill.taxAmount).sgst)),
-                        ],
-                        const SizedBox(height: 6),
-                        _totalRow('Total', _rupees(bill.finalAmount), emphasise: true),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            color: bill.isFullyPaid ? AppTheme.accentGreenBg : AppTheme.accentAmberBg,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                          decoration: BoxDecoration(color: AppTheme.bgSubtle, borderRadius: BorderRadius.circular(12)),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
+                              _totalRow('Subtotal', _rupees(bill.subTotal)),
+                              if (bill.discountAmount > 0)
+                                _totalRow('Discount', '-${_rupees(bill.discountAmount)}'),
+                              if (bill.taxAmount > 0) ...[
+                                _totalRow('CGST', _rupees(splitGst(bill.taxAmount).cgst)),
+                                _totalRow('SGST', _rupees(splitGst(bill.taxAmount).sgst)),
+                              ],
+                              const Divider(height: 16, color: AppTheme.borderSubtle),
+                              _totalRow('Total', _rupees(bill.finalAmount), emphasise: true),
+                              const SizedBox(height: 2),
+                              Text(
                                 bill.isFullyPaid
-                                    ? PhosphorIconsFill.checkCircle
-                                    : PhosphorIconsFill.clock,
-                                size: 17,
-                                color: bill.isFullyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
-                              ),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: Text(
-                                  bill.isFullyPaid
-                                      ? 'Paid in full - ${_paidBy(bill)}'
-                                      : bill.amountPaid > 0
-                                          ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} still owed'
-                                          : 'Nothing paid yet · ${_rupees(bill.amountDue)} owed',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: bill.isFullyPaid
-                                        ? const Color(0xFF15803D)
-                                        : const Color(0xFFB45309),
-                                  ),
+                                    ? 'Paid by ${_paidBy(bill)}'
+                                    : bill.amountPaid > 0
+                                        ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} still owed'
+                                        : 'Nothing paid yet · ${_rupees(bill.amountDue)} owed',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: bill.isFullyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
                                 ),
                               ),
                             ],
@@ -800,7 +730,7 @@ Future<void> showBillDetailSheet(
                                 openLink('https://wa.me/$whatsapp?text=${Uri.encodeComponent(text)}');
                               },
                               icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 17),
-                              label: const Text('Send on WhatsApp'),
+                              label: const Text('Share on WhatsApp'),
                             ),
                           ),
                         ],
@@ -905,21 +835,6 @@ Widget _billItemRow(BillItem item, AppData state) {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: item.type == 'SERVICE' ? AppTheme.primaryLight : AppTheme.primaryLight,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            item.type == 'SERVICE' ? PhosphorIconsFill.scissors : PhosphorIconsFill.package,
-            size: 15,
-            color: item.type == 'SERVICE' ? AppTheme.primaryBlue : AppTheme.statTeal,
-          ),
-        ),
-        const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -927,8 +842,8 @@ Widget _billItemRow(BillItem item, AppData state) {
               Text(
                 item.quantity > 1 ? '$name  ×${item.quantity}' : name,
                 style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
                   color: AppTheme.slateDark,
                 ),
               ),
@@ -947,7 +862,7 @@ Widget _billItemRow(BillItem item, AppData state) {
         Text(
           _rupees(lineTotal),
           style: const TextStyle(
-            fontSize: 13,
+            fontSize: 14.5,
             fontWeight: FontWeight.w700,
             color: AppTheme.slateDark,
           ),
@@ -997,4 +912,11 @@ Widget _totalRow(String label, String value, {bool emphasise = false, Color? val
       ],
     ),
   );
+}
+
+/// The branch a bill was made at - shown only when the salon has more than
+/// one, so a single-branch salon's bills read as before.
+String? _branchOf(AppData state, Bill bill) {
+  if (state.branches.length < 2) return null;
+  return state.branches.where((b) => b.id == bill.branchId).map((b) => b.name).firstOrNull;
 }

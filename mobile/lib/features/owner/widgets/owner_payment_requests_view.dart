@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/models.dart';
 import '../../../data/payment_requests_provider.dart';
 import '../../../theme.dart';
 import '../../../widgets/async_state_views.dart';
+import '../../../widgets/ds.dart';
 
 String _rupees(double amount) {
   final whole = amount.round().toString();
@@ -34,7 +34,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(paymentRequestsProvider);
     return async.when(
-      loading: () => const AppLoadingView(),
+      loading: () => const AppLoadingView(shape: SkeletonShape.list),
       error: (err, st) => AppErrorView(
         error: err,
         onRetry: () => ref.read(paymentRequestsProvider.notifier).refresh(),
@@ -52,213 +52,103 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        // Rows that are handled fold away instead of vanishing.
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (header != null) header!,
-            if (pending.isEmpty)
-              _emptyState()
-            else ...[
-              Text(
-                'Waiting on you',
-                style: _sectionStyle,
-              ),
-              const SizedBox(height: 10),
-              for (final r in pending) ...[
-                _requestCard(context, ref, r, actionable: true),
-                const SizedBox(height: 10),
-              ],
-            ],
+            // One card per list, the title inside it, as the design has it.
+            _listCard('Payments staff collected', [
+              if (pending.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text('Nothing waiting. When staff collect a balance it comes here for you to confirm.',
+                      style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateLight)),
+                ),
+              for (final (i, r) in pending.indexed) _requestRow(context, ref, r, first: i == 0, actionable: true),
+            ]),
             if (decided.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text('Decided', style: _sectionStyle),
-              const SizedBox(height: 10),
-              for (final r in decided) ...[
-                _requestCard(context, ref, r, actionable: false),
-                const SizedBox(height: 10),
-              ],
+              const SizedBox(height: 12),
+              _listCard('Decided', [
+                for (final (i, r) in decided.indexed) _requestRow(context, ref, r, first: i == 0, actionable: false),
+              ]),
             ],
           ],
+        ),
         ),
       ),
     );
   }
 
-  static const _sectionStyle = TextStyle(
-    fontSize: 12.5,
-    fontWeight: FontWeight.w700,
-    color: AppTheme.slateLight,
-  );
+  static Widget _listCard(String title, List<Widget> children) => DsCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      );
 
-  Widget _emptyState() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.bgMuted),
-      ),
-      child: const Column(
-        children: [
-          Icon(PhosphorIconsRegular.checkCircle, size: 32, color: Color(0xFF16A34A)),
-          SizedBox(height: 10),
-          Text(
-            'No payments waiting to confirm',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-          ),
-          SizedBox(height: 4),
-          Text(
-            'Staff cannot record a payment themselves - when they collect a '
-            'balance it arrives here for you to approve.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.textMuted),
-          ),
-        ],
-      ),
-    );
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inHours < 1) return '${d.inMinutes}m ago';
+    if (d.inDays < 1) return '${d.inHours}h ago';
+    return '${t.day} ${_kMonths[t.month - 1]}';
   }
 
-  Widget _requestCard(
-    BuildContext context,
-    WidgetRef ref,
-    PaymentRequest r, {
-    required bool actionable,
-  }) {
+  Widget _requestRow(BuildContext context, WidgetRef ref, PaymentRequest r,
+      {required bool first, required bool actionable}) {
     final approved = r.status == 'APPROVED';
     final when = r.createdAt;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      r.customerName ?? 'Client',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.slateDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${r.invoiceNumber ?? 'Bill'} · ${r.method}'
-                      '${when == null ? '' : ' · ${when.day} ${_kMonths[when.month - 1]}'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                _rupees(r.amount),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.slateDark,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(PhosphorIconsRegular.userCircle, size: 13, color: AppTheme.slateLight),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  'Collected by ${r.requestedByName ?? 'staff'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight),
-                ),
-              ),
-            ],
-          ),
-          if (r.note != null && r.note!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.bgSubtle,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                r.note!,
-                style: const TextStyle(fontSize: 12, height: 1.35, color: AppTheme.slateMedium),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (actionable)
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _decide(context, ref, r, approve: false),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.accentRed,
-                      side: const BorderSide(color: Color(0xFFFECDCA)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                    ),
-                    child: const Text('Refuse', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _decide(context, ref, r, approve: true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.accentGreen,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                    ),
-                    child: const Text(
-                      'Approve & record',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: approved ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                approved ? 'Approved · payment recorded' : 'Refused',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: approved ? const Color(0xFF10B981) : AppTheme.accentRed,
-                ),
-              ),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!first) const Divider(height: 1, color: AppTheme.bgMuted),
+        const SizedBox(height: 10),
+        Text(
+          '${r.requestedByName ?? 'Staff'} collected ${_rupees(r.amount)} ${paymentMethodLabel(r.method)} '
+          'from ${r.customerName ?? 'a client'}',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.35, color: AppTheme.slateDark),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          [r.invoiceNumber ?? 'Bill', if (when != null) _ago(when)].join(' · '),
+          style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+        ),
+        if (r.note != null && r.note!.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(r.note!, style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppTheme.slateMedium)),
         ],
-      ),
+        const SizedBox(height: 10),
+        if (actionable)
+          Row(
+            children: [
+              ElevatedButton(
+                onPressed: () => _decide(context, ref, r, approve: true),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                child: const Text('Confirm'),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => _decide(context, ref, r, approve: false),
+                style: TextButton.styleFrom(foregroundColor: AppTheme.slateMedium),
+                child: const Text('Not received'),
+              ),
+            ],
+          )
+        else
+          DsPill(approved ? 'Confirmed · recorded' : 'Not received',
+              color: approved ? AppTheme.accentGreen : AppTheme.accentRed),
+        const SizedBox(height: 12),
+      ],
     );
   }
 

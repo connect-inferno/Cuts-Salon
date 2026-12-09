@@ -24,14 +24,14 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
   String s(int n) => n == 1 ? '' : 's';
   return [
     if (dueTotal > 0)
-      (kind: AttentionKind.dues, icon: PhosphorIconsRegular.handCoins, title: '${formatInr(dueTotal)} to collect',
+      (kind: AttentionKind.dues, icon: PhosphorIconsRegular.handCoins, title: '${formatInr(dueTotal)} to collect from $dueClients client${s(dueClients)}',
           subtitle: 'Owed by $dueClients client${s(dueClients)}', tone: AppTheme.accentAmber),
     if (lowStock > 0)
       (kind: AttentionKind.lowStock, icon: PhosphorIconsRegular.package, title: '$lowStock product${s(lowStock)} low on stock',
           subtitle: 'Restock before they run out', tone: AppTheme.accentRed),
     if (overdue > 0)
       (kind: AttentionKind.dueForVisit, icon: PhosphorIconsRegular.clockCounterClockwise,
-          title: '$overdue client${s(overdue)} due for a visit', subtitle: 'No visit in 21 days or more', tone: AppTheme.primaryBlue),
+          title: '$overdue client${s(overdue)} due back', subtitle: 'No visit in 21 days or more', tone: AppTheme.primaryBlue),
   ];
 }
 
@@ -52,36 +52,50 @@ class NeedsAttentionCard extends ConsumerWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DsSectionLabel('Needs attention'),
-          DsCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 64, color: AppTheme.borderSubtle),
-                  DsListRow(
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                          color: items[i].tone.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(10)),
-                      child: Icon(items[i].icon, size: 18, color: items[i].tone),
-                    ),
-                    title: items[i].title,
-                    subtitle: items[i].subtitle,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      onOpen(items[i].kind);
-                    },
+      child: DsCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+        // Rows that are handled fold away instead of vanishing.
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Needs attention',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+            const SizedBox(height: 4),
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const Divider(height: 1, indent: 48, color: AppTheme.bgMuted),
+              InkWell(
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onOpen(items[i].kind);
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                            color: items[i].tone.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(10)),
+                        child: Icon(items[i].icon, size: 17, color: items[i].tone),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(items[i].title, style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
-        ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        ),
       ),
     );
   }

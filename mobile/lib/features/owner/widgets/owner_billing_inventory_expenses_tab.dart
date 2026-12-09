@@ -21,6 +21,7 @@ import '../../../widgets/bill_whatsapp_note.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/app_page_header.dart';
 import '../../../widgets/bill_history_view.dart';
+import '../../../widgets/open_link.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../router.dart';
 import '../../../widgets/app_sub_page.dart';
@@ -104,6 +105,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   final _upiNowController = TextEditingController();
   // A discount in rupees; typing one replaces the percent.
   final _discountRupeesController = TextEditingController();
+  final _discountPercentController = TextEditingController();
+  bool _discountInPercent = false;
   bool _submitting = false;
   // The booking this bill came from, until the bill saves or the form clears.
   Appointment? _appointment;
@@ -157,6 +160,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     _partPaymentController.dispose();
     _upiNowController.dispose();
     _discountRupeesController.dispose();
+    _discountPercentController.dispose();
     super.dispose();
   }
 
@@ -173,6 +177,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     return BranchButton(
       label: label,
       tooltip: history ? 'Show bills from' : 'Branch for this bill',
+      pill: true,
       onTap: () async {
         if (history) {
           final names = {for (final b in state.branches) b.id: b.name};
@@ -181,6 +186,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             title: 'Show bills from',
             items: [_kAllBranches, ...names.keys],
             labelOf: (id) => names[id] ?? _kAllBranches,
+            selected: _historyBranchId ?? _kAllBranches,
             searchHint: 'Search branches',
           );
           if (picked != null) setState(() => _historyBranchId = names.containsKey(picked) ? picked : null);
@@ -192,6 +198,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           items: state.branches,
           labelOf: (b) => b.name,
           subtitleOf: (b) => b.address ?? '',
+          selected: selected.firstOrNull,
           searchHint: 'Search branches',
         );
         if (branch != null) {
@@ -216,7 +223,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       builder: (context, ref, child) {
         final asyncData = ref.watch(appDataProvider);
         return asyncData.when(
-          loading: () => const AppLoadingView(),
+          loading: () => const AppLoadingView(shape: SkeletonShape.billing),
           error:
               (err, st) => AppErrorView(
                 error: err,
@@ -249,6 +256,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         state.bills.where((b) {
           final d = b.createdAt;
           return d != null &&
+              (!auth.isReceptionist || b.branchId == auth.branchId) &&
               d.year == now.year &&
               d.month == now.month &&
               d.day == now.day;
@@ -265,7 +273,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     ? '$billedToday bill${billedToday == 1 ? '' : 's'} today'
                     : 'No bills yet today',
             showDivider: false,
-            trailing: auth.isReceptionist && _section == _BillingSection.newBill
+            // The front desk works one branch only: no branch picker anywhere.
+            trailing: auth.isReceptionist
                 ? null
                 : _buildBranchButton(context, state),
             actions: [
@@ -291,13 +300,17 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 _section == _BillingSection.history
                     ? BillHistoryView(
                         state: state,
-                        // A branch that has since gone falls back to all.
-                        branchId: state.branches.any((b) => b.id == _historyBranchId) ? _historyBranchId : null,
+                        // The front desk sees only her own branch's bills;
+                        // for the owner, a branch that has since gone falls back to all.
+                        // shortcut: hidden in the app only - the rules still let her read
+                        // every bill; lock it there when her loading filters by branch.
+                        branchId: auth.isReceptionist
+                            ? (auth.branchId ?? '')
+                            : state.branches.any((b) => b.id == _historyBranchId) ? _historyBranchId : null,
                         // The front desk has no Reports (rules refuse the rollups).
                         onOpenReports: auth.isReceptionist ? null : () => openAppSubPage(
                           context,
                           title: 'Reports',
-                          subtitle: 'Takings, profit, team, clients and stock - month by month',
                           // New bill from a client opened in the Clients
                           // report: their page has closed itself, so close
                           // Reports too and start the bill right here.
@@ -456,16 +469,14 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final order = [
       _buildWhoCard(context, state, selectedCustomer, selectedEmployee, billableStaff),
       if (availableCredit > 0) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         _buildPackageCredit(state, availableCredit, packageCredit),
       ],
-      const SizedBox(height: 12),
+      const SizedBox(height: 14),
       _buildBillCard(context, state, selectedCustomer),
     ];
-    final money = [
-      _buildPaymentCard(toPayNow, discountAmount),
-      const SizedBox(height: 12),
-      _buildTotalsCard(
+    final money = [_buildPaymentCard(toPayNow, discountAmount)];
+    final summary = _buildTotalsCard(
         subtotal: subtotal,
         discountAmount: discountAmount,
         gstRate: gstRate,
@@ -475,13 +486,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         payLater: payLater,
         payingNow: payingNow,
         owedLater: owedLater,
-      ),
-    ];
+    );
     Widget scroll(List<Widget> children, EdgeInsets padding) => SingleChildScrollView(
           padding: padding,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         );
-    final dock = _buildDock(context, ref, state, discountAmount, packageCredit, payingNow, owedLater);
+    final dock = _buildDock(context, ref, state, discountAmount, packageCredit, summary);
 
     return Container(
       color: AppTheme.bgSurface,
@@ -507,8 +517,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Flexible(child: scroll(money, EdgeInsets.zero)),
-                            const SizedBox(height: 12),
-                            ClipRRect(borderRadius: BorderRadius.circular(14), child: dock),
+                            const SizedBox(height: 14),
+                            dock,
                           ],
                         ),
                       ),
@@ -518,24 +528,20 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               ),
             );
           }
-          return Column(
-            children: [
-              Expanded(
-                // topCenter: this only caps the width on a tablet. A plain
-                // Center would also float a short bill down the page.
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: constraints.maxWidth < 768 ? double.infinity : 680),
-                    child: scroll([
-                      ...order,
-                      if (hasItems) ...[const SizedBox(height: 12), ...money],
-                    ], const EdgeInsets.fromLTRB(16, 12, 16, 16)),
-                  ),
-                ),
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth < 768 ? double.infinity : 680),
+              child: scroll(
+                [
+                  ...order,
+                  if (hasItems) ...[const SizedBox(height: 14), ...money],
+                  const SizedBox(height: 14),
+                  dock,
+                ],
+                EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.paddingOf(context).bottom),
               ),
-              dock,
-            ],
+            ),
           );
         },
       ),
@@ -551,42 +557,102 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     EmployeeProfile? selectedEmployee,
     List<EmployeeProfile> billableStaff,
   ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+    // Two cards side by side, as the design draws them.
+    return IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Even halves: the 5:4 split made the client side look oversized.
             Expanded(
               child: _whoCell(
                 label: 'Client',
+                vip: selectedCustomer != null && isVipClient(selectedCustomer, state.settings),
                 value: selectedCustomer?.name ?? 'Choose a client',
-                detail: selectedCustomer != null
-                    ? '${selectedCustomer.phone}${isVipClient(selectedCustomer, state.settings) ? ' • VIP' : ''}'
-                    : 'Search, or add someone new',
+                detail: selectedCustomer?.phone ?? 'Search, or add someone new',
                 missing: selectedCustomer == null,
                 onTap: () async {
+                  final byId = {for (final c in state.customers) c.id: c};
+                  final dueByCustomer = <String, double>{};
+                  for (final b in state.bills) {
+                    if (!b.isFullyPaid) {
+                      dueByCustomer[b.customerId] = (dueByCustomer[b.customerId] ?? 0) + b.amountDue;
+                    }
+                  }
+                  final recentBills = [...state.bills]
+                    ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
+                  final recentIds = <String>{};
+                  final recentClients = <Customer>[];
+                  for (final b in recentBills) {
+                    final c = byId[b.customerId];
+                    if (c != null && recentIds.add(c.id)) {
+                      recentClients.add(c);
+                      if (recentClients.length >= 4) break;
+                    }
+                  }
+                  final sortedClients = [...state.customers]
+                    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+                  final now = DateTime.now();
+
                   final customer = await showSearchablePicker<Customer>(
                     context: context,
-                    title: 'Choose a client',
-                    items: state.customers,
+                    title: 'Choose client',
+                    items: sortedClients,
+                    recentItems: recentClients,
                     labelOf: (c) => c.name,
-                    subtitleOf: (c) => '${c.phone}${isVipClient(c, state.settings) ? ' • VIP' : ''}',
-                    // A walk-in who isn't on file yet shouldn't mean
-                    // abandoning a half-built bill to go and add them.
-                    createLabel: 'Add a new client',
-                    searchHint: 'Name or mobile number',
+                    subtitleOf: (c) => c.phone,
+                    createLabel: '+ New client',
+                    searchHint: 'Name or last 4 digits',
                     matches: customerMatchesQuery,
+                    selected: selectedCustomer,
+                    trailingBuilder: (c, isSelected) {
+                      final dues = dueByCustomer[c.id] ?? 0;
+                      final vip = isVipClient(c, state.settings);
+                      Widget? badge;
+                      if (dues > 0) {
+                        badge = Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            'Owes ${formatInr(dues)}',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                          ),
+                        );
+                      } else if (vip) {
+                        badge = Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F2F4),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Text(
+                            '★ VIP',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
+                          ),
+                        );
+                      } else if (c.lastVisitAt != null) {
+                        final days = now.difference(c.lastVisitAt!).inDays;
+                        badge = Text(
+                          days <= 0 ? 'Last visit today' : 'Last visit $days day${days == 1 ? '' : 's'} ago',
+                          style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                        );
+                      }
+                      if (badge == null && !isSelected) return null;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (badge != null) badge,
+                          if (isSelected) ...[
+                            if (badge != null) const SizedBox(width: 8),
+                            const Icon(PhosphorIconsBold.check, color: AppTheme.primaryBlue, size: 16),
+                          ],
+                        ],
+                      );
+                    },
                     onCreate: (ctx) => openAppSubPage<Customer>(
                       ctx,
                       title: 'Add client',
-                      subtitle: 'Save their details to start tracking visits',
                       child: AddCustomerPage(branches: state.branches),
                     ),
                   );
@@ -599,10 +665,11 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 },
               ),
             ),
-            const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+            const SizedBox(width: 12),
             Expanded(
               child: _whoCell(
                 label: 'Done by',
+                staff: true,
                 value: selectedEmployee?.name ?? 'Choose who did it',
                 detail: selectedEmployee != null
                     ? (selectedEmployee.roleTitle.isNotEmpty ? selectedEmployee.roleTitle : 'Stylist')
@@ -615,6 +682,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     items: billableStaff,
                     labelOf: (e) => e.name,
                     subtitleOf: (e) => e.roleTitle.isNotEmpty ? e.roleTitle : 'Stylist',
+                    selected: selectedEmployee,
+                    grid: true,
                   );
                   if (employee != null) setState(() => _selectedEmployeeId = employee.id);
                 },
@@ -622,7 +691,6 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -632,42 +700,80 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     required String detail,
     required bool missing,
     required VoidCallback onTap,
+    bool vip = false,
+    bool staff = false,
   }) {
-    return InkWell(
+    final initials = value.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
+    return DsCard(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 10, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: missing ? AppTheme.primaryBlue : AppTheme.slateDark,
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Fixed height so the VIP pill doesn't make one card taller.
+          SizedBox(
+           height: 20,
+           child: Row(
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+              if (vip) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryLight,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'VIP',
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue, height: 1.1),
+                  ),
+                ),
+              ],
+              const Spacer(),
+              const Icon(PhosphorIconsBold.caretRight, size: 12, color: AppTheme.textMuted),
+            ],
+           ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (!missing) ...[
+                // Staff in solid navy, the client in the soft tint.
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: staff ? AppTheme.primaryBlue : AppTheme.primaryLight,
+                  child: Text(initials,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: staff ? Colors.white : AppTheme.primaryBlue)),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: missing ? AppTheme.primaryBlue : AppTheme.slateDark,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, height: 1.2)),
+                  ],
+                ),
               ),
-            ),
-            const Icon(PhosphorIconsBold.caretRight, size: 13, color: AppTheme.textMuted),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -705,30 +811,40 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   Widget _lineStaffButton(BuildContext context, AppData state, String id, String name) {
     final who = state.employeeById(_staffFor(id));
     final changed = _staffFor(id) != _selectedEmployeeId;
-    return Transform.translate(
-      // Lines the text up with the service name; the tap area stays 44px.
-      offset: const Offset(-8, 0),
-      child: TextButton.icon(
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: InkWell(
         key: Key('lineStaff_$id'),
-        onPressed: () async {
+        borderRadius: BorderRadius.circular(8),
+        onTap: () async {
           final e = await showSearchablePicker<EmployeeProfile>(
             context: context,
             title: 'Who did $name?',
             items: _billableStaff,
             labelOf: (e) => e.name,
             subtitleOf: (e) => e.roleTitle.isNotEmpty ? e.roleTitle : 'Stylist',
+            selected: who,
+            grid: true,
           );
           if (e == null) return;
           setState(() => e.id == _selectedEmployeeId ? _lineStaff.remove(id) : _lineStaff[id] = e.id);
         },
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          foregroundColor: changed ? AppTheme.primaryBlue : AppTheme.slateMedium,
-          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(9, 3, 7, 3),
+          decoration: BoxDecoration(
+            color: changed ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('by ${who?.name ?? 'Choose'}',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: changed ? AppTheme.primaryBlue : AppTheme.slateMedium)),
+              const SizedBox(width: 4),
+              Icon(PhosphorIconsBold.caretDown, size: 10, color: changed ? AppTheme.primaryBlue : AppTheme.slateMedium),
+            ],
+          ),
         ),
-        icon: const Icon(PhosphorIconsRegular.user, size: 14),
-        label: Text('by ${who?.name ?? 'Choose'}'),
       ),
     );
   }
@@ -740,29 +856,37 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final products = _shelf(state).where((p) => _selectedProductQuantities.containsKey(p.id)).toList();
     final hasItems = services.isNotEmpty || products.isNotEmpty;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+    final count = services.length + products.length;
+    var lineIndex = 0;
+    return DsCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+      // Adding or removing a line grows the card smoothly instead of jumping.
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(14, 12, 14, 10),
-            child: Text(
-              'Services',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text('Services', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                ),
+                if (count > 0)
+                  Text('$count item${count == 1 ? '' : 's'}', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+              ],
             ),
           ),
           ..._buildPopularBar(context, state),
           for (final svc in services)
             _billLine(
+              showTopBorder: lineIndex++ > 0,
               title: svc.name,
               subtitle: _customRates[svc.id] == null
-                  ? svc.categoryName
+                  ? null
                   : 'Usually ${formatInr(svc.price)} - ${_customRates[svc.id]!.reason}',
               below: _manyLines && _selectedEmployeeId != null ? _lineStaffButton(context, state, svc.id, svc.name) : null,
               amount: _customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price,
@@ -782,6 +906,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             ),
           for (final prod in products)
             _billLine(
+              showTopBorder: lineIndex++ > 0,
               title: prod.name,
               subtitle: _customRates[prod.id] == null
                   ? null
@@ -801,42 +926,61 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               }),
               onEditPrice: () => _editRate(context, prod.id, prod.name, prod.price),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-            child: SizedBox(
-              height: 48,
-              child: hasItems
-                  ? OutlinedButton.icon(
-                      onPressed: () => _openServicePicker(context, client),
-                      icon: const Icon(PhosphorIconsBold.plus, size: 16),
-                      label: const Text('Add services'),
-                    )
-                  : ElevatedButton.icon(
-                      onPressed: () => _openServicePicker(context, client),
-                      icon: const Icon(PhosphorIconsBold.plus, size: 16),
-                      label: const Text('Add services'),
-                    ),
-            ),
-          ),
-          // Retail products have their own picker - stock and a quantity
-          // each - rather than hiding as a category among the services.
-          if (_shelf(state).isNotEmpty)
+          // Empty bill: one clear button. Once lines are on: two text links.
+          if (!hasItems)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
               child: SizedBox(
-                height: 44,
-                child: TextButton.icon(
-                  key: const Key('addProducts'),
-                  onPressed: () => _openServicePicker(context, client, products: true),
-                  icon: const Icon(PhosphorIconsRegular.package, size: 17),
-                  label: Text(products.isEmpty ? 'Add products' : 'Add or change products'),
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () => _openServicePicker(context, client),
+                  icon: const Icon(PhosphorIconsBold.plus, size: 16),
+                  label: const Text('Add services'),
                 ),
               ),
             ),
+          Container(
+            padding: EdgeInsets.only(top: hasItems ? 4 : 0),
+            decoration: hasItems
+                ? const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle)))
+                : null,
+            child: Wrap(
+              spacing: 18,
+              children: [
+                if (hasItems) _addLink('Add services', () => _openServicePicker(context, client)),
+                // Retail products have their own picker - stock and a quantity
+                // each - rather than hiding as a category among the services.
+                if (_shelf(state).isNotEmpty)
+                  _addLink('Add products', () => _openServicePicker(context, client, products: true),
+                      key: const Key('addProducts')),
+              ],
+            ),
+          ),
         ],
+      ),
       ),
     );
   }
+
+  Widget _addLink(String label, VoidCallback onTap, {Key? key}) => InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(PhosphorIconsBold.plus, size: 12, color: AppTheme.slateDark),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+              ),
+            ],
+          ),
+        ),
+      );
 
   /// The salon's most-billed services as one-tap chips, so everyday work goes
   /// on the bill without opening the picker. Same list as the picker's
@@ -851,7 +995,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       _menu(state),
       state.customers,
       audienceForGender(client?.gender) ?? _serviceAudience,
-    );
+    // A service already on the bill isn't offered again; remove it from its line.
+    ).where((svc) => !_selectedServiceIds.contains(svc.id)).toList();
     if (popular.isEmpty) return const [];
 
     Future<void> toggle(SalonService svc) async {
@@ -876,73 +1021,48 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     }
 
     return [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, 8),
-        child: Text('Popular', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
-      ),
-      SizedBox(
-        height: 44,
-        child: ListView.separated(
-          key: const Key('popularServices'),
-          scrollDirection: Axis.horizontal,
-          // Starts at the card's edge and runs off the far side, so a chip
-          // cut in half says there are more to scroll to.
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          itemCount: popular.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (context, i) {
-            final svc = popular[i];
-            final picked = _selectedServiceIds.contains(svc.id);
-            final name = billLineName(svc, state.services);
-            return Semantics(
-              button: true,
-              selected: picked,
-              label: picked ? '$name, on the bill. Tap to remove' : 'Add $name',
-              child: Material(
-                color: picked ? AppTheme.primaryLight : AppTheme.bgSubtle,
-                shape: StadiumBorder(
-                  side: BorderSide(color: picked ? AppTheme.primaryBlue : AppTheme.borderSubtle),
-                ),
-                child: InkWell(
-                  key: Key('popular_${svc.id}'),
-                  customBorder: const StadiumBorder(),
-                  onTap: () => toggle(svc),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          picked ? PhosphorIconsBold.check : PhosphorIconsBold.plus,
-                          size: 14,
-                          color: picked ? AppTheme.primaryBlue : AppTheme.slateLight,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
+      SingleChildScrollView(
+        key: const Key('popularServices'),
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: [
+            for (final (idx, svc) in popular.indexed) ...[
+              if (idx > 0) const SizedBox(width: 8),
+              Builder(builder: (context) {
+                final picked = _selectedServiceIds.contains(svc.id);
+                final name = billLineName(svc, state.services);
+                return Semantics(
+                  button: true,
+                  selected: picked,
+                  label: picked ? '$name, on the bill. Tap to remove' : 'Add $name',
+                  child: Material(
+                    color: picked ? AppTheme.primaryLight : const Color(0xFFF1F3F6),
+                    shape: const StadiumBorder(),
+                    child: InkWell(
+                      key: Key('popular_${svc.id}'),
+                      customBorder: const StadiumBorder(),
+                      onTap: () => toggle(svc),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Text(
                           name,
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                            fontWeight: picked ? FontWeight.w600 : FontWeight.w500,
                             color: picked ? AppTheme.primaryBlue : AppTheme.slateDark,
                           ),
                         ),
-                        if (!svc.priceVaries) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            formatInr(svc.price),
-                            style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
+                );
+              }),
+            ],
+          ],
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 16),
     ];
   }
 
@@ -959,52 +1079,45 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     required double payingNow,
     required double owedLater,
   }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      child: Column(
-        children: [
-          if (discountAmount > 0 || gstRate > 0)
-            _totalLine('Subtotal', formatInr(subtotal)),
-          if (discountAmount > 0)
-            _totalLine(
-                _discountPercent > 0 ? 'Discount (${_discountPercent.toStringAsFixed(0)}%)' : 'Discount',
-                '-${formatInr(discountAmount)}'),
-          // GST is opt-in - no row at all until the owner sets a rate in
-          // Settings.
-          // Split as a tax invoice shows it within one state: half CGST,
-          // half SGST.
-          if (gstRate > 0) ...[
-            _totalLine('CGST (${halfRateLabel(gstRate)}%)', formatInr(splitGst(taxAmount).cgst)),
-            _totalLine('SGST (${halfRateLabel(gstRate)}%)', formatInr(splitGst(taxAmount).sgst)),
-          ],
-          _totalLine('Total Amount', formatInr(totalAmount), strong: true),
-          // Calling a total "inclusive of taxes" when GST is switched off (or
-          // was never configured) is simply untrue.
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              gstRate > 0 ? 'Inclusive of all salon taxes' : 'No GST applied',
-              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
+    return Column(
+      children: [
+        if (subtotal > 0) _totalLine('Subtotal', formatInr(subtotal)),
+        if (discountAmount > 0)
+          _totalLine(
+              _discountPercent > 0 ? 'Discount (${_discountPercent.toStringAsFixed(0)}%)' : 'Discount',
+              '-${formatInr(discountAmount)}'),
+        // GST is opt-in - no row at all until the owner sets a rate in
+        // Settings. One line, naming the CGST + SGST halves of a tax invoice.
+        if (gstRate > 0)
+          _totalLine(
+            'GST ${halfRateLabel(gstRate * 2)}% (CGST ${halfRateLabel(gstRate)}% + SGST ${halfRateLabel(gstRate)}%)',
+            formatInr(taxAmount),
           ),
-          if (packageCredit > 0 || payLater) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: Divider(height: 1, color: AppTheme.borderSubtle),
-            ),
-            if (packageCredit > 0)
-              _totalLine('Paid from package', '-${formatInr(packageCredit)}'),
-            _totalLine('Paying now', formatInr(payingNow), strong: true),
-            if (owedLater > 0)
-              _totalLine('Still owed', formatInr(owedLater), strong: true, color: AppTheme.accentAmber),
-          ],
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text('Total', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+              ),
+              Text(
+                formatInr(totalAmount),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.slateDark,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (packageCredit > 0 || payLater) ...[
+          if (packageCredit > 0) _totalLine('Paid from package', '-${formatInr(packageCredit)}'),
+          _totalLine('Paying now', formatInr(payingNow), strong: true),
+          if (owedLater > 0) _totalLine('Still owed', formatInr(owedLater), strong: true, color: AppTheme.accentAmber),
         ],
-      ),
+      ],
     );
   }
 
@@ -1060,6 +1173,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   }
 
   Widget _billLine({
+    bool showTopBorder = true,
     required String title,
     String? subtitle,
     Widget? below,
@@ -1070,22 +1184,24 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final value = Text(
       formatInr(amount),
       style: const TextStyle(
-        fontSize: 14,
+        fontSize: 15.5,
         fontWeight: FontWeight.w600,
         color: AppTheme.slateDark,
         fontFeatures: [FontFeature.tabularFigures()],
       ),
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle))),
+      padding: EdgeInsets.only(top: showTopBorder ? 14 : 6, bottom: 14),
+      decoration: showTopBorder
+          ? const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle)))
+          : null,
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
                 if (subtitle != null)
                   Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                 if (below != null) below,
@@ -1095,19 +1211,22 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           // Tapping the amount opens the pencil too.
           InkWell(
             onTap: onEditPrice,
-            child: Padding(padding: const EdgeInsets.fromLTRB(4, 6, 0, 6), child: value),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: value),
           ),
           IconButton(
             tooltip: 'Change price of $title for this bill',
             onPressed: onEditPrice,
-            // 44px, the tap-target floor, so pencil + x fit a 320px phone.
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 15, color: AppTheme.slateLight),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 15.5, color: AppTheme.slateLight),
           ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Remove $title',
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             onPressed: onRemove,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 34),
             icon: const Icon(PhosphorIconsRegular.x, size: 15, color: AppTheme.slateLight),
           ),
         ],
@@ -1126,48 +1245,54 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           icon: Icon(icon, size: 14, color: onTap == null ? AppTheme.borderStrong : AppTheme.primaryBlue),
         );
     void set(int q) => setState(() => _selectedProductQuantities[prod.id] = q);
-    // Shifted left so the minus icon lines up with the name above; the
-    // buttons keep their full 44px tap area.
-    return Transform.translate(
-      offset: const Offset(-12, 0),
-      child: Row(
+    // Scales down a touch on a 320px phone rather than overflowing. (No
+    // shift left to line up with the name: it pushed the minus outside its
+    // tappable area once scaled.)
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: FittedBox(
+       fit: BoxFit.scaleDown,
+       alignment: Alignment.centerLeft,
+       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           step(PhosphorIconsBold.minus, 'Less', quantity <= 1 ? null : () => set(quantity - 1)),
           Text('$quantity',
               key: Key('qty_${prod.id}'),
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
           step(PhosphorIconsBold.plus, 'More', quantity >= prod.stockCount ? null : () => set(quantity + 1)),
-          Flexible(
-            child: Text('× ${formatInr(unitPrice ?? prod.price)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-          ),
+          Text('× ${formatInr(unitPrice ?? prod.price)}',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
         ],
+       ),
       ),
     );
   }
 
   Widget _totalLine(String label, String value, {bool strong = false, Color? color}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
+          Flexible(
+           child: Text(
             label,
             style: TextStyle(
               fontSize: strong ? 14 : 13,
               fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
               color: color ?? (strong ? AppTheme.slateDark : AppTheme.slateLight),
             ),
+           ),
           ),
+          const SizedBox(width: 8),
           Text(
             value,
             style: TextStyle(
               fontSize: strong ? 15 : 13,
-              fontWeight: FontWeight.w600,
-              color: color ?? AppTheme.slateDark,
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
+              color: color ?? (strong ? AppTheme.slateDark : AppTheme.slateLight),
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -1176,197 +1301,172 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
-  /// How it's paid and any discount. Only shows once there's something to pay
+  /// Discount, then how it's paid. Only shows once there's something to pay
   /// for, so a new bill starts as just a client and a button.
   Widget _buildPaymentCard(double toPayNow, double discountAmount) {
     final percent = _discountPercent.round();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    const title = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark);
+    final discount = DsCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
         children: [
-          if (toPayNow > 0) ...[
-            const Text(
-              'Payment Method',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              // CARD is no longer offered - the salon does not take card
-              // payments. Bills already stored with paymentMethod 'CARD' keep
-              // working everywhere that reads them; this only stops new ones
-              // being created.
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (i, method) in const ['UPI', 'CASH', 'PENDING'].indexed)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
-                      child: _choiceChip(
-                        label: method == 'PENDING' ? 'Split / later' : paymentMethodLabel(method),
-                        selected: _paymentMethod == method,
-                        onTap: () => setState(() => _paymentMethod = method),
-                      ),
-                    ),
+                const Text('Discount', style: title),
+                const SizedBox(height: 2),
+                Text(
+                  discountAmount <= 0
+                      ? 'No discount applied'
+                      : percent > 0
+                          ? '$percent% (${formatInr(discountAmount)} off)'
+                          : '${formatInr(discountAmount)} off',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: discountAmount > 0 ? FontWeight.w600 : FontWeight.w400,
+                    color: discountAmount > 0 ? AppTheme.accentGreen : AppTheme.slateLight,
                   ),
+                ),
               ],
             ),
-            // Part-payment box. Only meaningful for PENDING: the other
-            // methods always collect the full amount.
-            if (_paymentMethod == 'PENDING') ...[
-              const SizedBox(height: 12),
-              _buildPartPaymentBox(toPayNow),
-            ],
-            const SizedBox(height: 14),
-          ],
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Discount',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-                ),
-              ),
-              Text(
-                discountAmount <= 0
-                    ? 'None'
-                    : percent > 0
-                        ? '$percent% (${formatInr(discountAmount)} off)'
-                        : '${formatInr(discountAmount)} off',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: discountAmount > 0 ? FontWeight.w600 : FontWeight.w400,
-                  color: discountAmount > 0 ? AppTheme.accentGreen : AppTheme.slateLight,
-                ),
-              ),
-            ],
           ),
-          const SizedBox(height: 8),
-          // Any whole percent up to 25: the stepper for the odd figure, the
-          // presets for the usual ones.
-          Row(
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.borderSubtle),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _stepButton(PhosphorIconsBold.minus, 'Less discount',
-                        percent <= 0 ? null : () => setState(() => _setDiscountPercent(percent - 1.0))),
-                    SizedBox(
-                      width: 38,
-                      child: Text(
-                        '$percent%',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-                      ),
-                    ),
-                    _stepButton(PhosphorIconsBold.plus, 'More discount',
-                        percent >= 25 ? null : () => setState(() => _setDiscountPercent(percent + 1.0))),
-                  ],
-                ),
+          SizedBox(
+            width: 68,
+            height: 40,
+            child: TextField(
+              key: const Key('discountValue'),
+              controller: _discountInPercent ? _discountPercentController : _discountRupeesController,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.right,
+              // Percent stays capped at 25, as before; an amount is capped at
+              // the bill's value by the bill maths.
+              onChanged: (v) => setState(() {
+                if (_discountInPercent) {
+                  _discountPercent = (double.tryParse(v.trim()) ?? 0).clamp(0, 25).toDouble();
+                } else {
+                  _discountPercent = 0;
+                }
+              }),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xFFF1F2F4),
+                hintText: '0',
+                hintStyle: const TextStyle(color: AppTheme.slateDark, fontWeight: FontWeight.w600),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               ),
-              const SizedBox(width: 8),
-              for (final preset in const [5, 10, 15, 20])
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: _choiceChip(
-                      label: '$preset%',
-                      selected: percent == preset,
-                      onTap: () => setState(() => _setDiscountPercent(percent == preset ? 0 : preset.toDouble())),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 82,
+            child: _segmented([
+              for (final pc in const [false, true])
+                (pc ? '%' : '₹', _discountInPercent == pc, () => setState(() {
+                      _discountInPercent = pc;
+                      _discountPercent = 0;
+                      _discountRupeesController.clear();
+                      _discountPercentController.clear();
+                    })),
+            ], height: 40),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        discount,
+        if (toPayNow > 0) ...[
+          const SizedBox(height: 14),
+          DsCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Payment', style: title),
+                const SizedBox(height: 12),
+                // CARD is no longer offered - the salon does not take card
+                // payments. Bills already stored with paymentMethod 'CARD' keep
+                // working everywhere that reads them; this only stops new ones
+                // being created.
+                _segmented([
+                  for (final method in const ['CASH', 'UPI', 'PENDING'])
+                    (
+                      method == 'PENDING' ? 'Split or later' : paymentMethodLabel(method),
+                      _paymentMethod == method,
+                      () => setState(() => _paymentMethod = method),
+                    ),
+                ]),
+                // Part-payment box. Only meaningful for PENDING: the other
+                // methods always collect the full amount.
+                if (_paymentMethod == 'PENDING') ...[
+                  const SizedBox(height: 12),
+                  _buildPartPaymentBox(toPayNow),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// A grey track with the picked option as a white raised segment.
+  Widget _segmented(List<(String, bool, VoidCallback)> options, {double height = 44}) {
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          for (final (label, selected, onTap) in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: selected,
+                child: GestureDetector(
+                  onTap: onTap,
+                  behavior: HitTestBehavior.opaque,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: selected ? AppTheme.cardShadow : null,
+                    ),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: selected ? AppTheme.slateDark : AppTheme.slateMedium,
+                      ),
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('discountRupees'),
-            controller: _discountRupeesController,
-            keyboardType: TextInputType.number,
-            // Typing an amount replaces the percent; the bill maths caps it
-            // at the bill's value.
-            onChanged: (_) => setState(() => _discountPercent = 0),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-            decoration: const InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: Colors.white,
-              labelText: 'Or amount off',
-              prefixText: '₹ ',
-              hintText: '0',
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  void _setDiscountPercent(double value) {
-    _discountPercent = value;
-    _discountRupeesController.clear();
-  }
-
-  Widget _stepButton(IconData icon, String tooltip, VoidCallback? onTap) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Icon(icon, size: 14, color: onTap == null ? AppTheme.borderStrong : AppTheme.primaryBlue),
-        ),
-      ),
-    );
-  }
-
-  Widget _choiceChip({required String label, required bool selected, required VoidCallback onTap}) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 42,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppTheme.primaryLight : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? AppTheme.primaryBlue : AppTheme.borderSubtle, width: selected ? 1.5 : 1),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? AppTheme.primaryBlue : AppTheme.slateLight,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// What's left to pay and Create bill, docked so they stay in view.
+  /// Totals and Create bill card at the bottom of the bill.
   Widget _buildDock(
     BuildContext context,
     WidgetRef ref,
     AppData state,
     double discountAmount,
     double packageCredit,
-    double payingNow,
-    double owedLater,
+    Widget totals,
   ) {
     final hasItems = _selectedServiceIds.isNotEmpty || _selectedProductQuantities.isNotEmpty;
     final canSubmit = hasItems && _selectedCustomerId != null && _selectedEmployeeId != null && !_submitting;
@@ -1380,75 +1480,32 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             : _selectedEmployeeId == null
                 ? 'Choose who did the service'
                 : null;
-    final count = _selectedServiceIds.length + _selectedProductQuantities.length;
-    final caption = !_submitting && missing != null
-        ? missing
-        : owedLater > 0
-            ? 'Paying now, ${formatInr(owedLater)} owed'
-            : packageCredit > 0
-                ? 'To pay now'
-                : '$count item${count == 1 ? '' : 's'}';
-
-    return Container(
-      color: AppTheme.primaryBlue,
-      // Scaffold.extendBody puts the bottom bar's height here on a phone.
-      padding: EdgeInsets.fromLTRB(16, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
-      child: Row(
+    return DsCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: AppTheme.primarySoft),
-                ),
-                Text(
-                  formatInr(payingNow),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+          totals,
+          const SizedBox(height: 14),
+          // A greyed-out button alone doesn't say why.
+          if (!_submitting && missing != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(missing, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             ),
-          ),
-          const SizedBox(width: 12),
-          ElevatedButton(
-            onPressed: canSubmit ? () => _submit(context, ref, state, discountAmount, packageCredit) : null,
-            style: ButtonStyle(
-              minimumSize: const WidgetStatePropertyAll(Size(128, 46)),
-              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              elevation: const WidgetStatePropertyAll(0),
-              // Disabled reads as a button that is not ready yet (outline,
-              // soft white text) - navy on navy looked like no button at all.
-              backgroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.disabled) ? Colors.transparent : Colors.white,
-              ),
-              foregroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.disabled)
-                    ? Colors.white.withValues(alpha: 0.75)
-                    : AppTheme.primaryBlue,
-              ),
-              side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.disabled)
-                    ? BorderSide(color: Colors.white.withValues(alpha: 0.45))
-                    : BorderSide.none,
-              ),
-            ),
-            child: _submitting
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: AppTheme.primaryBlue),
-                  )
-                : const Text('Create bill'),
+          SizedBox(
+            height: 50,
+            child: DsPressable(child: ElevatedButton(
+              onPressed: canSubmit ? () => _submit(context, ref, state, discountAmount, packageCredit) : null,
+              child: _submitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                    )
+                  : const Text('Create bill'),
+            )),
           ),
         ],
       ),
@@ -1591,57 +1648,31 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       final doneMessage = _billDoneMessage(bill, plan, second) + splitNote + bookingNote;
 
       if (!context.mounted) return;
-      showDialog(
-        context: context,
-        builder:
-            (ctx) => AppDialog(
-              icon: PhosphorIconsRegular.checkCircle,
-              iconColor: AppTheme.accentGreen,
-              iconBackground: AppTheme.accentGreenBg,
-              title: 'Bill Generated',
-              subtitle: bill.invoiceNumber,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              Text(
-                doneMessage,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.slateMedium,
-                ),
-              ),
-                  BillWhatsAppNote(customerId: bill.customerId),
-                ],
-              ),
-              actions: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _selectedServiceIds.clear();
-                      _selectedProductQuantities.clear();
-                      _servicePrices.clear();
-                      _customRates.clear();
-                      _lineStaff.clear();
-                      _usePackage = true;
-                      _partPaymentController.clear();
-                      _upiNowController.clear();
-                      _discountPercent = 0.0;
-                      _discountRupeesController.clear();
-                      // Land on History rather than bouncing to the dashboard:
-                      // the bill that was just written is the top row there, so
-                      // the save visibly produced something instead of clearing
-                      // the form and leaving the page.
-                      _section = _BillingSection.history;
-                    });
-                  },
-                  child: const Text('Done'),
-                ),
-              ),
-            ),
+      final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
+      // A full page, as the design has it: what was made, and what next.
+      final next = await pushAppRoute<String>(
+        context,
+        _BillDonePage(bill: bill, state: state, clientName: client?.name ?? bill.customerName ?? '', note: doneMessage),
       );
+      if (!mounted) return;
+      setState(() {
+        _selectedServiceIds.clear();
+        _selectedProductQuantities.clear();
+        _servicePrices.clear();
+        _customRates.clear();
+        _lineStaff.clear();
+        _usePackage = true;
+        _partPaymentController.clear();
+        _upiNowController.clear();
+        _discountPercent = 0.0;
+        _discountRupeesController.clear();
+        _discountPercentController.clear();
+        _selectedCustomerId = null;
+      });
+      // "View bill": the bill's own sheet, with send, dues and the rest.
+      if (next == 'view' && context.mounted) {
+        await showBillDetailSheet(context, bill: bill, state: ref.read(appDataProvider).valueOrNull ?? state);
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1661,13 +1692,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final till = bill.amountPaid - credit;
     final owed = (bill.amountDue - second).clamp(0, double.infinity);
     final parts = [
-      'Total: ${formatInr(bill.finalAmount)}.',
       if (credit > 0) '${formatInr(credit)} from package credit.',
       if (plan != null && second > 0)
         'Collected ${formatInr(till)} by ${paymentMethodLabel(plan.method)} and '
-            '${formatInr(second)} by ${paymentMethodLabel(plan.otherMethod!)}.'
-      else if (till > 0)
-        'Collected ${formatInr(till)} by ${paymentMethodLabel(bill.paymentMethod)}.',
+            '${formatInr(second)} by ${paymentMethodLabel(plan.otherMethod!)}.',
       if (owed > 0) '${formatInr(owed.toDouble())} still owed - it is listed in Clients › Dues.',
     ];
     return parts.join(' ');
@@ -2697,69 +2725,150 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     );
   }
 
-  /// Stock is counted per branch: this sets [branch]'s shelf (or, in a
-  /// one-branch salon, its only one). [prod] is the stored product.
+  /// Stock is counted per branch: bottom sheet stepper + Save.
   void _showUpdateStockDialog(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch}) {
     final shelf = branch ?? ref.read(appDataProvider).valueOrNull?.branches.firstOrNull;
     if (shelf == null) return;
-    final controller = TextEditingController(text: '${prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0)}');
-    showDialog(
+    int count = prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0);
+    bool saving = false;
+
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AppDialog(
-        icon: PhosphorIconsRegular.stack,
-        title: 'Update Stock Level',
-        subtitle: branch == null ? prod.name : '${prod.name} at ${shelf.name}',
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SKU: ${prod.sku} • Category: ${prod.category}',
-              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: appDialogFieldDecoration(
-                label: 'Available Units *',
-                icon: PhosphorIconsRegular.package,
-              ),
-            ),
-          ],
-        ),
-        actions: AppDialogActions(
-          submitLabel: 'Save Stock',
-          onCancel: () => Navigator.pop(ctx),
-          onSubmit: () async {
-            final count = int.tryParse(controller.text.trim());
-            if (count == null || count < 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Enter a whole number of units, 0 or more'), backgroundColor: AppTheme.accentRed),
-              );
-              return;
-            }
-            Navigator.pop(ctx);
-            try {
-              await ref.read(appDataProvider.notifier).updateInventoryStock(prod.id, {shelf.id: count});
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('${prod.name} at ${shelf.name}: $count units.'),
-                    backgroundColor: AppTheme.accentGreen,
-                    behavior: SnackBarBehavior.floating,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
                   ),
-                );
-              }
-            } catch (e) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
-                );
-              }
-            }
-          },
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            prod.name,
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${shelf.name} shelf',
+                            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: saving ? null : () => Navigator.pop(ctx),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                      icon: const Icon(PhosphorIconsRegular.x, size: 18, color: AppTheme.slateLight),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Material(
+                      color: const Color(0xFFF1F2F4),
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: saving || count <= 0 ? null : () => setSheet(() => count--),
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(
+                            PhosphorIconsBold.minus,
+                            size: 16,
+                            color: count <= 0 ? AppTheme.textMuted : AppTheme.slateDark,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 72,
+                      child: Text(
+                        '$count',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.slateDark,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    Material(
+                      color: AppTheme.primaryBlue,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: saving ? null : () => setSheet(() => count++),
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(PhosphorIconsBold.plus, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setSheet(() => saving = true);
+                            try {
+                              await ref.read(appDataProvider.notifier).updateInventoryStock(prod.id, {shelf.id: count});
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('${prod.name} at ${shelf.name}: $count units.'),
+                                    backgroundColor: AppTheme.accentGreen,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              setSheet(() => saving = false);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
+                                );
+                              }
+                            }
+                          },
+                    child: saving
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('Save'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -2771,7 +2880,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
       builder: (context, ref, child) {
         final asyncData = ref.watch(appDataProvider);
         return asyncData.when(
-          loading: () => const AppLoadingView(),
+          loading: () => const AppLoadingView(shape: SkeletonShape.list),
           error:
               (err, st) => AppErrorView(
                 error: err,
@@ -3089,22 +3198,35 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     );
   }
 
-  /// One product: name, price and category, how much is on the shelf, and
-  /// Update stock - the everyday job, so it's one tap. Tap the row to edit.
+  /// One product: name, price + stock pill, and "Update stock" stadium button.
   Widget _productRow(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch, List<Branch> branches = const []}) {
     final out = prod.stockCount <= 0;
     final low = !out && prod.isLowStock;
+    final badgeBg = out
+        ? const Color(0xFFFEE2E2)
+        : low
+            ? const Color(0xFFFEF3C7)
+            : const Color(0xFFF1F2F4);
+    final badgeFg = out
+        ? const Color(0xFFB91C1C)
+        : low
+            ? const Color(0xFF92400E)
+            : AppTheme.slateMedium;
+    final badgeLabel = out
+        ? 'Out of stock'
+        : low
+            ? '${prod.stockCount} left'
+            : '${prod.stockCount} in stock';
+
     return InkWell(
-      // The stored product, not the branch-priced copy shown here.
       onTap: () => _showEditProductDialog(
         context,
         ref,
         ref.read(appDataProvider).valueOrNull?.inventory.where((p) => p.id == prod.id).firstOrNull ?? prod,
         branch: branch,
       ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.borderSubtle))),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
         child: Row(
           children: [
             Expanded(
@@ -3115,30 +3237,33 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     prod.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    [
-                      formatInr(prod.price),
-                      if (prod.category.trim().isNotEmpty) prod.category,
-                      // All branches: say which ones differ.
-                      if (branch == null) branchNote(prod, branches),
-                    ].where((p) => p.isNotEmpty).join('  ·  '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                  const SizedBox(height: 5),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        formatInr(prod.price),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppTheme.slateLight,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(99)),
+                        child: Text(badgeLabel, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: badgeFg)),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  out
-                      ? const DsPill('Out of stock', color: AppTheme.accentRed)
-                      : low
-                          ? DsPill('${prod.stockCount} left - running low', color: AppTheme.accentAmber)
-                          : DsPill('${prod.stockCount} in stock'),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             OutlinedButton(
               onPressed: () => _showUpdateStockDialog(
                 context,
@@ -3147,11 +3272,14 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                 branch: branch,
               ),
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 44),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                backgroundColor: Colors.white,
+                foregroundColor: AppTheme.slateDark,
+                side: const BorderSide(color: AppTheme.borderStrong),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: const Size(0, 34),
+                shape: const StadiumBorder(),
               ),
-              child: const Text('Update stock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              child: const Text('Update stock', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500)),
             ),
           ],
         ),
@@ -3160,12 +3288,9 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   }
 
   /// Menu > Products: what the salon sells and how much is on the shelf.
-  /// Stock is the point of the page, so each row says it in words and the
-  /// chips find what needs reordering.
   Widget _buildProductsPage(BuildContext context, WidgetRef ref, AppData state) {
     final query = _searchController.text.trim().toLowerCase();
     final branch = _branch(state);
-    // A branch's view: what it sells, at its prices; the rest under "Not at".
     final all = [...productsAt(state.inventory, branch?.id)]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final notHere = branch == null ? const <InventoryItem>[] : state.inventory.where((p) => !offeredAt(p, branch.id)).toList();
     final outCount = all.where((p) => p.stockCount <= 0).length;
@@ -3178,27 +3303,30 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           p.sku.toLowerCase().contains(query) ||
           p.category.toLowerCase().contains(query);
     }).toList();
-    // A filter whose list just emptied (everything restocked) falls back to All.
     if (_stockFilter == 'low' && lowCount == 0 || _stockFilter == 'out' && outCount == 0) _stockFilter = 'all';
 
-    Widget chip(String label, String value, int count) => Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: ChoiceChip(
-            key: Key('productsFilter_$value'),
-            label: Text('$label  $count'),
-            selected: _stockFilter == value,
-            onSelected: (_) => setState(() => _stockFilter = value),
-            showCheckmark: false,
-            selectedColor: AppTheme.primaryLight,
-            labelStyle: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: _stockFilter == value ? AppTheme.primaryBlue : AppTheme.slateMedium,
-            ),
-            side: BorderSide(color: _stockFilter == value ? AppTheme.primaryBlue : AppTheme.borderSubtle),
-            backgroundColor: Colors.white,
+    Widget chip(String label, String value) {
+      final selected = _stockFilter == value;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          key: Key('productsFilter_$value'),
+          label: Text(label),
+          selected: selected,
+          onSelected: (_) => setState(() => _stockFilter = value),
+          showCheckmark: false,
+          selectedColor: const Color(0xFFEDEFF2),
+          backgroundColor: Colors.white,
+          shape: const StadiumBorder(),
+          side: BorderSide(color: selected ? const Color(0xFFE2E8F0) : AppTheme.borderSubtle),
+          labelStyle: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? AppTheme.slateDark : AppTheme.slateMedium,
           ),
-        );
+        ),
+      );
+    }
 
     return Align(
       alignment: Alignment.topCenter,
@@ -3230,9 +3358,8 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                 ),
               )
             : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
-                  // Search once the list is too long to scan.
                   if (all.length > 8 || query.isNotEmpty) ...[
                     TextField(
                       controller: _searchController,
@@ -3253,16 +3380,15 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  // Only the filters that have something in them.
                   if (lowCount > 0 || outCount > 0)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Wrap(
                         runSpacing: 8,
                         children: [
-                          chip('All', 'all', all.length),
-                          if (lowCount > 0) chip('Running low', 'low', lowCount),
-                          if (outCount > 0) chip('Out of stock', 'out', outCount),
+                          chip('All', 'all'),
+                          if (lowCount > 0) chip('Running low', 'low'),
+                          if (outCount > 0) chip('Out of stock', 'out'),
                         ],
                       ),
                     ),
@@ -3280,7 +3406,10 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     DsCard(
                       padding: EdgeInsets.zero,
                       child: Column(children: [
-                        for (final p in shown) _productRow(context, ref, p, branch: branch, branches: state.branches),
+                        for (var i = 0; i < shown.length; i++) ...[
+                          if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                          _productRow(context, ref, shown[i], branch: branch, branches: state.branches),
+                        ],
                       ]),
                     ),
                   if (notHere.isNotEmpty) ...[
@@ -3545,25 +3674,11 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     List<Expense> expenses,
   ) {
     final now = DateTime.now();
-    final catSums = <String, double>{};
-    double totalExpense = 0;
-    double monthExpense = 0;
-    for (final exp in expenses) {
-      catSums[exp.category] = (catSums[exp.category] ?? 0) + exp.amount;
-      totalExpense += exp.amount;
-      final d = exp.date;
-      if (d != null && d.month == now.month && d.year == now.year)
-        monthExpense += exp.amount;
-    }
 
     final visible =
         _filter == 'All'
             ? expenses
             : expenses.where((e) => e.category == _filter).toList();
-    final topCategory =
-        catSums.entries.isEmpty
-            ? null
-            : catSums.entries.reduce((a, b) => a.value >= b.value ? a : b);
 
     final isMobile = MediaQuery.of(context).size.width < 768;
 
@@ -3583,133 +3698,14 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                 // (Add expense is in the page header now - it sat on a row of
                 // its own here, pushing the summary down.)
 
-                // Spend summary - a white card with the accent line, the same
-                // shape as Home's revenue card. It was a solid dark-navy
-                // block, the heaviest thing in the app, for a page you visit
-                // a few times a month.
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.borderSubtle),
-                    boxShadow: AppTheme.cardShadow,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.accentOrangeBg,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.wallet,
-                              color: AppTheme.accentOrange,
-                              size: 17,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Total spend',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: AppTheme.slateLight,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryLight,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${expenses.length} ${expenses.length == 1 ? 'entry' : 'entries'}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.primaryBlue,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        formatInr(totalExpense),
-                        style: const TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.slateDark,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          _heroStat(
-                            'This month',
-                            formatInr(monthExpense),
-                          ),
-                          const SizedBox(width: 10),
-                          _heroStat(
-                            'Top category',
-                            topCategory == null ? '-' : expenseCategoryLabel(topCategory.key),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                // The design's one summary card: this month's total, a bar
+                // split by category (navy shades only), and a legend.
+                _monthSummary(expenses, now),
                 const SizedBox(height: 18),
 
-                // Breakdown and filters only once something is logged - before
-                // that they were five rows of "₹0 0%" and chips that filtered
-                // nothing.
+                // Filters only once something is logged - before that they
+                // were chips that filtered nothing.
                 if (expenses.isNotEmpty) ...[
-                const Text(
-                  'By category',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.borderSubtle),
-                    boxShadow: AppTheme.cardShadow,
-                  ),
-                  child: Column(
-                    children: [
-                      // Only categories with spend - four "₹0 0%" rows said
-                      // nothing.
-                      for (final (i, cat) in _expenseCategories
-                          .where((c) => (catSums[c] ?? 0) > 0)
-                          .indexed) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        _categoryRow(cat, catSums[cat] ?? 0, totalExpense),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -3864,112 +3860,69 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     );
   }
 
-  Widget _heroStat(String label, String value) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: AppTheme.bgSurface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.slateLight,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.slateDark,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _categoryRow(String cat, double sum, double total) {
-    final style = _styleFor(cat);
-    final ratio = total == 0 ? 0.0 : (sum / total).clamp(0.0, 1.0);
-
-    return Row(
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: style.bg,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          alignment: Alignment.center,
-          child: Icon(style.icon, size: 15, color: style.fg),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _monthSummary(List<Expense> expenses, DateTime now) {
+    final sums = <String, double>{};
+    for (final e in expenses) {
+      final d = e.date;
+      if (d != null && d.year == now.year && d.month == now.month) {
+        sums[e.category] = (sums[e.category] ?? 0) + e.amount;
+      }
+    }
+    final total = sums.values.fold<double>(0, (t, v) => t + v);
+    final parts = sums.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    const shades = [AppTheme.primaryBlue, AppTheme.slateLight, AppTheme.borderStrong, AppTheme.primaryLight];
+    Color shade(int i) => shades[i.clamp(0, shades.length - 1)];
+    return DsCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      expenseCategoryLabel(cat),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.slateDark,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    formatInr(sum),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.slateMedium,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 40, // "100%" at 12px
-                    child: Text(
-                      '${(ratio * 100).toStringAsFixed(0)}%',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: ratio,
-                  minHeight: 5,
-                  backgroundColor: AppTheme.bgMuted,
-                  color: style.fg,
-                ),
-              ),
+              Text('Total this month · ${_kExpenseMonths[now.month - 1]}',
+                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+              const Spacer(),
+              DsCountUp(
+                  value: total,
+                  format: formatInr,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.6)),
             ],
           ),
-        ),
-      ],
+          if (total > 0) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 8,
+                child: Row(
+                  children: [
+                    for (final (i, e) in parts.indexed)
+                      Expanded(flex: (e.value / total * 1000).round().clamp(1, 1000), child: Container(color: shade(i))),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                for (final (i, e) in parts.indexed)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: shade(i), shape: BoxShape.circle)),
+                    const SizedBox(width: 5),
+                    Text('${expenseCategoryLabel(e.key)} ${formatInr(e.value)}',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.slateMedium)),
+                  ]),
+              ],
+            ),
+          ] else
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Nothing spent yet this month.', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+            ),
+        ],
+      ),
     );
   }
 
@@ -4277,4 +4230,126 @@ class _ExpenseMonth {
   double total = 0;
 
   _ExpenseMonth({required this.label});
+}
+
+
+/// After Create bill: a tick, the invoice and amount, how it was paid, the
+/// WhatsApp receipt line, then Share on WhatsApp, New bill and View bill.
+/// Pops with 'view' for View bill, anything else means a fresh bill.
+class _BillDonePage extends StatelessWidget {
+  final Bill bill;
+  final AppData state;
+  final String clientName;
+  final String note;
+
+  const _BillDonePage({required this.bill, required this.state, required this.clientName, required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
+    final phone = client == null ? null : whatsappNumber(client.phone);
+    final paid = bill.paymentMethod == 'PENDING' ? 'To pay later' : 'Paid by ${paymentMethodLabel(bill.paymentMethod)}';
+    return Scaffold(
+      backgroundColor: AppTheme.bgSurface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // The tick pops in, then the total counts up: the bill is done.
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: MediaQuery.of(context).disableAnimations ? 1 : 0, end: 1),
+                          duration: const Duration(milliseconds: 450),
+                          curve: Curves.easeOutBack,
+                          builder: (_, t, child) => Transform.scale(scale: t, child: child),
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle),
+                            child: const Icon(PhosphorIconsBold.check, size: 24, color: AppTheme.primaryBlue),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text('Bill ${bill.invoiceNumber} created',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                        const SizedBox(height: 4),
+                        DsCountUp(
+                          value: bill.finalAmount,
+                          format: formatInr,
+                          style: const TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.slateDark,
+                            letterSpacing: -1,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(clientName.isEmpty ? paid : '$paid · $clientName',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                        if (note.trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(note.trim(),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12, color: AppTheme.slateMedium)),
+                        ],
+                        BillWhatsAppNote(customerId: bill.customerId),
+                      ],
+                    ),
+                  ),
+                  if (phone != null) ...[
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        key: const Key('billDoneShare'),
+                        style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
+                        onPressed: () {
+                          final text = billShareText(
+                            bill,
+                            state.settings?.salonName ?? '',
+                            [for (final i in bill.items) i.serviceName ?? i.productName ?? 'Item'],
+                            '${bill.createdAt?.day ?? DateTime.now().day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(bill.createdAt ?? DateTime.now()).month - 1]} ${(bill.createdAt ?? DateTime.now()).year}',
+                            gstin: state.settings?.gstin,
+                            address: state.settings?.address,
+                          );
+                          openLink('https://wa.me/$phone?text=${Uri.encodeComponent(text)}');
+                        },
+                        icon: const Icon(PhosphorIconsRegular.shareNetwork, size: 17),
+                        label: const Text('Share on WhatsApp'),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
+                      key: const Key('billDoneNew'),
+                      onPressed: () => Navigator.pop(context, 'new'),
+                      child: const Text('New bill'),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: const Key('billDoneView'),
+                    onPressed: () => Navigator.pop(context, 'view'),
+                    child: const Text('View bill'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

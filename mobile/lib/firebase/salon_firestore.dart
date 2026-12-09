@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/staff_advance.dart';
 import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -1311,9 +1312,17 @@ class SalonFirestore {
   /// evicted it, persistence unavailable - the watermark is null, the server
   /// query is unbounded and this behaves exactly like the plain page read it
   /// replaced.
-  Future<List<FSBill>> listBills() async {
+  ///
+  /// [branchId]: the front desk passes her branch - the rules refuse her any
+  /// other branch's bills, so an unfiltered query would be refused whole.
+  /// All bills, or one branch's (the front desk's only view of them).
+  Query<Map<String, dynamic>> _billsIn(String? branchId) => branchId == null
+      ? db.collection('bills')
+      : db.collection('bills').where('branchId', isEqualTo: branchId);
+
+  Future<List<FSBill>> listBills({String? branchId}) async {
     final cached = await _cachedDocs(
-      db.collection('bills').orderBy('createdAt', descending: true).limit(billsPageSize),
+      _billsIn(branchId).orderBy('createdAt', descending: true).limit(billsPageSize),
     );
 
     // Newest cached bill bounds the delta. Bills with no createdAt yet (the
@@ -1325,7 +1334,7 @@ class SalonFirestore {
       if (at != null && (newest == null || at.isAfter(newest))) newest = at;
     }
 
-    Query<Map<String, dynamic>> q = db.collection('bills').orderBy('createdAt', descending: true);
+    Query<Map<String, dynamic>> q = _billsIn(branchId).orderBy('createdAt', descending: true);
     if (newest != null) {
       q = q.where('createdAt', isGreaterThan: Timestamp.fromDate(newest.subtract(_deltaOverlap)));
     }
@@ -1397,9 +1406,8 @@ class SalonFirestore {
   // Used by a customer's profile view instead of filtering the capped
   // listBills() above, so an older customer's history doesn't silently
   // disappear once the salon has more than [billsPageSize] bills total.
-  Future<List<FSBill>> listBillsForCustomer(String customerId, {int limit = 50}) async {
-    final snap = await db
-        .collection('bills')
+  Future<List<FSBill>> listBillsForCustomer(String customerId, {int limit = 50, String? branchId}) async {
+    final snap = await _billsIn(branchId)
         .where('customerId', isEqualTo: customerId)
         .orderBy('createdAt', descending: true)
         .limit(limit)
@@ -2231,9 +2239,8 @@ class SalonFirestore {
   /// delivers are bills that did not exist when the app loaded.
   ///
   /// A range and an order on the same field need no composite index.
-  Stream<List<FSBill>> watchBillsSince(DateTime from) {
-    return db
-        .collection('bills')
+  Stream<List<FSBill>> watchBillsSince(DateTime from, {String? branchId}) {
+    return _billsIn(branchId)
         .where('createdAt', isGreaterThan: Timestamp.fromDate(from))
         .orderBy('createdAt', descending: true)
         .snapshots()
@@ -2257,6 +2264,22 @@ class SalonFirestore {
     final snap = await db.collection('appointments').where('customerId', isEqualTo: customerId).get();
     return [for (final d in snap.docs) Appointment.fromMap(d.id, d.data())];
   }
+
+  /// Salary advances, newest first; pass the filter the caller's role needs.
+  Stream<List<StaffAdvance>> watchStaffAdvances({String? branchId, String? employeeId}) {
+    Query<Map<String, dynamic>> q = db.collection('staffAdvances');
+    if (branchId != null) q = q.where('branchId', isEqualTo: branchId);
+    if (employeeId != null) q = q.where('employeeId', isEqualTo: employeeId);
+    // shortcut: newest 500 not guaranteed past 500 entries; add orderBy + an index then.
+    return q.limit(500).snapshots().map((snap) {
+      final list = [for (final d in snap.docs) StaffAdvance.fromMap(d.id, d.data())];
+      // Sorted here, not in the query, so no composite index is needed.
+      list.sort((a, b) => (b.createdAt ?? DateTime(9999)).compareTo(a.createdAt ?? DateTime(9999)));
+      return list;
+    });
+  }
+
+  Future<void> addStaffAdvance(StaffAdvance a) => db.collection('staffAdvances').add(a.toMap());
 
   Future<void> saveAppointment(Appointment a) => a.id.isEmpty
       ? db.collection('appointments').add(a.toMap())

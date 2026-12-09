@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/app_data_provider.dart';
 import '../theme.dart';
@@ -32,32 +31,34 @@ class BillWhatsAppNote extends ConsumerWidget {
     final optedIn = customer.whatsappOptIn;
     final firstName = customer.name.trim().split(' ').first;
 
+    // A small white pill with a status dot, as the design has it.
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: optedIn ? const Color(0xFFDCFCE7) : AppTheme.bgMuted,
-          borderRadius: BorderRadius.circular(12),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppTheme.borderSubtle),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              PhosphorIconsFill.whatsappLogo,
-              size: 16,
-              color: optedIn ? const Color(0xFF16A34A) : AppTheme.slateLight,
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: optedIn ? AppTheme.accentGreen : AppTheme.slateLight,
+                shape: BoxShape.circle,
+              ),
             ),
             const SizedBox(width: 8),
-            Expanded(
+            Flexible(
               child: Text(
                 optedIn
-                    ? 'Bill is being sent to $firstName on WhatsApp.'
-                    : 'Not sent on WhatsApp - $firstName hasn\'t agreed to WhatsApp messages.',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: optedIn ? const Color(0xFF166534) : AppTheme.slateMedium,
-                ),
+                    ? 'Receipt is going to $firstName on WhatsApp'
+                    : 'Not sent on WhatsApp - $firstName hasn\'t agreed to WhatsApp messages',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateMedium),
               ),
             ),
           ],
