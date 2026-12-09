@@ -530,7 +530,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                   const SizedBox(height: 1),
-                  Text([bill.invoiceNumber, if (time.isNotEmpty) time].join(' · '),
+                  Text([bill.invoiceNumber, if (time.isNotEmpty) time, if (_branchOf(widget.state, bill) != null) _branchOf(widget.state, bill)!].join(' · '),
                       style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                   if (items.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -627,10 +627,11 @@ Future<void> showBillDetailSheet(
                             '${bill.taxAmount > 0 ? 'Tax Invoice' : 'Bill'} ${bill.invoiceNumber}',
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3),
                           ),
-                          if (bill.taxAmount > 0 || (state.settings?.salonName ?? '').isNotEmpty)
+                          if (bill.taxAmount > 0 || (state.settings?.salonName ?? '').isNotEmpty || _branchOf(state, bill) != null)
                             Text(
                               [
                                 if ((state.settings?.salonName ?? '').isNotEmpty) state.settings!.salonName,
+                                if (_branchOf(state, bill) != null) _branchOf(state, bill)!,
                                 if (bill.taxAmount > 0 && (state.settings?.gstin ?? '').isNotEmpty) 'GSTIN ${state.settings!.gstin}',
                                 if (bill.taxAmount > 0) 'SAC $kSalonServiceSac',
                               ].join(' · '),
@@ -911,4 +912,11 @@ Widget _totalRow(String label, String value, {bool emphasise = false, Color? val
       ],
     ),
   );
+}
+
+/// The branch a bill was made at - shown only when the salon has more than
+/// one, so a single-branch salon's bills read as before.
+String? _branchOf(AppData state, Bill bill) {
+  if (state.branches.length < 2) return null;
+  return state.branches.where((b) => b.id == bill.branchId).map((b) => b.name).firstOrNull;
 }

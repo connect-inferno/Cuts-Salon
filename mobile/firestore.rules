@@ -317,7 +317,10 @@ service cloud.firestore {
     // for themselves or send a fake WhatsApp receipt to a client. Staff
     // still read bills for the dues list and their own work.
     match /bills/{billId} {
-      allow read: if isActiveEmployee();
+      // The front desk reads only her own branch's bills (her app filters
+      // every bill query by branchId); owner and stylists read them all.
+      allow read: if isActiveEmployee()
+        && (!isReceptionist() || resource.data.get('branchId', '') == myBranch());
       allow create: if isOwner();
       // The one exception to "bills never change": when the owner erases a
       // client (DPDP right to erasure - SalonFirestore.eraseCustomer), the

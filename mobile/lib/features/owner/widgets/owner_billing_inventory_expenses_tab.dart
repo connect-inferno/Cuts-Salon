@@ -256,6 +256,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         state.bills.where((b) {
           final d = b.createdAt;
           return d != null &&
+              (!auth.isReceptionist || b.branchId == auth.branchId) &&
               d.year == now.year &&
               d.month == now.month &&
               d.day == now.day;
@@ -272,7 +273,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     ? '$billedToday bill${billedToday == 1 ? '' : 's'} today'
                     : 'No bills yet today',
             showDivider: false,
-            trailing: auth.isReceptionist && _section == _BillingSection.newBill
+            // The front desk works one branch only: no branch picker anywhere.
+            trailing: auth.isReceptionist
                 ? null
                 : _buildBranchButton(context, state),
             actions: [
@@ -298,8 +300,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 _section == _BillingSection.history
                     ? BillHistoryView(
                         state: state,
-                        // A branch that has since gone falls back to all.
-                        branchId: state.branches.any((b) => b.id == _historyBranchId) ? _historyBranchId : null,
+                        // The front desk sees only her own branch's bills;
+                        // for the owner, a branch that has since gone falls back to all.
+                        // shortcut: hidden in the app only - the rules still let her read
+                        // every bill; lock it there when her loading filters by branch.
+                        branchId: auth.isReceptionist
+                            ? (auth.branchId ?? '')
+                            : state.branches.any((b) => b.id == _historyBranchId) ? _historyBranchId : null,
                         // The front desk has no Reports (rules refuse the rollups).
                         onOpenReports: auth.isReceptionist ? null : () => openAppSubPage(
                           context,

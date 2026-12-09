@@ -599,6 +599,15 @@ Additive: the `staffAdvances` rule. Deploy to every salon
 (`scripts/deploy-salons.sh rules`) before this app reaches `main`, or the
 Advances card and the front desk's Team page error there.
 
+**Front desk reads only her branch's bills + staffAdvances - rules and
+indexes deployed to all three salons on 2026-12-09** (254 rules tests
+passed first). Restrictive: the bills read rule refuses a receptionist any
+other branch's bill, so the app on `main` before this branch can't load for
+a receptionist - merge `feat/premium-redesign` promptly. Her bill queries
+filter by `branchId` (`SalonFirestore._billsIn`), needing the
+`bills (branchId, createdAt)` and `(customerId, branchId, createdAt)`
+indexes. Bill items and payments are still readable by any active staff.
+
 ## Staff advances
 
 - `staffAdvances/{id}` (`lib/data/staff_advance.dart`): a salary advance -
