@@ -113,7 +113,6 @@ class _DuesViewState extends ConsumerState<DuesView> {
 
     final q = _searchController.text.trim().toLowerCase();
     final dues = q.isEmpty ? allDues : allDues.where((d) => customerMatchesQuery(d.customer, q)).toList();
-    final showSearch = allDues.length > 5 || q.isNotEmpty || widget.initialQuery != null;
 
     return RefreshIndicator(
       onRefresh: () => ref.read(appDataProvider.notifier).refresh(),
@@ -130,7 +129,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
               ),
               const SizedBox(height: 14),
             ],
-            if (showSearch && allDues.isNotEmpty) ...[
+            if (allDues.isNotEmpty) ...[
               TextField(
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
