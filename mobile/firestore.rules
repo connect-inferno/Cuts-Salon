@@ -149,12 +149,29 @@ service cloud.firestore {
     // phone and salary. get() inside rules is not itself subject to rules,
     // so myProfile() still works with this gate.
     //
-    // Only the owner writes employee records. An owner cannot demote or
+    // Only the owner edits employee records (the front desk may add a
+    // stylist, below). An owner cannot demote or
     // deactivate THEMSELVES - with one owner per salon that locks the salon
     // out for good, and nothing in the app can undo it.
     match /employees/{uid} {
       allow read: if isSelf(uid) || isActiveEmployee();
       allow create: if isOwner() || (isSelf(uid) && isBootstrappingOwner());
+      // The front desk adds a stylist to her own branch: name, login and
+      // phone only. The exact field list keeps pay off the roster doc, and
+      // employeePay below stays owner-only, so the owner sets the pay.
+      allow create: if isReceptionist()
+        && myBranch() != ''
+        && request.resource.data.keys().hasOnly(['userId', 'email', 'name', 'phone', 'roleTitle', 'role', 'active', 'branchId', 'branchName'])
+        && request.resource.data.role == 'EMPLOYEE'
+        && request.resource.data.active == true
+        && request.resource.data.branchId == myBranch()
+        && request.resource.data.userId == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+        && optionalText(request.resource.data, 'email', 200)
+        && optionalText(request.resource.data, 'phone', 20)
+        && optionalText(request.resource.data, 'roleTitle', 100)
+        && optionalText(request.resource.data, 'branchName', 200);
       allow update: if isOwner()
         && (!isSelf(uid)
             || (request.resource.data.role == 'OWNER' && request.resource.data.active == true));

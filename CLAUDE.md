@@ -196,6 +196,15 @@ header has a button for each that shows it full screen for a client.
   settled front-desk bill write identical figures. Commission uses the
   stylist's rate at settling time. Until the owner opens the app, Home is
   short those bills and staff don't see that commission.
+- **She adds stylists to her branch** (Menu > Team > Add stylist): name,
+  email, password, optional phone - never a receptionist, never pay (rules check
+  the exact fields). No `employeePay` doc = pay not set
+  (`EmployeeProfile.payMissing`, owner's app only): the owner's bell asks for
+  it, Team shows "Pay not set", `createBill` refuses the owner a bill with
+  that stylist, and `settleReceptionBills` holds front-desk bills with them
+  (Home and Reports are short those bills) until it's set, because settling
+  would fix their commission at 0%. Rules (additive) deployed to
+  all three salons on 2026-12-10 (261 rules tests passed first).
 - Her dues payments and package sales write the day/month docs directly,
   **write-only** (rules allow only the money keys - `receptionDayFields`).
 - Rules: every receptionist permission is an extra `allow`, so owner and

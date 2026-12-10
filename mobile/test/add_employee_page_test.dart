@@ -25,6 +25,7 @@ Future<void> _pump(
   WidgetTester tester, {
   List<Branch>? branches,
   Size size = const Size(375, 812),
+  bool frontDesk = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -36,6 +37,7 @@ Future<void> _pump(
         home: Scaffold(
           body: AddEmployeePage(
             assignableBranches: branches ?? [_branch('b1', 'Vishram bagh')],
+            frontDesk: frontDesk,
           ),
         ),
       ),
@@ -77,7 +79,7 @@ void main() {
     expect(find.text('Name'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
-    expect(find.text('Phone'), findsOneWidget);
+    expect(find.text('Phone (optional)'), findsOneWidget);
     expect(find.text('+91'), findsOneWidget);
     expect(find.text('Job'), findsOneWidget);
     expect(find.text('Stylist'), findsOneWidget);
@@ -88,6 +90,16 @@ void main() {
     expect(find.widgetWithText(ElevatedButton, 'Add to team'), findsOneWidget);
   });
 
+  testWidgets('the front desk fills in only name, email, password and phone', (tester) async {
+    await _pump(tester, frontDesk: true);
+
+    expect(find.byType(TextField), findsNWidgets(4));
+    for (final label in ['Job', 'Branch', 'Base salary', 'Service commission %', 'Product commission %']) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(find.text('They join your branch. The owner sets their salary and commission.'), findsOneWidget);
+  });
+
   group('validation', () {
     testWidgets('an empty form is rejected', (tester) async {
       await _pump(tester);
@@ -96,7 +108,7 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.pump();
 
-      expect(find.text('Name, email, and phone are required.'), findsOneWidget);
+      expect(find.text('Name and email are required.'), findsOneWidget);
     });
 
     testWidgets('a short password is rejected', (tester) async {
@@ -108,6 +120,19 @@ void main() {
       await tester.pump();
 
       expect(find.text('Password must be at least 8 characters.'), findsOneWidget);
+    });
+
+    testWidgets('a blank phone is accepted', (tester) async {
+      await _pump(tester);
+      await _fillRequired(tester, salary: null);
+      await tester.enterText(find.byType(TextField).at(3), '');
+
+      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
+      await tester.pump();
+
+      // Past the phone, stopped only by the salary.
+      expect(find.textContaining('Enter their monthly base salary'), findsOneWidget);
     });
 
     testWidgets('missing salary is rejected', (tester) async {

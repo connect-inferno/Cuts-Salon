@@ -326,22 +326,29 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
   // --- Employees ---
 
+  /// The owner, or the front desk adding a stylist to her own branch - then
+  /// without pay ([baseSalary] null), which the owner sets afterwards.
   Future<void> addEmployee({
     required String name,
     required String phone,
     required String roleTitle,
-    required double baseSalary,
-    required double serviceCommissionPct,
-    required double productCommissionPct,
+    double? baseSalary,
+    double serviceCommissionPct = 0,
+    double productCommissionPct = 0,
     required String email,
     required String password,
     required String branchId,
     /// EMPLOYEE (a stylist) or RECEPTIONIST (the front desk).
     String role = 'EMPLOYEE',
   }) async {
-    _requireOwner();
+    _requireBiller();
+    _requireMyBranch(branchId);
     if (role != 'EMPLOYEE' && role != 'RECEPTIONIST') throw Exception('Unknown job: $role');
     final auth = ref.read(authControllerProvider);
+    // Checked here too: the login is created before the rules see the profile.
+    if (auth.isReceptionist && (role != 'EMPLOYEE' || baseSalary != null)) {
+      throw Exception('Only the salon owner can add a receptionist or set pay');
+    }
     if (await _fs.isPhoneTaken(phone)) {
       throw Exception('An employee with this phone number already exists');
     }
@@ -355,9 +362,9 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final ownerApp = SalonAuth.currentApp(auth.salonId!);
     if (ownerApp == null) throw Exception('No initialized Firebase app for salon "${auth.salonId}"');
     // Creating the Auth account happens on a throwaway secondary app (see
-    // SalonAuth.createEmployeeAccount) so the owner's own session here is
+    // SalonAuth.createEmployeeAccount) so the caller's own session here is
     // untouched; this client then writes the profile while still
-    // authenticated as owner, which is what firestore.rules requires.
+    // authenticated as them, which is what firestore.rules requires.
     final uid = await SalonAuth.createEmployeeAccount(ownerApp, email, password);
     // `branch` above, not the loaded snapshot: it's the same name, fetched
     // fresh for the active-branch check, and reading it here means nothing
@@ -372,19 +379,18 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       roleTitle: roleTitle,
       role: role,
       active: true,
-      baseSalary: baseSalary,
+      baseSalary: baseSalary ?? 0,
       serviceCommissionPct: serviceCommissionPct,
       productCommissionPct: productCommissionPct,
       branchId: branchId,
       branchName: branchName,
+      paySet: baseSalary != null,
     );
     await _fs.writeEmployeeProfile(uid, fsEmployee);
     // Read only now that every await is done - see the note in addService.
     final latest = state.value;
     if (latest == null) return;
-    // addEmployee is owner-only (firestore.rules), so the actor here is
-    // always the owner and can see the new hire's own pay fields.
-    final created = employeeFromFS(fsEmployee, canSeePay: true);
+    final created = employeeFromFS(fsEmployee, canSeePay: auth.isOwner, forOwner: auth.isOwner);
     state = AsyncData(latest.copyWith(
       employees: [...latest.employees, created],
       branches: [for (final b in latest.branches) b.id == branchId ? _withEmployeeCountDelta(b, 1) : b],
@@ -415,9 +421,11 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final current = state.value;
     if (current == null) return;
     final existing = current.employeeById(id);
-    if (existing == null) {
+    if (existing == null || (existing.payMissing && changes.containsKey('baseSalary'))) {
       // Not in the already-loaded roster (shouldn't happen) - fall back to
       // a full reload rather than silently dropping the change from state.
+      // Or their pay was just set for the first time: the reload settles the
+      // front-desk bills that were waiting for it.
       await refresh();
       return;
     }
@@ -436,6 +444,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       branchId: newBranchId ?? existing.branchId,
       branchName: branchChanged ? current.branchById(newBranchId)?.name : existing.branchName,
       role: existing.role,
+      payMissing: existing.payMissing,
     );
     state = AsyncData(current.copyWith(
       employees: [for (final e in current.employees) e.id == id ? updated : e],
@@ -1213,6 +1222,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     for (final item in items) {
       final employee = current.employeeById(item.employeeId);
       if (employee == null || !employee.active) throw Exception('Employee not found or inactive');
+      // Commission is fixed on the bill, so 0% now would be 0% for good.
+      if (employee.payMissing) throw Exception("Set ${employee.name}'s pay in Team before billing them");
 
       double catalogPrice;
       String? serviceName;

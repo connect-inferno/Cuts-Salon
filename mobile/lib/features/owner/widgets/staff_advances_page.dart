@@ -9,20 +9,24 @@ import '../../../data/staff_advance.dart';
 import '../../../data/text_case.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
+import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
+import 'add_employee_page.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// The front desk's Team: her branch's stylists. Tapping one opens their
 /// page with advances only - no pay, commission or salary (the rules keep
-/// those owner-only anyway).
+/// those owner-only anyway). She can add a stylist here; the owner is then
+/// asked to set their pay.
 class DeskTeamPage extends ConsumerWidget {
   const DeskTeamPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider);
+    final branch = ref.watch(appDataProvider).valueOrNull?.branchById(auth.branchId ?? '');
     final staff = (ref.watch(appDataProvider).valueOrNull?.employees ?? const <EmployeeProfile>[])
         .where((e) => e.active && e.role == 'EMPLOYEE' && e.branchId == auth.branchId)
         .toList()
@@ -31,6 +35,21 @@ class DeskTeamPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        if (branch != null) ...[
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              key: const Key('deskAddStylist'),
+              onPressed: () => openAppSubPage(context,
+                  title: 'Add stylist',
+                  subtitle: branch.name,
+                  child: AddEmployeePage(assignableBranches: [branch], frontDesk: true)),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('Add stylist'),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         DsCard(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(

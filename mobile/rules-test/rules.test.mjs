@@ -460,7 +460,20 @@ console.log('Receptionist (rec1, branch br1)');
   await t('cannot edit an expense', assertFails(updateDoc(doc(db, 'expenses/re1'), { amount: 1 })));
   await t('cannot delete an expense', assertFails(deleteDoc(doc(db, 'expenses/re1'))));
   await t('cannot change settings', assertFails(setDoc(doc(db, 'settings/main'), { gstRate: 0 }, { merge: true })));
-  await t('cannot hire', assertFails(setDoc(doc(db, 'employees/emp9'), { role: 'EMPLOYEE', active: true })));
+  const hire = (id, extra = {}) => setDoc(doc(db, `employees/${id}`), {
+    userId: id, email: 'new@x.test', name: 'New', phone: '9000000000', roleTitle: 'Stylist', role: 'EMPLOYEE', active: true,
+    branchId: 'br1', branchName: 'br1', ...extra,
+  });
+  await t('can add a stylist to her branch', assertSucceeds(hire('hire1')));
+  await t('cannot add one to another branch', assertFails(hire('hire2', { branchId: 'br2' })));
+  await t('cannot add a receptionist', assertFails(hire('hire3', { role: 'RECEPTIONIST' })));
+  await t('cannot add an owner', assertFails(hire('hire4', { role: 'OWNER' })));
+  await t('cannot put pay on a new stylist', assertFails(hire('hire5', { baseSalary: 99999 })));
+  await t("cannot set a new stylist's pay", assertFails(setDoc(doc(db, 'employeePay/hire1'), { baseSalary: 1, serviceCommissionPct: 1, productCommissionPct: 1 })));
+  await t('cannot edit a stylist she added', assertFails(updateDoc(doc(db, 'employees/hire1'), { name: 'Other' })));
+  await t('a stylist cannot add anyone', assertFails(setDoc(doc(env.authenticatedContext('emp1').firestore(), 'employees/hire6'), {
+    userId: 'hire6', name: 'New', role: 'EMPLOYEE', active: true, branchId: 'br1',
+  })));
   await t('cannot make herself owner', assertFails(updateDoc(doc(db, 'employees/rec1'), { role: 'OWNER' })));
   await t('cannot confirm a payment request', assertFails(updateDoc(doc(db, 'paymentRequests/pr_emp1'), { status: 'APPROVED' })));
   await t("can read her branch's bills", assertSucceeds(getDocs(query(collection(db, 'bills'), where('branchId', '==', 'br1')))));

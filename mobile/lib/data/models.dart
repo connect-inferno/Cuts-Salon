@@ -82,6 +82,9 @@ class EmployeeProfile {
   final String? branchName;
   /// 'OWNER', 'EMPLOYEE' or 'RECEPTIONIST'.
   final String role;
+  /// The front desk added them and the owner hasn't set their pay yet. Only
+  /// ever true in the owner's app.
+  final bool payMissing;
 
   EmployeeProfile({
     required this.id,
@@ -97,6 +100,7 @@ class EmployeeProfile {
     required this.branchId,
     this.branchName,
     this.role = 'EMPLOYEE',
+    this.payMissing = false,
   });
 
   bool get isReceptionist => role == 'RECEPTIONIST';

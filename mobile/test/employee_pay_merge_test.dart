@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/firebase/firestore_app_data.dart';
 import 'package:mobile/firebase/firestore_models.dart';
 
 void main() {
@@ -30,5 +31,19 @@ void main() {
     expect(p.baseSalary, 0);
     expect(p.serviceCommissionPct, 0);
     expect(p.productCommissionPct, 0);
+  });
+
+  test('pay counts as set only once a pay doc or old roster pay exists', () {
+    FSEmployee hire([Map<String, double> legacy = const {}]) => FSEmployee(
+          id: 'e', userId: 'e', email: '', name: 'Asha', phone: '', roleTitle: 'Stylist', role: 'EMPLOYEE', active: true,
+          baseSalary: 0, serviceCommissionPct: 0, productCommissionPct: 0, branchId: 'b1', legacyPay: legacy);
+    bool missing(FSEmployee e, {bool forOwner = true}) => employeeFromFS(e, canSeePay: true, forOwner: forOwner).payMissing;
+
+    expect(missing(hire().withPay(null)), isTrue);
+    expect(missing(hire().withPay(null), forOwner: false), isFalse);
+    expect(missing(hire().withPay(const FSEmployeePay(baseSalary: 0, serviceCommissionPct: 0, productCommissionPct: 0))), isFalse);
+    expect(missing(hire(const {'baseSalary': 9000}).withPay(null)), isFalse);
+    // Pay couldn't be read at all: never a false alarm.
+    expect(missing(hire()), isFalse);
   });
 }

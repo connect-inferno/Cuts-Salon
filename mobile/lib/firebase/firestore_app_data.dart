@@ -61,7 +61,7 @@ Branch branchFromFS(FSBranch b, {required int employeeCount, required int custom
 // hasn't moved yet still carries it, so this stays as a backstop. Coercing to 0 matches
 // EmployeeProfile.fromJson's own handling of the REST backend sending null
 // for a hidden pay field.
-EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay}) => EmployeeProfile(
+EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay, bool forOwner = false}) => EmployeeProfile(
       id: e.id,
       userId: e.userId,
       email: e.email,
@@ -75,6 +75,7 @@ EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay}) => Emplo
       branchId: e.branchId,
       branchName: e.branchName,
       role: e.role,
+      payMissing: forOwner && e.role != 'OWNER' && !e.paySet,
     );
 
 Customer customerFromFS(FSCustomer c) => Customer(
@@ -398,7 +399,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
       ),
   ];
 
-  final employees = employeesFS.map((e) => employeeFromFS(e, canSeePay: auth.isOwner || e.userId == auth.userId)).toList();
+  final employees = employeesFS.map((e) => employeeFromFS(e, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner)).toList();
 
   final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   final branches = branchesFS.map((b) {

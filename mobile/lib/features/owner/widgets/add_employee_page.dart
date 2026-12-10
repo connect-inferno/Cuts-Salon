@@ -14,7 +14,11 @@ class AddEmployeePage extends ConsumerStatefulWidget {
   /// error worth reporting before the page is ever pushed.
   final List<Branch> assignableBranches;
 
-  const AddEmployeePage({super.key, required this.assignableBranches});
+  /// The front desk's version: a stylist for the one branch given, with no
+  /// job, branch or pay to fill in. The owner sets the pay later.
+  final bool frontDesk;
+
+  const AddEmployeePage({super.key, required this.assignableBranches, this.frontDesk = false});
 
   @override
   ConsumerState<AddEmployeePage> createState() => _AddEmployeePageState();
@@ -65,8 +69,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     final phone = _phoneController.text.trim();
     final password = _passwordController.text;
 
-    if (name.isEmpty || email.isEmpty || phone.isEmpty) {
-      _warn('Name, email, and phone are required.');
+    if (name.isEmpty || email.isEmpty) {
+      _warn('Name and email are required.');
       return;
     }
     if (password.length < 8) {
@@ -74,7 +78,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       return;
     }
     final cleanSalary = _salaryController.text.replaceAll(',', '').replaceAll('₹', '').trim();
-    if (double.tryParse(cleanSalary) == null) {
+    if (!widget.frontDesk && double.tryParse(cleanSalary) == null) {
       _warn('Enter their monthly base salary (0 if they are paid only commission).');
       return;
     }
@@ -91,9 +95,9 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             name: name,
             phone: phone,
             roleTitle: _receptionist ? 'Receptionist' : 'Stylist',
-            baseSalary: salary,
-            serviceCommissionPct: serviceComm,
-            productCommissionPct: productComm,
+            baseSalary: widget.frontDesk ? null : salary,
+            serviceCommissionPct: widget.frontDesk ? 0 : serviceComm,
+            productCommissionPct: widget.frontDesk ? 0 : productComm,
             email: email,
             password: password,
             branchId: _branchId,
@@ -188,48 +192,52 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                     ),
                     const SizedBox(height: 14),
                     _phoneField(),
-                    const SizedBox(height: 14),
-                    _rolePicker(),
-                    const SizedBox(height: 14),
-                    _branchDropdown(),
-                    const SizedBox(height: 14),
-                    _field(
-                      controller: _salaryController,
-                      label: 'Base salary',
-                      hint: '₹15,000',
-                      keyboardType: TextInputType.number,
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: _field(
-                            controller: _serviceCommController,
-                            label: 'Service commission %',
-                            hint: '10%',
-                            keyboardType: TextInputType.number,
+                    if (!widget.frontDesk) ...[
+                      const SizedBox(height: 14),
+                      _rolePicker(),
+                      const SizedBox(height: 14),
+                      _branchDropdown(),
+                      const SizedBox(height: 14),
+                      _field(
+                        controller: _salaryController,
+                        label: 'Base salary',
+                        hint: '₹15,000',
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: _field(
+                              controller: _serviceCommController,
+                              label: 'Service commission %',
+                              hint: '10%',
+                              keyboardType: TextInputType.number,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _field(
-                            controller: _productCommController,
-                            label: 'Product commission %',
-                            hint: '5%',
-                            keyboardType: TextInputType.number,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _field(
+                              controller: _productCommController,
+                              label: 'Product commission %',
+                              hint: '5%',
+                              keyboardType: TextInputType.number,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'Receptionists bill and book for their branch only',
+              Text(
+                widget.frontDesk
+                    ? 'They join your branch. The owner sets their salary and commission.'
+                    : 'Receptionists bill and book for their branch only',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
               const SizedBox(height: 14),
               SizedBox(
@@ -256,7 +264,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Phone', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        const Text('Phone (optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         const SizedBox(height: 6),
         Container(
           height: 46,

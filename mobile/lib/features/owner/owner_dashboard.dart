@@ -670,6 +670,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         header: NeedsAttentionCard(
           onOpen:
               (kind) => switch (kind) {
+                AttentionKind.payNotSet => _switchToTab(OwnerTab.team),
                 AttentionKind.dues => _openDues(context),
                 AttentionKind.lowStock => _openProducts(context),
                 AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
