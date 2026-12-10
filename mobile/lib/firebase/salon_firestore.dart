@@ -235,7 +235,7 @@ class SalonFirestore {
   /// failing the whole load: before the move those are the real numbers.
   Future<List<FSEmployee>> listEmployeesWithPay({String? payFor}) async {
     final rosterFuture = listEmployees();
-    Map<String, FSEmployeePay> pay;
+    final Map<String, FSEmployeePay> pay;
     try {
       if (payFor == null) {
         pay = await listEmployeePay();
@@ -245,7 +245,8 @@ class SalonFirestore {
       }
     } catch (e) {
       debugPrint('[Stylux] employeePay read failed, using pay on the roster docs: $e');
-      pay = const {};
+      // Not withPay(null): that would mark everyone's pay as never set.
+      return rosterFuture;
     }
     final roster = await rosterFuture;
     return [for (final e in roster) e.withPay(pay[e.id])];
@@ -272,11 +273,11 @@ class SalonFirestore {
     return pending.length;
   }
 
-  /// A new hire: the roster doc and their pay doc, together.
+  /// A new hire: the roster doc and, when the owner adds them, their pay doc.
   Future<void> writeEmployeeProfile(String uid, FSEmployee profile) async {
     final batch = db.batch();
     batch.set(db.collection('employees').doc(uid), profile.toFirestore());
-    batch.set(db.collection('employeePay').doc(uid), profile.toPay().toFirestore());
+    if (profile.paySet) batch.set(db.collection('employeePay').doc(uid), profile.toPay().toFirestore());
     await batch.commit();
   }
 
@@ -313,6 +314,7 @@ class SalonFirestore {
 
   // Mirrors employee.service.ts's per-salon phone-uniqueness check.
   Future<bool> isPhoneTaken(String phone) async {
+    if (phone.isEmpty) return false; // optional, so two people may both have none
     final snap = await db.collection('employees').where('phone', isEqualTo: phone).limit(1).get();
     return snap.docs.isNotEmpty;
   }
@@ -1115,6 +1117,15 @@ class SalonFirestore {
       final at = (b['createdAt'] as Timestamp?)?.toDate();
       if (at == null) continue;
       final itemDocs = (await billDoc.reference.collection('items').get()).docs;
+      // A stylist whose pay isn't set yet would earn 0% for good, so the bill
+      // waits until the owner sets it.
+      // shortcut: waiting bills use up the 100 above, page past them if a salon ever leaves pay unset that long
+      if (itemDocs.any((it) {
+        final e = staff[it.data()['employeeId']];
+        return e != null && e.active && e.role != 'OWNER' && !e.paySet;
+      })) {
+        continue;
+      }
       final drafts = <BillItemDraft>[];
       for (final it in itemDocs) {
         final d = it.data();

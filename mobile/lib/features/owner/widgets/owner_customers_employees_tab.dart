@@ -1792,7 +1792,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                   const SizedBox(height: 2),
                   Text(
-                    [emp.roleTitle.isEmpty ? 'Staff' : emp.roleTitle, if (branch != null) branch].join(' · '),
+                    [if (emp.payMissing) 'Pay not set', emp.roleTitle.isEmpty ? 'Staff' : emp.roleTitle, if (branch != null) branch].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
@@ -2436,6 +2436,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
         children: [
           circleBtn(PhosphorIconsRegular.arrowLeft, 'Back to team', () => Navigator.of(context).pop()),
           const Spacer(),
+          if (emp.phone.isNotEmpty) ...[
           circleBtn(PhosphorIconsRegular.phone, 'Call', () {
             final number = emp.phone.replaceAll(RegExp(r'[^\d+]'), '');
             if (number.isEmpty || !openLink('tel:$number')) {
@@ -2453,6 +2454,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
               );
             }
           }),
+          ],
         ],
       ),
     );
@@ -2543,9 +2545,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     final nameController = TextEditingController(text: emp.name);
     final phoneController = TextEditingController(text: emp.phone);
     final roleController = TextEditingController(text: emp.roleTitle);
-    final salaryController = TextEditingController(text: emp.baseSalary.toStringAsFixed(0));
-    final serviceCommController = TextEditingController(text: emp.serviceCommissionPct.toStringAsFixed(0));
-    final productCommController = TextEditingController(text: emp.productCommissionPct.toStringAsFixed(0));
+    final salaryController = TextEditingController(text: emp.payMissing ? '' : emp.baseSalary.toStringAsFixed(0));
+    final serviceCommController = TextEditingController(text: emp.payMissing ? '' : emp.serviceCommissionPct.toStringAsFixed(0));
+    final productCommController = TextEditingController(text: emp.payMissing ? '' : emp.productCommissionPct.toStringAsFixed(0));
     // Email isn't editable here - it's also the Firebase Auth login
     // identity, and there's no Admin SDK to rename that account to match
     // (same no-server constraint as resetEmployeePassword above).
@@ -2577,7 +2579,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             children: [
               TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full Name *', icon: PhosphorIconsRegular.user)),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number *', icon: PhosphorIconsRegular.phone)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
               const SizedBox(height: 12),
               TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist Role', icon: PhosphorIconsRegular.scissors)),
               const SizedBox(height: 12),
@@ -2645,9 +2647,16 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             onSubmit: () async {
               final name = nameController.text.trim();
               final phone = phoneController.text.trim();
-              if (name.isEmpty || phone.isEmpty || branchId == null) {
+              if (name.isEmpty || branchId == null) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Name, phone, and branch are required.'), backgroundColor: AppTheme.accentRed),
+                  const SnackBar(content: Text('Name and branch are required.'), backgroundColor: AppTheme.accentRed),
+                );
+                return;
+              }
+              if (emp.payMissing &&
+                  [salaryController, serviceCommController, productCommController].any((c) => double.tryParse(c.text) == null)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Enter their salary and both commissions (0 is fine).'), backgroundColor: AppTheme.accentRed),
                 );
                 return;
               }
@@ -3024,14 +3033,20 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             'Pay',
             trailing: GestureDetector(
               onTap: () => _showEditEmployeeDialog(context, ref, emp, state.branches),
-              child: const Text('Edit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateMedium)),
+              child: Text(emp.payMissing ? 'Set pay' : 'Edit', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateMedium)),
             ),
           ),
-          _valueRow('Base salary', formatInr(emp.baseSalary)),
+          if (emp.payMissing)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 4),
+              child: Text('Added by the front desk. Their front-desk bills count in your figures once you set this.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.accentAmber)),
+            ),
+          _valueRow('Base salary', emp.payMissing ? 'Not set' : formatInr(emp.baseSalary)),
           const Divider(height: 1, color: AppTheme.borderSubtle),
-          _valueRow('Service commission', '${emp.serviceCommissionPct.toInt()}%'),
+          _valueRow('Service commission', emp.payMissing ? 'Not set' : '${emp.serviceCommissionPct.toInt()}%'),
           const Divider(height: 1, color: AppTheme.borderSubtle),
-          _valueRow('Product commission', '${emp.productCommissionPct.toInt()}%'),
+          _valueRow('Product commission', emp.payMissing ? 'Not set' : '${emp.productCommissionPct.toInt()}%'),
         ],
       ),
     );

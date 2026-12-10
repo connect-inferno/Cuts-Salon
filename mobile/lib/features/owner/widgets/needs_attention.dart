@@ -9,11 +9,12 @@ import '../../../theme.dart';
 import '../../../widgets/ds.dart';
 import 'owner_customers_employees_tab.dart' show FollowUp, followUpFor;
 
-enum AttentionKind { dues, lowStock, dueForVisit }
+enum AttentionKind { payNotSet, dues, lowStock, dueForVisit }
 
 typedef AttentionItem = ({AttentionKind kind, IconData icon, String title, String subtitle, Color tone});
 
-/// What's waiting on the owner besides staff payments: money owed, stock
+/// What's waiting on the owner besides staff payments: pay to set for
+/// stylists the front desk added, money owed, stock
 /// running low, clients due back. Shown in the bell, which counts these too.
 List<AttentionItem> attentionItems(AppData state, DateTime now) {
   final owing = state.bills.where((b) => b.amountDue > 0).toList();
@@ -21,8 +22,15 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
   final dueClients = owing.map((b) => b.customerId).toSet().length;
   final lowStock = state.dashboard?.lowStockItemCount ?? 0;
   final overdue = state.customers.where((c) => followUpFor(c, now) == FollowUp.overdue).length;
+  final noPay = state.employees.where((e) => e.active && e.payMissing).toList();
   String s(int n) => n == 1 ? '' : 's';
   return [
+    if (noPay.isNotEmpty)
+      (kind: AttentionKind.payNotSet, icon: PhosphorIconsRegular.userPlus,
+          title: noPay.length == 1
+              ? 'Set salary and commission for ${noPay.first.name}'
+              : 'Set salary and commission for ${noPay.length} new team members',
+          subtitle: 'Added by the front desk', tone: AppTheme.accentAmber),
     if (dueTotal > 0)
       (kind: AttentionKind.dues, icon: PhosphorIconsRegular.handCoins, title: '${formatInr(dueTotal)} to collect from $dueClients client${s(dueClients)}',
           subtitle: 'Owed by $dueClients client${s(dueClients)}', tone: AppTheme.accentAmber),

@@ -8,9 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
 import 'package:mobile/data/models.dart';
+import 'package:mobile/features/owner/widgets/needs_attention.dart';
 import 'package:mobile/features/owner/widgets/owner_customers_employees_tab.dart';
 
-EmployeeProfile _e(String id, String name, String role) => EmployeeProfile(
+EmployeeProfile _e(String id, String name, String role, {bool payMissing = false}) => EmployeeProfile(
       id: id,
       userId: id,
       email: '$id@x.test',
@@ -22,6 +23,7 @@ EmployeeProfile _e(String id, String name, String role) => EmployeeProfile(
       serviceCommissionPct: 0,
       productCommissionPct: 0,
       branchId: 'b1',
+      payMissing: payMissing,
     );
 
 class _StubApp extends AppDataNotifier {
@@ -86,5 +88,13 @@ void main() {
   testWidgets('search appears once the team is too long to scan', (tester) async {
     await _pump(tester, staff: 8);
     expect(find.byType(TextField), findsOneWidget);
+  });
+
+  test('the bell asks the owner to set pay for someone the front desk added', () async {
+    final base = await _StubApp(2).build();
+    expect(attentionItems(base, DateTime.now()), isEmpty);
+    final withHire = base.copyWith(employees: [...base.employees, _e('new', 'Asha', 'Stylist', payMissing: true)]);
+    expect(attentionItems(withHire, DateTime.now()).single.title, 'Set salary and commission for Asha');
+    expect(bellCount(withHire), 1);
   });
 }

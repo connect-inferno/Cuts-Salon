@@ -104,6 +104,10 @@ class FSEmployee {
   /// keys actually present on the doc - absent is not the same as 0.
   final Map<String, double> legacyPay;
 
+  /// False until the owner has set their pay: the front desk adds stylists
+  /// without it. Only [withPay] can tell, so it defaults to true.
+  final bool paySet;
+
   FSEmployee({
     required this.id,
     required this.userId,
@@ -119,6 +123,7 @@ class FSEmployee {
     required this.branchId,
     this.branchName,
     this.legacyPay = const {},
+    this.paySet = true,
   });
 
   factory FSEmployee.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -164,6 +169,7 @@ class FSEmployee {
       branchId: branchId,
       branchName: branchName,
       legacyPay: legacyPay,
+      paySet: pay != null || legacyPay.isNotEmpty,
     );
   }
 
