@@ -415,6 +415,13 @@ fills in ~10 days, so anything summed from them under-reports.
 - **A salon fresh from Add Salon has no branch.** Billing and hiring both
   need one, so `AppDataNotifier.build()` creates a "Main Branch" the first
   time an owner opens such a salon (owner-only; rules forbid anyone else).
+- **Dues reach past the loaded bills.** `AppData.bills` is only the newest
+  300, so dues read `AppData.unpaidBills`, which adds `olderUnpaidBills`:
+  at load, a client whose `outstandingBalance` is more than their loaded
+  bills owe gets their older unpaid bills fetched (cache first, trusted
+  only if it adds up to the balance). Never put those in `bills` - screens
+  read its length and oldest date to tell if it covers the month. Bill
+  history's search and Unpaid filter still see only the loaded 300.
 - **Split / later payment** (New Bill, the third payment choice; stored
   method `PENDING` when nothing is paid): "Cash" and "UPI" boxes for what
   is paid now, the rest owed. Saved as the bigger part on the bill itself

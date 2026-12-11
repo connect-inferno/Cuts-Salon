@@ -1497,7 +1497,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
 
-    final match = current.bills.where((b) => b.id == billId);
+    final match = [...current.bills, ...current.olderUnpaidBills].where((b) => b.id == billId);
     if (match.isEmpty) throw Exception('Bill not found');
     final bill = match.first;
     _requireMyBranch(bill.branchId);
@@ -1517,33 +1517,32 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
     final latest = state.value ?? current;
     final applied = _round2(amount);
+    Bill settle(Bill b) => b.id != billId
+        ? b
+        : Bill(
+            id: b.id,
+            invoiceNumber: b.invoiceNumber,
+            customerId: b.customerId,
+            customerName: b.customerName,
+            branchId: b.branchId,
+            subTotal: b.subTotal,
+            discountAmount: b.discountAmount,
+            taxAmount: b.taxAmount,
+            finalAmount: b.finalAmount,
+            paymentMethod: b.paymentMethod,
+            amountPaid: _round2(b.amountPaid + applied),
+            laterPaymentsByMethod: {
+              ...b.laterPaymentsByMethod,
+              method: _round2((b.laterPaymentsByMethod[method] ?? 0) + applied),
+            },
+            status: b.status,
+            createdAt: b.createdAt,
+            items: b.items,
+            packageAmount: b.packageAmount,
+          );
     state = AsyncData(latest.copyWith(
-      bills: [
-        for (final b in latest.bills)
-          if (b.id != billId)
-            b
-          else
-            Bill(
-              id: b.id,
-              invoiceNumber: b.invoiceNumber,
-              customerId: b.customerId,
-              customerName: b.customerName,
-              branchId: b.branchId,
-              subTotal: b.subTotal,
-              discountAmount: b.discountAmount,
-              taxAmount: b.taxAmount,
-              finalAmount: b.finalAmount,
-              paymentMethod: b.paymentMethod,
-              amountPaid: _round2(b.amountPaid + applied),
-              laterPaymentsByMethod: {
-                ...b.laterPaymentsByMethod,
-                method: _round2((b.laterPaymentsByMethod[method] ?? 0) + applied),
-              },
-              status: b.status,
-              createdAt: b.createdAt,
-              items: b.items,
-            ),
-      ],
+      bills: latest.bills.map(settle).toList(),
+      olderUnpaidBills: latest.olderUnpaidBills.map(settle).toList(),
       customers: [
         for (final c in latest.customers)
           if (c.id != bill.customerId)

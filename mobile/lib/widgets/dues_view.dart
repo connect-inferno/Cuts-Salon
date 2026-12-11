@@ -66,8 +66,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
 
   List<_ClientDue> _buildDues(AppData state) {
     final byCustomer = <String, List<Bill>>{};
-    for (final bill in state.bills) {
-      if (bill.isFullyPaid) continue;
+    for (final bill in state.unpaidBills) {
       (byCustomer[bill.customerId] ??= []).add(bill);
     }
 

@@ -42,6 +42,10 @@ class AppData {
   final List<SalonService> services;
   final List<InventoryItem> inventory;
   final List<Bill> bills;
+  /// Bills older than [bills] reaches that still owe money. Kept apart
+  /// because screens read [bills]' length and oldest date to tell whether it
+  /// covers a whole month. One paid off since loading stays here, as paid.
+  final List<Bill> olderUnpaidBills;
   /// Settlement requests awaiting the owner. Counted, not listed: the
   /// documents load lazily when the queue is opened (see
   /// data/payment_requests_provider.dart), but the badge has to be right
@@ -65,6 +69,7 @@ class AppData {
     required this.services,
     required this.inventory,
     required this.bills,
+    this.olderUnpaidBills = const [],
     this.pendingPaymentRequestCount = 0,
     required this.salesTargets,
     required this.commissions,
@@ -73,6 +78,9 @@ class AppData {
     required this.settings,
     this.clientPackages = const [],
   });
+
+  /// Every bill with money still owed, however old.
+  List<Bill> get unpaidBills => [...bills, ...olderUnpaidBills].where((b) => !b.isFullyPaid).toList();
 
   // Resolves a name for display without an extra network round trip -
   // most list screens already have the full employees/customers lists
@@ -135,6 +143,7 @@ class AppData {
     List<SalonService>? services,
     List<InventoryItem>? inventory,
     List<Bill>? bills,
+    List<Bill>? olderUnpaidBills,
     int? pendingPaymentRequestCount,
     List<SalesTarget>? salesTargets,
     List<CommissionRecord>? commissions,
@@ -152,6 +161,7 @@ class AppData {
       services: services ?? this.services,
       inventory: inventory ?? this.inventory,
       bills: bills ?? this.bills,
+      olderUnpaidBills: olderUnpaidBills ?? this.olderUnpaidBills,
       pendingPaymentRequestCount: pendingPaymentRequestCount ?? this.pendingPaymentRequestCount,
       salesTargets: salesTargets ?? this.salesTargets,
       commissions: commissions ?? this.commissions,

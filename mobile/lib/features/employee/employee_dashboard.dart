@@ -1493,7 +1493,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                 iconBg: AppTheme.accentOrangeBg,
                 iconColor: AppTheme.accentOrange,
                 label: 'Dues',
-                value: _inr(state.bills.fold<double>(0, (t, b) => t + b.amountDue)),
+                value: _inr(state.unpaidBills.fold<double>(0, (t, b) => t + b.amountDue)),
                 onTap: () => openAppSubPage(
                   context,
                   title: 'Dues',

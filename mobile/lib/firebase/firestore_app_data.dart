@@ -27,6 +27,19 @@ bool _countsAsInToday(DateTime? date, String status) {
   return date.year == now.year && date.month == now.month && date.day == now.day;
 }
 
+/// What each client owes beyond the bills already loaded: their balance less
+/// what those bills still owe. Only clients with something left over.
+Map<String, double> owedOnOlderBills(Map<String, double> balances, List<Bill> loaded) {
+  final left = {...balances};
+  for (final b in loaded) {
+    if (left.containsKey(b.customerId)) left[b.customerId] = left[b.customerId]! - b.amountDue;
+  }
+  return {
+    for (final e in left.entries)
+      if (e.value > 0.009) e.key: _round2(e.value),
+  };
+}
+
 int todayAttendanceCountFS(List<FSAttendanceRecord> attendance) =>
     attendance.where((a) => _countsAsInToday(a.date, a.status)).length;
 
@@ -399,6 +412,31 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
       ),
   ];
 
+  // A short page is every bill there is; a full one may have left older
+  // unpaid bills behind. A failure here must not block sign-in.
+  final oldest = billsFS.length < SalonFirestore.billsPageSize ? null : billsFS.last.createdAt;
+  var olderUnpaid = const <Bill>[];
+  if (oldest != null) {
+    try {
+      final owed = owedOnOlderBills({for (final c in customersFS) c.id: c.outstandingBalance}, bills);
+      final found = await Future.wait([
+        for (final e in owed.entries)
+          fs.olderUnpaidBills(
+            e.key,
+            before: oldest,
+            owed: e.value,
+            branchId: auth.isReceptionist ? (auth.branchId ?? '') : null,
+          ),
+      ]);
+      olderUnpaid = [
+        for (final o in found.expand((f) => f))
+          billFromFS(o.bill, items: o.items, payments: o.payments, erased: erasedClientIds.contains(o.bill.customerId)),
+      ];
+    } catch (e) {
+      debugPrint('[Stylux] could not load older unpaid bills: $e');
+    }
+  }
+
   final employees = employeesFS.map((e) => employeeFromFS(e, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner)).toList();
 
   final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
@@ -439,6 +477,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     services: servicesFS.where((s) => !s.archived).map(serviceFromFS).toList(),
     inventory: inventoryFS.where((i) => !i.archived).map((i) => inventoryFromFS(i, mainBranchId: mainId)).toList(),
     bills: bills,
+    olderUnpaidBills: olderUnpaid,
     pendingPaymentRequestCount: pendingPaymentRequestsCounted,
     salesTargets: salesTargetsFS.map(salesTargetFromFS).toList(),
     commissions: commissionsFS.map(commissionRecordFromFS).toList(),

@@ -572,10 +572,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 onTap: () async {
                   final byId = {for (final c in state.customers) c.id: c};
                   final dueByCustomer = <String, double>{};
-                  for (final b in state.bills) {
-                    if (!b.isFullyPaid) {
-                      dueByCustomer[b.customerId] = (dueByCustomer[b.customerId] ?? 0) + b.amountDue;
-                    }
+                  for (final b in state.unpaidBills) {
+                    dueByCustomer[b.customerId] = (dueByCustomer[b.customerId] ?? 0) + b.amountDue;
                   }
                   final recentBills = [...state.bills]
                     ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
