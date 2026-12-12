@@ -1,84 +1,80 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// The push transition for every screen that opens on top of another.
+import '../theme.dart';
+
+/// Spatial push transition for pushed sub-pages (forms, details, settings).
 ///
-/// [MaterialPageRoute] on web uses the "zoom/fade up" transition, which
-/// reads as a page appearing *in front of* the current one with no sense of
-/// where it came from or how to get back. A horizontal slide says it plainly:
-/// the new screen comes in from the right, the old one eases left behind it,
-/// and the back arrow reverses exactly that.
-///
-/// The outgoing page moves a fraction of the distance rather than the full
-/// width - that parallax is what makes the two read as a stack with depth
-/// instead of two slides on a conveyor belt.
+/// Slides smoothly in from right with subtle vertical lift, scale (`0.976 -> 1.0`),
+/// and fade on `AppTheme.iosSpring`, while easing the underlying page slightly back.
+/// Respects `MediaQuery.disableAnimationsOf(context)`.
 class AppSlidePageRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
 
   AppSlidePageRoute({required this.page, super.settings})
       : super(
           pageBuilder: (context, animation, secondaryAnimation) => page,
-          transitionDuration: const Duration(milliseconds: 320),
-          reverseTransitionDuration: const Duration(milliseconds: 260),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final incoming = Tween<Offset>(
-              begin: const Offset(1, 0),
-              end: Offset.zero,
-            ).animate(CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            ));
-
-            // Where the page *underneath* goes while this one covers it.
-            final outgoing = Tween<Offset>(
-              begin: Offset.zero,
-              end: const Offset(-0.25, 0),
-            ).animate(CurvedAnimation(
-              parent: secondaryAnimation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            ));
-
-            return SlideTransition(
-              position: outgoing,
-              child: SlideTransition(
-                position: incoming,
-                child: child,
-              ),
-            );
-          },
+          transitionDuration: const Duration(milliseconds: 380),
+          reverseTransitionDuration: const Duration(milliseconds: 320),
+          transitionsBuilder: AppSlideTransitionPage._spatial,
         );
 }
 
-/// The same slide, as a [Page] for GoRouter's declarative stack.
-///
-/// [AppSlidePageRoute] above is the imperative Navigator.push form and is
-/// kept for anything that genuinely should not get its own history entry -
-/// but full screens should use pushAppRoute() in router.dart instead.
+/// The same iOS spatial transition, as a [Page] for GoRouter's declarative stack.
 class AppSlideTransitionPage<T> extends CustomTransitionPage<T> {
   const AppSlideTransitionPage({required super.child, super.key})
       : super(
-          transitionDuration: const Duration(milliseconds: 320),
-          reverseTransitionDuration: const Duration(milliseconds: 260),
-          transitionsBuilder: _slide,
+          transitionDuration: const Duration(milliseconds: 380),
+          reverseTransitionDuration: const Duration(milliseconds: 320),
+          transitionsBuilder: _spatial,
         );
 
-  static Widget _slide(
+  static Widget _spatial(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final incoming = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
-      CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+
+    final inCurve = CurvedAnimation(
+      parent: animation,
+      curve: AppTheme.iosSpring,
+      reverseCurve: AppTheme.iosSpring,
     );
-    final outgoing = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.25, 0)).animate(
-      CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic),
+    final outCurve = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: AppTheme.iosSpring,
+      reverseCurve: AppTheme.iosSpring,
     );
+
+    final outgoingSlide = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.12, 0),
+    ).animate(outCurve);
+    final outgoingScale = Tween<double>(begin: 1.0, end: 0.96).animate(outCurve);
+
+    final incomingSlide = Tween<Offset>(
+      begin: const Offset(0.18, 0.015),
+      end: Offset.zero,
+    ).animate(inCurve);
+    final incomingScale = Tween<double>(begin: 0.976, end: 1.0).animate(inCurve);
+
     return SlideTransition(
-      position: outgoing,
-      child: SlideTransition(position: incoming, child: child),
+      position: outgoingSlide,
+      child: ScaleTransition(
+        scale: outgoingScale,
+        child: FadeTransition(
+          opacity: inCurve,
+          child: SlideTransition(
+            position: incomingSlide,
+            child: ScaleTransition(
+              scale: incomingScale,
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

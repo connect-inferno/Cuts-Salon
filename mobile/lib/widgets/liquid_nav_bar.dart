@@ -1,20 +1,9 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import '../theme.dart';
 
-
-/// The bottom bar shared by the owner and employee dashboards.
-///
-/// A white pill floating above the bottom edge (Stitch redesign): hairline,
-/// one soft shadow, the current tab on a navy-tinted pill. It used to be a floating
-/// "liquid glass" capsule with a stretching, bouncing indicator, blur and a
-/// specular highlight - impressive in a demo, but it was the single most
-/// "generated-looking" thing in the app and it drew the eye away from the
-/// page above it. The class keeps its old name so callers didn't change.
-///
-/// The slot list is always 5 wide, and [selectedIndex] is the slot index
-/// directly - exactly the numbering both dashboards keep their nav state in.
-/// If [onCenterTap] is supplied, the entry at [centerSlot] must be null and
-/// that slot carries the action button instead.
+/// A single destination on [LiquidNavBar].
 class LiquidNavItem {
   final IconData icon;
   final IconData activeIcon;
@@ -33,29 +22,24 @@ class LiquidNavItem {
   });
 }
 
-class LiquidNavBar extends StatefulWidget {
-  /// Exactly 5 entries. All non-null unless [onCenterTap] is supplied, in
-  /// which case the one at [centerSlot] must be null.
+/// iOS Liquid Glass Floating Dock shared by the owner and employee shells.
+///
+/// Sits over `Scaffold(extendBody: true)` with frosted `BackdropFilter`,
+/// an `iosSpring` sliding glass lens across active tabs, tap-down scale spring
+/// (`0.92`), and reduced-motion fallbacks.
+class LiquidNavBar extends StatelessWidget {
   final List<LiquidNavItem?> items;
-
-  /// The selected slot, or null when no slot is current - which is what a
-  /// pure-action slot like "Menu" leaves behind, since opening the drawer
-  /// doesn't move the user off the page they were on.
   final int? selectedIndex;
   final String centerLabel;
   final VoidCallback? onCenterTap;
   final IconData centerIcon;
 
-  static const int centerSlot = 2;
+  /// Spatial drawer open progress (`0.0` closed -> `1.0` open). Drives the
+  /// subtle dock recession while the drawer pushes the background back.
+  final double drawerProgress;
 
-  /// How much vertical space the bar occupies above the safe area.
-  ///
-  /// The footer is transparent, so page content scrolls underneath the
-  /// whole assembly. Any scrollable on a screen that shows this bar wants
-  /// this as bottom padding, or its last row is permanently parked behind
-  /// the capsule. Add MediaQuery's bottom padding to it on a device with a
-  /// home indicator.
-  static const double barInset = 84;
+  static const int centerSlot = 2;
+  static const double barInset = 86;
 
   const LiquidNavBar({
     super.key,
@@ -64,144 +48,154 @@ class LiquidNavBar extends StatefulWidget {
     this.onCenterTap,
     this.centerLabel = 'New',
     this.centerIcon = Icons.add_rounded,
-    // No assert on items[centerSlot] being null when onCenterTap is set:
-    // indexing a list isn't a constant expression, so it can't run in a
-    // const constructor. The build below simply draws whatever is in the
-    // slot, and the button over it.
+    this.drawerProgress = 0.0,
   }) : assert(items.length == 5);
 
   @override
-  State<LiquidNavBar> createState() => _LiquidNavBarState();
-}
-
-class _LiquidNavBarState extends State<LiquidNavBar> {
-  static const Color _activeIcon = AppTheme.primaryBlue;
-  static const Color _activeLabel = AppTheme.slateDark;
-  static const Color _idle = Color(0xFF525866);
-  static const double _barHeight = 64;
-
-  @override
   Widget build(BuildContext context) {
-    // A white pill floating just above the bottom edge (the Scaffold's
-    // extendBody lets the page scroll under it, hence barInset).
-    return SafeArea(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final t = drawerProgress.clamp(0.0, 1.0);
+    final activeIdx = selectedIndex;
+    final hasSelection = activeIdx != null && activeIdx >= 0 && activeIdx < items.length;
+
+    final dock = SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: 12),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Container(
-            height: _barHeight,
-            margin: const EdgeInsets.symmetric(horizontal: 14),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(99),
-              border: Border.all(color: AppTheme.borderSubtle),
-              boxShadow: const [
-                BoxShadow(color: Color(0x140F172A), blurRadius: 20, offset: Offset(0, 6)),
-                BoxShadow(color: Color(0x0A0F172A), blurRadius: 4, offset: Offset(0, 1)),
-              ],
-            ),
-            // One grey pill behind the slots slides to the tab you pick.
-            child: LayoutBuilder(builder: (context, box) {
-              final n = widget.items.length;
-              final i = widget.selectedIndex;
-              final slot = box.maxWidth / n;
-              final show = i != null && i >= 0 && i < n && widget.items[i] != null;
-              return Stack(
-                children: [
-                  AnimatedPositioned(
-                    duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    left: (show ? i : 0) * slot + (slot - 50) / 2,
-                    top: (_barHeight - 46) / 2,
-                    width: 50,
-                    height: 30,
-                    child: AnimatedOpacity(
-                      opacity: show ? 1 : 0,
-                      duration: const Duration(milliseconds: 150),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: const Color(0xFFEAEDF2), borderRadius: BorderRadius.circular(99)),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < n; i++)
-                        Expanded(
-                          child: widget.items[i] == null
-                              ? _buildCenterAction()
-                              : _buildSlot(widget.items[i]!, i == widget.selectedIndex),
-                        ),
-                    ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.72 : 0.14),
+                    blurRadius: 36,
+                    offset: const Offset(0, 14),
                   ),
                 ],
-              );
-            }),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: disableAnim ? 0 : 28,
+                    sigmaY: disableAnim ? 0 : 28,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color.fromRGBO(16, 16, 20, 0.64)
+                          : const Color.fromRGBO(255, 255, 255, 0.66),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final tabWidth = constraints.maxWidth / items.length;
+                        final clampedIndex = hasSelection ? activeIdx : 0;
+                        return SizedBox(
+                          height: 54,
+                          child: Stack(
+                            children: [
+                              AnimatedPositioned(
+                                duration: disableAnim ? Duration.zero : const Duration(milliseconds: 400),
+                                curve: AppTheme.iosSpring,
+                                left: clampedIndex * tabWidth,
+                                top: 0,
+                                bottom: 0,
+                                width: tabWidth,
+                                child: AnimatedOpacity(
+                                  duration: disableAnim ? Duration.zero : const Duration(milliseconds: 200),
+                                  opacity: hasSelection ? 1.0 : 0.0,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(25),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: isDark
+                                            ? [
+                                                Colors.white.withValues(alpha: 0.15),
+                                                Colors.white.withValues(alpha: 0.05),
+                                              ]
+                                            : [
+                                                Colors.white.withValues(alpha: 0.94),
+                                                const Color(0xFFF8FAFC).withValues(alpha: 0.72),
+                                              ],
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.96),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: 0.05),
+                                          blurRadius: 8,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                children: List.generate(items.length, (i) {
+                                  final item = items[i];
+                                  if (item == null) {
+                                    return Expanded(child: _buildCenterAction());
+                                  }
+                                  return Expanded(
+                                    child: _SpringNavTab(
+                                      item: item,
+                                      active: i == selectedIndex,
+                                      isDark: isDark,
+                                      disableAnimations: disableAnim,
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
-  }
 
-  Widget _buildSlot(LiquidNavItem item, bool selected) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: item.label,
-      child: InkResponse(
-        onTap: item.onTap,
-        onLongPress: item.onLongPress,
-        radius: 32,
-        highlightColor: Colors.transparent,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Badge(
-                isLabelVisible: item.badgeCount > 0,
-                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 11)),
-                backgroundColor: const Color(0xFFDC2626),
-                child: Icon(
-                  selected ? item.activeIcon : item.icon,
-                  size: 20,
-                  color: selected ? _activeIcon : _idle,
-                ),
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.15,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? _activeLabel : _idle,
-              ),
-            ),
-          ],
+    if (t == 0.0) return dock;
+
+    return Opacity(
+      opacity: (1 - 0.65 * t).clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, 8 * t),
+        child: Transform.scale(
+          scale: 1 - 0.05 * t,
+          child: dock,
         ),
       ),
     );
   }
 
   Widget _buildCenterAction() {
-    final onTap = widget.onCenterTap;
+    final onTap = onCenterTap;
     if (onTap == null) return const SizedBox.shrink();
     return Center(
       child: Material(
-        color: _activeIcon,
+        color: AppTheme.primaryBlue,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -209,7 +203,83 @@ class _LiquidNavBarState extends State<LiquidNavBar> {
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(widget.centerIcon, color: Colors.white, size: 22),
+            child: Icon(centerIcon, color: Colors.white, size: 22),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpringNavTab extends StatefulWidget {
+  final LiquidNavItem item;
+  final bool active;
+  final bool isDark;
+  final bool disableAnimations;
+
+  const _SpringNavTab({
+    required this.item,
+    required this.active,
+    required this.isDark,
+    required this.disableAnimations,
+  });
+
+  @override
+  State<_SpringNavTab> createState() => _SpringNavTabState();
+}
+
+class _SpringNavTabState extends State<_SpringNavTab> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final active = widget.active;
+    final activeColor = widget.isDark ? Colors.white : AppTheme.primaryBlue;
+    final idleColor = widget.isDark ? Colors.white.withValues(alpha: 0.65) : const Color(0xFF525866);
+    final color = active ? activeColor : idleColor;
+
+    return Semantics(
+      selected: active,
+      button: true,
+      label: item.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: item.onTap,
+        onLongPress: item.onLongPress,
+        child: AnimatedScale(
+          scale: _pressed && !widget.disableAnimations ? 0.92 : 1.0,
+          duration: widget.disableAnimations ? Duration.zero : const Duration(milliseconds: 160),
+          curve: AppTheme.iosSpring,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Badge(
+                isLabelVisible: item.badgeCount > 0,
+                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 11)),
+                backgroundColor: const Color(0xFFDC2626),
+                child: Icon(
+                  active ? item.activeIcon : item.icon,
+                  size: 20,
+                  color: color,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.15,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? (widget.isDark ? Colors.white : AppTheme.slateDark) : idleColor,
+                ),
+              ),
+            ],
           ),
         ),
       ),

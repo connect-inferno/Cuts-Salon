@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
@@ -9,6 +10,7 @@ import '../../../data/staff_advance.dart';
 import '../../../data/text_case.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
+import '../../../widgets/app_select_field.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
@@ -276,23 +278,40 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
         children: [
           const Text('Give advance', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
+          AppSelectField<String>(
             key: const Key('advanceTaker'),
-            initialValue: _taker.id,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Who took it'),
-            items: [for (final e in takers) DropdownMenuItem(value: e.id, child: Text(e.name))],
+            label: 'Who took it',
+            sheetTitle: 'Who took it',
+            sheetSubtitle: 'Select staff member',
+            icon: PhosphorIconsRegular.user,
+            value: _taker.id,
+            options: [
+              for (final e in takers)
+                AppChoiceOption<String>(
+                  value: e.id,
+                  label: e.name,
+                  subtitle: e.roleTitle.isNotEmpty ? e.roleTitle : 'Stylist',
+                  icon: PhosphorIconsRegular.user,
+                ),
+            ],
             onChanged: (id) => setState(() => _taker = takers.firstWhere((e) => e.id == id)),
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AppSelectField<String>(
             key: const Key('advanceGiver'),
-            initialValue: _giverId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Who gave it'),
-            items: [
+            label: 'Who gave it',
+            sheetTitle: 'Who gave it',
+            sheetSubtitle: 'Paid out from',
+            icon: PhosphorIconsRegular.wallet,
+            value: _giverId,
+            options: [
               for (final g in givers)
-                DropdownMenuItem(value: g.id, child: Text(g.role == 'OWNER' ? '${g.name} (owner)' : '${g.name} (front desk)')),
+                AppChoiceOption<String>(
+                  value: g.id,
+                  label: g.name,
+                  subtitle: g.role == 'OWNER' ? 'Owner' : 'Front desk',
+                  icon: PhosphorIconsRegular.userCheck,
+                ),
             ],
             onChanged: (id) => setState(() => _giverId = id),
           ),

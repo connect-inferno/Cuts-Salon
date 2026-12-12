@@ -52,6 +52,34 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     widget.onChanged(_month != null && _day != null ? birthdayKey(_month!, _day!) : null);
   }
 
+  Future<void> _pickDay(int maxDay) async {
+    FocusScope.of(context).unfocus();
+    final picked = await _showBirthdayGridSheet<int>(
+      context: context,
+      title: 'Select day',
+      subtitle: _month == null ? 'Day of the month' : birthdayMonthNames[_month! - 1],
+      columns: 7,
+      aspectRatio: 1.15,
+      selected: _day,
+      items: [for (var d = 1; d <= maxDay; d++) (value: d, label: '$d')],
+    );
+    if (picked != null) _set(day: picked);
+  }
+
+  Future<void> _pickMonth() async {
+    FocusScope.of(context).unfocus();
+    final picked = await _showBirthdayGridSheet<int>(
+      context: context,
+      title: 'Select month',
+      subtitle: 'Birth month',
+      columns: 3,
+      aspectRatio: 2.25,
+      selected: _month,
+      items: [for (var m = 1; m <= 12; m++) (value: m, label: birthdayMonthNames[m - 1])],
+    );
+    if (picked != null) _set(month: picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final maxDay = _month == null ? 31 : daysInBirthdayMonth(_month!);
@@ -59,27 +87,22 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
       children: [
         Expanded(
           flex: widget.compact ? 1 : 2,
-          child: _dropdown<int>(
+          child: _pickerField(
             key: const Key('birthdayDay'),
-            hint: 'Day',
+            label: _day == null ? 'Day' : '$_day',
+            hasValue: _day != null,
             icon: widget.compact ? null : PhosphorIconsRegular.cake,
-            value: _day,
-            items: [for (var d = 1; d <= maxDay; d++) DropdownMenuItem(value: d, child: Text('$d'))],
-            onChanged: (d) => _set(day: d),
+            onTap: () => _pickDay(maxDay),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           flex: widget.compact ? 1 : 3,
-          child: _dropdown<int>(
+          child: _pickerField(
             key: const Key('birthdayMonth'),
-            hint: 'Month',
-            value: _month,
-            items: [
-              for (var m = 1; m <= 12; m++)
-                DropdownMenuItem(value: m, child: Text(birthdayMonthNames[m - 1])),
-            ],
-            onChanged: (m) => _set(month: m),
+            label: _month == null ? 'Month' : birthdayMonthNames[_month! - 1],
+            hasValue: _month != null,
+            onTap: _pickMonth,
           ),
         ),
         if (_month != null || _day != null)
@@ -92,44 +115,148 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     );
   }
 
-  Widget _dropdown<T>({
+  Widget _pickerField({
     required Key key,
-    required String hint,
+    required String label,
+    required bool hasValue,
     IconData? icon,
-    required T? value,
-    required List<DropdownMenuItem<T>> items,
-    required ValueChanged<T?> onChanged,
+    required VoidCallback onTap,
   }) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppTheme.borderSubtle),
-    );
-    return InputDecorator(
-      decoration: InputDecoration(
-        prefixIcon: icon == null ? null : Icon(icon, size: 18, color: AppTheme.slateLight),
-        filled: true,
-        fillColor: widget.compact ? Colors.white : AppTheme.bgSubtle,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        border: border,
-        enabledBorder: border,
+    return Material(
+      key: key,
+      color: widget.compact ? Colors.white : AppTheme.bgSubtle,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppTheme.borderSubtle),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          key: key,
-          value: value,
-          hint: Text(
-            hint,
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.textMuted),
-            overflow: TextOverflow.ellipsis,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: AppTheme.slateLight),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: hasValue ? 14 : 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: hasValue ? AppTheme.slateDark : AppTheme.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(PhosphorIconsRegular.caretDown, size: 15, color: AppTheme.slateLight),
+            ],
           ),
-          items: items,
-          onChanged: onChanged,
-          isExpanded: true,
-          isDense: true,
-          menuMaxHeight: 320,
-          icon: const Icon(PhosphorIconsRegular.caretDown, size: 15, color: AppTheme.slateLight),
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+        ),
+      ),
+    );
+  }
+
+  Future<T?> _showBirthdayGridSheet<T>({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required int columns,
+    required double aspectRatio,
+    required T? selected,
+    required List<({T value, String label})> items,
+  }) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(color: const Color(0xFFE4E4E7), borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                        const SizedBox(height: 2),
+                        Text(subtitle, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                      ],
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.pop(ctx),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: const BoxDecoration(color: Color(0xFFF4F4F5), shape: BoxShape.circle),
+                      child: const Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateMedium),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: aspectRatio,
+                ),
+                itemCount: items.length,
+                itemBuilder: (_, i) {
+                  final item = items[i];
+                  final isSelected = item.value == selected;
+                  return Material(
+                    color: isSelected ? AppTheme.primaryBlue : AppTheme.bgSubtle,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: isSelected ? AppTheme.primaryBlue : AppTheme.borderSubtle),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(ctx, item.value),
+                      child: Center(
+                        child: Text(
+                          item.label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                            color: isSelected ? Colors.white : AppTheme.slateDark,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

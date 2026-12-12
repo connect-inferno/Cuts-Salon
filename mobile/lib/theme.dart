@@ -21,6 +21,8 @@ TextStyle _pjs({
 }
 
 class AppTheme {
+  /// Standard iOS spring curve used across dock, spatial drawer, and routing.
+  static const Cubic iosSpring = Cubic(0.32, 0.72, 0.0, 1.0);
   // Deep navy, professional: navy is the brand - buttons, the current tab,
   // links, progress and selection - on cool slate neutrals, with amber / red
   // (and a muted green for "paid") only for status. Colour is used flat and

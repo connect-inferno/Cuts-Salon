@@ -134,7 +134,6 @@ enum EmployeeTab { home, work, clients, earnings }
 
 class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   EmployeeTab _activeTab = EmployeeTab.home;
-  late final PageController _pageController;
   // The front desk (RECEPTIONIST) gets the owner's Billing and Clients in
   // the "My work" and "Clients" slots - same screens, locked to their
   // branch - and keeps Home (their own shift) and Earnings (their own pay).
@@ -156,33 +155,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     _switchToTab(EmployeeTab.work);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController(initialPage: _activeTab.index);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
   void _switchToTab(EmployeeTab tab) {
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
-    if (_pageController.hasClients) {
-      final current = _pageController.page?.round() ?? _activeTab.index;
-      if ((tab.index - current).abs() > 1) {
-        _pageController.jumpToPage(tab.index);
-      } else {
-        _pageController.animateToPage(
-          tab.index,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeInOutCubic,
-        );
-      }
-    }
   }
 
   // ─── Settings ─────────────────────────────────────────────────────────
@@ -249,14 +224,17 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     EmployeeProfile profile,
     AppData state, {
     required bool isModal,
+    Animation<double>? entranceAnimation,
+    VoidCallback? onClose,
   }) {
     final salonName = state.settings?.salonName ?? ref.watch(authControllerProvider).salonName ?? 'Salon';
-    // Builds the page from live app data, not the `state` captured when the
-    // menu was tapped. A pushed route doesn't rebuild with its parent, so a
-    // snapshot went stale the moment anything changed on it: clocking in
-    // on the Attendance page left it still offering "Clock In".
+
+    void closeMenu() {
+      if (isModal) onClose?.call();
+    }
+
     void go(String title, String subtitle, Widget Function(AppData live) page) {
-      if (isModal) Navigator.pop(context);
+      closeMenu();
       openAppSubPage(
         context,
         title: title,
@@ -266,12 +244,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     }
 
     void jump(EmployeeTab tab) {
-      if (isModal) Navigator.pop(context);
+      closeMenu();
       _switchToTab(tab);
     }
 
     return AppDrawer(
       isModal: isModal,
+      entranceAnimation: entranceAnimation,
+      onClose: onClose,
       title: salonName,
       userName: profile.name,
       userRole: profile.roleTitle.isEmpty ? (_desk ? 'Receptionist' : 'Staff') : profile.roleTitle,
@@ -282,13 +262,10 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           .take(2)
           .join(),
       onLogout: () {
-        if (isModal) Navigator.pop(context);
+        closeMenu();
         ref.read(authControllerProvider.notifier).logout();
       },
       sections: [
-        // The four tabs only in the desktop sidebar: on a phone the bottom
-        // bar already shows them, and repeating them at the top of the menu
-        // pushed what the menu is actually for below the fold.
         if (!isModal)
         AppDrawerSection(
           title: 'Go to',
@@ -327,7 +304,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                 icon: PhosphorIconsRegular.ticket,
                 label: 'Packages',
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   openAppSubPage(
                     context,
                     title: 'Packages',
@@ -339,7 +316,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                 icon: PhosphorIconsRegular.usersThree,
                 label: 'Team',
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   openAppSubPage(context, title: 'Team', child: const DeskTeamPage());
                 },
               ),
@@ -382,11 +359,13 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
 
   // ─── Bottom bar ───────────────────────────────────────────────────────
 
-  /// Five slots, five real destinations - identical in shape to the owner's.
-  /// The protruding "+" is gone here too: its sheet only jumped to pages the
-  /// bar already reached.
-  Widget _buildNavBar(BuildContext context) {
+  Widget _buildNavBar(
+    BuildContext context, {
+    required double drawerProgress,
+    required VoidCallback onOpenMenu,
+  }) {
     return LiquidNavBar(
+      drawerProgress: drawerProgress,
       selectedIndex: _activeTab.index,
       items: [
         LiquidNavItem(
@@ -395,8 +374,6 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           label: 'Home',
           onTap: () => _switchToTab(EmployeeTab.home),
         ),
-        // "My work" replaced Billing here: what this person has done is
-        // what they come to the bar for. Staff don't make bills.
         LiquidNavItem(
           icon: _desk ? PhosphorIconsRegular.receipt : PhosphorIconsRegular.scissors,
           activeIcon: _desk ? PhosphorIconsFill.receipt : PhosphorIconsFill.scissors,
@@ -419,12 +396,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           icon: PhosphorIconsRegular.list,
           activeIcon: PhosphorIconsFill.list,
           label: 'Menu',
-          // Scaffold.of(context), not a GlobalKey: this callback is built
-          // inside the Scaffold's own bottomNavigationBar slot, so the
-          // lookup cannot miss. The key's currentState reads null whenever
-          // the AsyncValue flips through `loading` and remounts the
-          // Scaffold, which silently made this button do nothing.
-          onTap: () => Scaffold.of(context).openEndDrawer(),
+          onTap: onOpenMenu,
         ),
       ],
     );
@@ -454,44 +426,45 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
 
   Widget _buildScaffold(BuildContext context, EmployeeProfile empProfile, AppData state) {
     final isMobile = MediaQuery.of(context).size.width < _kMobileBreakpoint;
-    // No AppBar. It used to draw a salon name, a bell that only opened the
-    // drawer, and an avatar that jumped to a Profile tab - a second header
-    // above whatever header each tab drew for itself. Every page now wears
-    // the shared AppPageHeader instead, exactly as on the owner side.
-    return Scaffold(
-      backgroundColor: AppTheme.bgSurface,
-      extendBody: isMobile,
-      // endDrawer: the Menu button is the last slot on the bottom bar, at the
-      // right edge, so the panel slides in from that side - it used to come
-      // from the left, the opposite side from where the thumb just tapped.
-      endDrawer: isMobile ? _buildDrawer(context, empProfile, state, isModal: true) : null,
-      bottomNavigationBar:
-          isMobile ? Builder(builder: (ctx) => _buildNavBar(ctx)) : null,
-      body: SafeArea(
-        bottom: !isMobile,
-        child: isMobile
-            // See the owner dashboard: content is meant to show through the
-            // glass, so the inset lives on each tab's scrollable.
-            ? PageView(
-                controller: _pageController,
-                // Tabs change from the bar only. Swiping the page sideways
-                // used to flip to the next tab, which fired by accident while
-                // scrolling the horizontal filter-chip rows on every list.
-                physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (index) => setState(() => _activeTab = EmployeeTab.values[index]),
-                children: _buildPages(context, empProfile, state),
-              )
-            : Row(
-                children: [
-                  _buildDrawer(context, empProfile, state, isModal: false),
-                  Expanded(
-                    child: AppPageSwitcher(
-                      child: _buildPages(context, empProfile, state)[_activeTab.index],
-                    ),
-                  ),
-                ],
-              ),
+    return SpatialDrawerShell(
+      enabled: isMobile,
+      drawerBuilder: (ctx, anim, closeMenu) => _buildDrawer(
+        ctx,
+        empProfile,
+        state,
+        isModal: true,
+        entranceAnimation: anim,
+        onClose: closeMenu,
       ),
+      bodyBuilder: (ctx, drawerT, openMenu) {
+        final pages = _buildPages(ctx, empProfile, state);
+        return Scaffold(
+          backgroundColor: AppTheme.bgSurface,
+          extendBody: isMobile,
+          bottomNavigationBar: isMobile
+              ? _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu)
+              : null,
+          body: SafeArea(
+            bottom: !isMobile,
+            child: isMobile
+                ? SpatialTabView(
+                    index: _activeTab.index,
+                    children: pages,
+                  )
+                : Row(
+                    children: [
+                      _buildDrawer(ctx, empProfile, state, isModal: false),
+                      Expanded(
+                        child: AppPageSwitcher(
+                          index: _activeTab.index,
+                          child: pages[_activeTab.index],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 

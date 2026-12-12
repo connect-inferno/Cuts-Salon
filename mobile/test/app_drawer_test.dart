@@ -55,4 +55,60 @@ void main() {
     expect(find.byKey(const Key('drawerLogout')), findsNothing);
     expect(find.byKey(const Key('drawerProfile')), findsOneWidget);
   });
+
+  testWidgets('SpatialDrawerShell opens frosted modal drawer without missing Material or overflow', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var profileTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SpatialDrawerShell(
+          enabled: true,
+          drawerBuilder: (ctx, anim, closeMenu) => AppDrawer(
+            isModal: true,
+            entranceAnimation: anim,
+            onClose: closeMenu,
+            title: 'Amits Salon',
+            subtitle: '2 branches',
+            userName: 'Amit Lad',
+            userRole: 'Owner',
+            avatarInitials: 'AL',
+            onProfileTap: () {
+              closeMenu();
+              profileTapped = true;
+            },
+            sections: [
+              AppDrawerSection(
+                title: 'Salon',
+                items: [
+                  AppDrawerItem(icon: PhosphorIconsRegular.chartLineUp, label: 'Reports', onTap: closeMenu),
+                  AppDrawerItem(icon: PhosphorIconsRegular.package, label: 'Products', badgeCount: 2, onTap: closeMenu),
+                ],
+              ),
+            ],
+          ),
+          bodyBuilder: (ctx, drawerT, openMenu) => Scaffold(
+            body: Center(
+              child: ElevatedButton(onPressed: openMenu, child: const Text('Menu')),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Amits Salon'), findsOneWidget);
+    expect(find.text('2 branches'), findsOneWidget);
+    expect(find.text('Reports'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('drawerProfile')));
+    await tester.pumpAndSettle();
+    expect(profileTapped, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }
