@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -38,7 +36,7 @@ class AppDrawerSection {
 ///
 /// Layer 1 recedes and scales (`1.0 -> 0.95`, `translateX(-10)`), rounds
 /// its corners (`22 * t`), dims (`brightness ~0.84`), and locks background
-/// scroll & taps with `AbsorbPointer`. Layer 2 blurs with a frosted dark scrim.
+/// scroll & taps with `AbsorbPointer`. Layer 2 is a dark scrim (no blur: too slow on phones).
 /// Layer 3 floats in on the right (`widthFactor: 0.85`, `maxWidth: 326`,
 /// `borderRadius: 26`) with staggered item entrance animations driven by the
 /// same `400ms` [AppTheme.iosSpring] `AnimationController`.
@@ -60,6 +58,8 @@ class SpatialDrawerShell extends StatefulWidget {
 
 class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTickerProviderStateMixin {
   late final AnimationController _drawerCtrl;
+  // Keeps the tabs' state (an open bill, scroll) when the menu wraps them.
+  final _bodyKey = GlobalKey();
 
   @override
   void initState() {
@@ -109,14 +109,19 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
 
     final disableAnim = MediaQuery.disableAnimationsOf(context);
 
+    // Built once per real change, not every animation frame: rebuilding every
+    // tab 60 times a second is what made the menu lag on phones.
+    final body = KeyedSubtree(key: _bodyKey, child: widget.bodyBuilder(context, 0.0, _open));
+
     return AnimatedBuilder(
       animation: _drawerCtrl,
-      builder: (context, _) {
+      child: body,
+      builder: (context, body) {
         final raw = _drawerCtrl.value;
         final t = disableAnim ? (raw > 0 ? 1.0 : 0.0) : AppTheme.iosSpring.transform(raw);
         final isOpen = raw > 0.001;
 
-        Widget canvas = widget.bodyBuilder(context, t, _open);
+        Widget canvas = body!;
 
         if (isOpen) {
           canvas = Transform.translate(
@@ -153,20 +158,14 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                 // Layer 1: Background App Canvas
                 Positioned.fill(child: canvas),
 
-                // Layer 2: Frosted Scrim
+                // Layer 2: Dark scrim
                 if (isOpen)
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _close,
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: disableAnim ? 0 : 14 * t,
-                          sigmaY: disableAnim ? 0 : 14 * t,
-                        ),
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.42 * t),
-                        ),
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.42 * t),
                       ),
                     ),
                   ),
@@ -207,13 +206,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                                       ),
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(26),
-                                        child: BackdropFilter(
-                                          filter: ImageFilter.blur(
-                                            sigmaX: disableAnim ? 0 : 24,
-                                            sigmaY: disableAnim ? 0 : 24,
-                                          ),
-                                          child: widget.drawerBuilder(context, _drawerCtrl, _close),
-                                        ),
+                                        child: widget.drawerBuilder(context, _drawerCtrl, _close),
                                       ),
                                     ),
                                   ),
@@ -302,7 +295,7 @@ class AppDrawer extends StatelessWidget {
     final content = SizedBox(
       width: isModal ? double.infinity : _sidebarWidth,
       child: Material(
-        color: isModal ? _panel.withValues(alpha: 0.95) : _panel,
+        color: _panel,
         shape: isModal
             ? RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(26),

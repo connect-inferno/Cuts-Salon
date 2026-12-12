@@ -1,11 +1,9 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
 /// Wraps in-app tab/screen content with directional spatial transitions
-/// (`FadeTransition` + `SlideTransition` + `ScaleTransition` + subtle blur fade-out)
+/// (`FadeTransition` + `SlideTransition` + `ScaleTransition`)
 /// using [AppTheme.iosSpring] and respecting `MediaQuery.disableAnimationsOf`.
 class AppPageSwitcher extends StatefulWidget {
   final Widget child;
@@ -68,18 +66,7 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
             ),
           ),
         );
-        return AnimatedBuilder(
-          animation: anim,
-          child: shifted,
-          builder: (context, inner) {
-            if (anim.isCompleted || anim.value >= 0.995) return inner!;
-            final sigma = 4 * (1 - anim.value);
-            return ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-              child: inner,
-            );
-          },
-        );
+        return shifted;
       },
       layoutBuilder: (currentChild, previousChildren) {
         return Stack(
@@ -99,7 +86,7 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
 ///
 /// Preserves the state of all tab pages (e.g. an in-progress bill or scroll
 /// offset) while animating between [index] and the outgoing tab using the exact
-/// `380ms` [AppTheme.iosSpring] fade + slide + scale + blur curve.
+/// `380ms` [AppTheme.iosSpring] fade + slide + scale curve.
 class SpatialTabView extends StatefulWidget {
   final int index;
   final List<Widget> children;
@@ -184,19 +171,13 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
 
             if (!disableAnim && _ctrl.isAnimating) {
               if (isIncoming) {
-                final sigma = 4 * (1 - t);
                 child = Opacity(
                   opacity: t.clamp(0.0, 1.0),
                   child: FractionalTranslation(
                     translation: Offset(dx * (1 - t), 0.015 * (1 - t)),
                     child: Transform.scale(
                       scale: 0.976 + 0.024 * t,
-                      child: sigma > 0.05
-                          ? ImageFiltered(
-                              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                              child: child,
-                            )
-                          : child,
+                      child: child,
                     ),
                   ),
                 );

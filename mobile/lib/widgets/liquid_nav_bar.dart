@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import '../theme.dart';
 
@@ -24,7 +22,7 @@ class LiquidNavItem {
 
 /// iOS Liquid Glass Floating Dock shared by the owner and employee shells.
 ///
-/// Sits over `Scaffold(extendBody: true)` with frosted `BackdropFilter`,
+/// Sits over `Scaffold(extendBody: true)` with a near-solid fill (no blur: it re-ran on every scroll frame),
 /// an `iosSpring` sliding glass lens across active tabs, tap-down scale spring
 /// (`0.92`), and reduced-motion fallbacks.
 class LiquidNavBar extends StatelessWidget {
@@ -80,17 +78,12 @@ class LiquidNavBar extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(30),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: disableAnim ? 0 : 28,
-                    sigmaY: disableAnim ? 0 : 28,
-                  ),
-                  child: Container(
+                child: Container(
                     padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? const Color.fromRGBO(16, 16, 20, 0.64)
-                          : const Color.fromRGBO(255, 255, 255, 0.66),
+                          ? const Color.fromRGBO(16, 16, 20, 0.96)
+                          : const Color.fromRGBO(255, 255, 255, 0.97),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
                         color: isDark
@@ -168,7 +161,6 @@ class LiquidNavBar extends StatelessWidget {
                       },
                     ),
                   ),
-                ),
               ),
             ),
           ),
