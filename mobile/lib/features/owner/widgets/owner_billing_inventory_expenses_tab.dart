@@ -20,6 +20,7 @@ import '../../../widgets/searchable_picker.dart';
 import '../../../widgets/bill_whatsapp_note.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/app_page_header.dart';
+import '../../../widgets/app_select_field.dart';
 import '../../../widgets/bill_history_view.dart';
 import '../../../widgets/open_link.dart';
 import '../../../widgets/add_customer_page.dart';
@@ -3519,35 +3520,22 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    DropdownButtonFormField<String>(
+                    AppSelectField<String>(
+                      label: 'Category',
+                      sheetTitle: 'Expense category',
+                      sheetSubtitle: 'Choose what this spend was for',
                       value: category,
-                      decoration: appDialogFieldDecoration(
-                        label: 'Category',
-                        icon: PhosphorIconsRegular.tag,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      dropdownColor: Colors.white,
-                      elevation: 3,
-                      items: [
+                      options: [
                         for (final cat in _expenseCategories)
-                          DropdownMenuItem(
+                          AppChoiceOption<String>(
                             value: cat,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _styleFor(cat).icon,
-                                  size: 15,
-                                  color: _styleFor(cat).fg,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(expenseCategoryLabel(cat)),
-                              ],
-                            ),
+                            label: expenseCategoryLabel(cat),
+                            icon: _styleFor(cat).icon,
+                            iconColor: _styleFor(cat).fg,
+                            iconBackground: _styleFor(cat).bg,
                           ),
                       ],
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => category = val);
-                      },
+                      onChanged: (val) => setDialogState(() => category = val),
                     ),
                     const SizedBox(height: 12),
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 

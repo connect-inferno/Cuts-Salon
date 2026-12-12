@@ -10,6 +10,7 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/app_dialog.dart';
+import '../../../widgets/app_select_field.dart';
 import 'owner_whatsapp_settings.dart';
 
 String _formatRupees(double amount) {
@@ -109,15 +110,26 @@ class OwnerBranchTab extends StatelessWidget {
               const SizedBox(height: 12),
               TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
+              AppSelectField<String?>(
+                label: 'Branch Manager',
+                sheetTitle: 'Branch manager',
+                sheetSubtitle: branch.name,
+                icon: PhosphorIconsRegular.userGear,
                 value: managerId,
-                decoration: appDialogFieldDecoration(label: 'Branch Manager', icon: PhosphorIconsRegular.userGear),
-                borderRadius: BorderRadius.circular(14),
-                dropdownColor: Colors.white,
-                elevation: 3,
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Unassigned')),
-                  ...branchEmployees.map((e) => DropdownMenuItem<String?>(value: e.id, child: Text(e.name))),
+                options: [
+                  const AppChoiceOption<String?>(
+                    value: null,
+                    label: 'Unassigned',
+                    subtitle: 'No manager set',
+                    icon: PhosphorIconsRegular.userMinus,
+                  ),
+                  for (final e in branchEmployees)
+                    AppChoiceOption<String?>(
+                      value: e.id,
+                      label: e.name,
+                      subtitle: e.roleTitle.isNotEmpty ? e.roleTitle : e.role,
+                      icon: PhosphorIconsRegular.user,
+                    ),
                 ],
                 onChanged: (val) => setDialogState(() => managerId = val),
               ),

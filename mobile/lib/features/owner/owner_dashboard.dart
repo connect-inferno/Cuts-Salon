@@ -70,35 +70,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   Appointment? _billAppointment;
   // null = the whole salon; set from _showBranchSelector.
   String? _selectedBranchId;
-  late final PageController _pageController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController(initialPage: _activeTab.index);
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
 
   void _switchToTab(OwnerTab tab) {
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
-    if (_pageController.hasClients) {
-      final current = _pageController.page?.round() ?? _activeTab.index;
-      if ((tab.index - current).abs() > 1) {
-        _pageController.jumpToPage(tab.index);
-      } else {
-        _pageController.animateToPage(
-          tab.index,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeInOutCubic,
-        );
-      }
-    }
   }
 
   // ─── Drawer ───────────────────────────────────────────────────────────
@@ -199,7 +174,12 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     );
   }
 
-  Widget _buildDrawer(BuildContext context, {required bool isModal}) {
+  Widget _buildDrawer(
+    BuildContext context, {
+    required bool isModal,
+    Animation<double>? entranceAnimation,
+    VoidCallback? onClose,
+  }) {
     final appData = ref.watch(appDataProvider).valueOrNull;
     final salonName =
         appData?.settings?.salonName ??
@@ -211,13 +191,17 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     final lowStockCount =
         appData?.inventory.where((p) => p.isLowStock).length ?? 0;
 
+    void closeMenu() {
+      if (isModal) onClose?.call();
+    }
+
     void go(
       String title,
       String subtitle,
       Widget page, {
       List<AppPageAction> actions = const [],
     }) {
-      if (isModal) Navigator.pop(context);
+      closeMenu();
       openAppSubPage(
         context,
         title: title,
@@ -229,6 +213,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
     return AppDrawer(
       isModal: isModal,
+      entranceAnimation: entranceAnimation,
+      onClose: onClose,
       title: salonName,
       subtitle: switch (appData?.branches.length ?? 0) {
         0 => null,
@@ -239,7 +225,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       userRole: 'Owner',
       avatarInitials: _ownerInitials(ownerName),
       onProfileTap: () {
-        if (isModal) Navigator.pop(context);
+        closeMenu();
         _showProfileMenu(context, salonName);
       },
       // No log out here: it's at the bottom of My Profile.
@@ -252,11 +238,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             title: 'Go to',
             items: [
               AppDrawerItem(
-                icon: PhosphorIconsRegular.squaresFour,
+                icon: PhosphorIconsRegular.house,
                 label: 'Home',
                 selected: _activeTab == OwnerTab.dashboard,
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   _switchToTab(OwnerTab.dashboard);
                 },
               ),
@@ -265,7 +251,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 label: 'Billing',
                 selected: _activeTab == OwnerTab.billing,
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   _switchToTab(OwnerTab.billing);
                 },
               ),
@@ -274,7 +260,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 label: 'Clients',
                 selected: _activeTab == OwnerTab.clients,
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   _switchToTab(OwnerTab.clients);
                 },
               ),
@@ -283,14 +269,13 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 label: 'Appointments',
                 selected: _activeTab == OwnerTab.appointments,
                 onTap: () {
-                  if (isModal) Navigator.pop(context);
+                  closeMenu();
                   _switchToTab(OwnerTab.appointments);
                 },
               ),
             ],
           ),
         AppDrawerSection(
-          // Attendance is on Home and in Team, so the menu holds the rest.
           title: 'Salon',
           items: [
             AppDrawerItem(
@@ -298,16 +283,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               label: 'Team',
               selected: _activeTab == OwnerTab.team,
               onTap: () {
-                if (isModal) Navigator.pop(context);
+                closeMenu();
                 _switchToTab(OwnerTab.team);
               },
             ),
-            // First in Operations because it is the first thing done each
-            // day. It was reachable only from Home's quick action and from
-            // Team -> gear -> Attendance, neither of which is where someone
-            // looks for a daily job - and the owner's own shift lives at the
-            // top of this screen, so they had no obvious route to their own
-            // clock-in at all.
             AppDrawerItem(
               icon: PhosphorIconsRegular.chartLineUp,
               label: 'Reports',
@@ -324,7 +303,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               icon: PhosphorIconsRegular.scissors,
               label: 'Services',
               onTap: () {
-                if (isModal) Navigator.pop(context);
+                closeMenu();
                 _openServices(context);
               },
             ),
@@ -334,7 +313,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               label: 'Products',
               badgeCount: lowStockCount,
               onTap: () {
-                if (isModal) Navigator.pop(context);
+                closeMenu();
                 _openProducts(context);
               },
             ),
@@ -342,7 +321,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               icon: PhosphorIconsRegular.ticket,
               label: 'Packages',
               onTap: () {
-                if (isModal) Navigator.pop(context);
+                closeMenu();
                 openAppSubPage(
                   context,
                   title: 'Packages',
@@ -386,14 +365,13 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   // ─── Bottom bar ───────────────────────────────────────────────────────
 
-  /// Five slots, five real destinations.
-  ///
-  /// The protruding "+" used to occupy the middle slot and opened a "Quick
-  /// Actions" sheet whose four tiles only jumped to pages the bar already
-  /// reached - a second navigation system layered over the first. Dropping
-  /// it frees the slot for Team and makes the bar mean one thing.
-  Widget _buildNavBar(BuildContext context) {
+  Widget _buildNavBar(
+    BuildContext context, {
+    required double drawerProgress,
+    required VoidCallback onOpenMenu,
+  }) {
     return LiquidNavBar(
+      drawerProgress: drawerProgress,
       // Team has no slot of its own (it's in the menu), so nothing lights up.
       selectedIndex: _activeTab == OwnerTab.team ? null : _activeTab.index,
       items: [
@@ -425,11 +403,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           icon: PhosphorIconsRegular.list,
           activeIcon: PhosphorIconsFill.list,
           label: 'Menu',
-          // No badge: the bell carries what's waiting on the owner.
-          // Scaffold.of(context), not a GlobalKey - see the employee
-          // dashboard's note: the key's currentState reads null if the
-          // Scaffold remounts, and the button then silently does nothing.
-          onTap: () => Scaffold.of(context).openEndDrawer(),
+          onTap: onOpenMenu,
         ),
       ],
     );
@@ -700,63 +674,48 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         'Salon';
     final branches = appData?.branches ?? [];
 
-    return Scaffold(
-      backgroundColor: AppTheme.bgSurface,
-      extendBody: isMobile,
-      // endDrawer: the Menu button is the last slot on the bottom bar, at the
-      // right edge, so the panel slides in from that side - it used to come
-      // from the left, the opposite side from where the thumb just tapped.
-      endDrawer: isMobile ? _buildDrawer(context, isModal: true) : null,
-      bottomNavigationBar: isMobile ? Builder(builder: _buildNavBar) : null,
-      body: SafeArea(
-        bottom: !isMobile,
-        child:
-            isMobile
-                // No bottom padding here on purpose: the page is meant to run
-                // under the glass bar and be visible through it. Each tab's own
-                // scrollable carries LiquidNavBar.barInset instead, so content
-                // passes beneath the capsule while scrolling but the last row
-                // still comes to rest clear of it.
-                ? PageView(
-                  controller: _pageController,
-                  // Tabs change from the bar only. Swiping the page sideways
-                  // used to flip to the next tab, which fired by accident while
-                  // scrolling the horizontal filter-chip rows on every list.
-                  physics: const NeverScrollableScrollPhysics(),
-                  onPageChanged: (index) {
-                    setState(() => _activeTab = OwnerTab.values[index]);
-                  },
-                  // Each tab can be pulled down to reload (PullToRefresh).
-                  children: [
-                    for (final page in _buildPages(
-                      context,
-                      salonName,
-                      branches,
-                    ))
-                      PullToRefresh(key: page.key, child: page),
-                  ],
-                )
+    return SpatialDrawerShell(
+      enabled: isMobile,
+      drawerBuilder: (ctx, anim, closeMenu) => _buildDrawer(
+        ctx,
+        isModal: true,
+        entranceAnimation: anim,
+        onClose: closeMenu,
+      ),
+      bodyBuilder: (ctx, drawerT, openMenu) {
+        final pages = _buildPages(ctx, salonName, branches);
+        return Scaffold(
+          backgroundColor: AppTheme.bgSurface,
+          extendBody: isMobile,
+          bottomNavigationBar: isMobile
+              ? _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu)
+              : null,
+          body: SafeArea(
+            bottom: !isMobile,
+            child: isMobile
+                ? SpatialTabView(
+                    index: _activeTab.index,
+                    children: [
+                      for (final page in pages) PullToRefresh(key: page.key, child: page),
+                    ],
+                  )
                 : Row(
-                  children: [
-                    _buildDrawer(context, isModal: false),
-                    Expanded(
-                      child: AppPageSwitcher(
-                        child: Builder(
-                          builder: (context) {
-                            final page =
-                                _buildPages(
-                                  context,
-                                  salonName,
-                                  branches,
-                                )[_activeTab.index];
-                            return PullToRefresh(key: page.key, child: page);
-                          },
+                    children: [
+                      _buildDrawer(ctx, isModal: false),
+                      Expanded(
+                        child: AppPageSwitcher(
+                          index: _activeTab.index,
+                          child: PullToRefresh(
+                            key: pages[_activeTab.index].key,
+                            child: pages[_activeTab.index],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     );
   }
 

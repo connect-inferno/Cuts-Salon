@@ -6,6 +6,7 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/text_case.dart';
 import '../../../theme.dart';
+import '../../../widgets/app_select_field.dart';
 import '../../../widgets/ds.dart';
 
 /// Create Employee Account, as its own page.
@@ -353,39 +354,24 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       );
 
   Widget _branchDropdown() {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppTheme.borderSubtle),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Branch', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          key: const Key('addEmployeeBranch'),
-          initialValue: _branchId,
-          isExpanded: true,
-          icon: const Icon(PhosphorIconsRegular.caretDown, size: 15, color: AppTheme.slateLight),
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Colors.white,
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: border,
-            enabledBorder: border,
-            focusedBorder: border.copyWith(borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5)),
+    return AppSelectField<String>(
+      key: const Key('addEmployeeBranch'),
+      label: 'Branch',
+      sheetTitle: 'Select branch',
+      sheetSubtitle: 'Where this person works',
+      showLabelAbove: true,
+      fillColor: Colors.white,
+      value: _branchId,
+      options: [
+        for (final b in widget.assignableBranches)
+          AppChoiceOption<String>(
+            value: b.id,
+            label: b.name,
+            subtitle: b.address,
+            icon: PhosphorIconsRegular.storefront,
           ),
-          items: [
-            for (final b in widget.assignableBranches)
-              DropdownMenuItem(value: b.id, child: Text(b.name)),
-          ],
-          onChanged: (id) {
-            if (id != null) setState(() => _branchId = id);
-          },
-        ),
       ],
+      onChanged: (id) => setState(() => _branchId = id),
     );
   }
 

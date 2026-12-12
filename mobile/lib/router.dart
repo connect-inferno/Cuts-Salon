@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'theme.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
 import 'features/legal/legal_pages.dart';
@@ -142,17 +143,22 @@ CustomTransitionPage _fadeSlidePage(GoRouterState state, Widget child) {
   return CustomTransitionPage(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 320),
-    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionDuration: const Duration(milliseconds: 380),
+    reverseTransitionDuration: const Duration(milliseconds: 260),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final curved = CurvedAnimation(parent: animation, curve: AppTheme.iosSpring);
       final slide = Tween<Offset>(
-        begin: const Offset(0, 0.03),
+        begin: const Offset(0, 0.02),
         end: Offset.zero,
       ).animate(curved);
+      final scale = Tween<double>(begin: 0.976, end: 1.0).animate(curved);
       return FadeTransition(
         opacity: curved,
-        child: SlideTransition(position: slide, child: child),
+        child: SlideTransition(
+          position: slide,
+          child: ScaleTransition(scale: scale, child: child),
+        ),
       );
     },
   );

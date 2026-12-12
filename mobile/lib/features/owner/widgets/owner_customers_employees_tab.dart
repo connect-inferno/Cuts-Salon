@@ -21,6 +21,7 @@ import '../../../widgets/dues_view.dart';
 import '../../../widgets/bill_history_view.dart' show showBillDetailSheet;
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/app_dialog.dart';
+import '../../../widgets/app_select_field.dart';
 import '../../../widgets/birthday_picker.dart';
 import '../../../widgets/open_link.dart';
 import '../../../data/birthday.dart';
@@ -238,26 +239,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                 AppPageHeader(
                   title: 'Clients',
                   subtitle: '${state.customers.length} on the books',
-                  trailing: TextButton(
-                    onPressed: () => openAppSubPage(
-                      context,
-                      title: 'Dues',
-                      subtitle: 'What clients still owe, by client',
-                      child: const DuesView(),
-                    ),
-                    child: const Text('Dues'),
-                  ),
                   actions: [
-                    // Birthdays had a summary tile here; it lives in the header now.
-                    AppPageAction(
-                      icon: PhosphorIconsRegular.cake,
-                      tooltip: 'Birthdays',
-                      onTap: () => openAppSubPage(
-                        context,
-                        title: 'Birthdays',
-                        child: const OwnerBirthdaysPage(),
-                      ),
-                    ),
                     // Add, then the bell. (The gear here opened "Client
                     // Settings", which held nothing but the archived list -
                     // already the Archived filter chip on this page.)
@@ -605,6 +587,75 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     );
   }
 
+  Widget _buildQuickActions(
+    BuildContext context,
+    AppData state,
+    Map<String, double> owed,
+    DateTime now,
+  ) {
+    final totalOwed = owed.values.fold<double>(0, (s, v) => s + v);
+    var todayBirthdays = 0;
+    var upcomingBirthdays = 0;
+    for (final c in state.customers) {
+      final d = OwnerBirthdaysPage.daysUntil(c, now);
+      if (d == null) continue;
+      if (d == 0) {
+        todayBirthdays++;
+      } else if (d <= 30) {
+        upcomingBirthdays++;
+      }
+    }
+
+    const dueAmber = Color(0xFFC26D1F);
+    final hasDue = totalOwed > 0.009;
+    final birthdaySub = todayBirthdays > 0
+        ? '$todayBirthdays today'
+        : upcomingBirthdays > 0
+            ? '$upcomingBirthdays soon'
+            : 'None soon';
+
+    return Row(
+      children: [
+        Expanded(
+          child: _ClientQuickActionButton(
+            key: const ValueKey('clientsDuesButton'),
+            icon: PhosphorIconsRegular.handCoins,
+            iconBg: hasDue ? AppTheme.accentAmberBg : AppTheme.primaryLight,
+            iconColor: hasDue ? dueAmber : AppTheme.primaryBlue,
+            label: 'Dues',
+            subtitle: hasDue ? '${formatInr(totalOwed)} due' : 'All settled',
+            subtitleColor: hasDue ? dueAmber : AppTheme.slateLight,
+            subtitleWeight: hasDue ? FontWeight.w600 : FontWeight.w500,
+            onTap: () => openAppSubPage(
+              context,
+              title: 'Dues',
+              subtitle: 'What clients still owe, by client',
+              child: const DuesView(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _ClientQuickActionButton(
+            key: const ValueKey('clientsBirthdaysButton'),
+            icon: PhosphorIconsRegular.cake,
+            iconBg: AppTheme.primaryLight,
+            iconColor: AppTheme.primaryBlue,
+            label: 'Birthdays',
+            subtitle: birthdaySub,
+            subtitleColor: todayBirthdays > 0 ? AppTheme.primaryBlue : AppTheme.slateLight,
+            subtitleWeight: todayBirthdays > 0 ? FontWeight.w600 : FontWeight.w500,
+            onTap: () => openAppSubPage(
+              context,
+              title: 'Birthdays',
+              child: const OwnerBirthdaysPage(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildList(BuildContext context, WidgetRef ref, AppData state) {
     final query = _searchController.text.toLowerCase().trim();
     final showingArchived = _activeFilter == 'Archived';
@@ -647,6 +698,9 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _buildQuickActions(context, state, owed, now),
+                const SizedBox(height: 12),
+
                 // 3. Search Bar
                 // Full-width search; Add is in the page header.
                 TextField(
@@ -2586,18 +2640,21 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               if (assignable.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: DropdownButtonFormField<String>(
+                  child: AppSelectField<String>(
+                    label: 'Branch *',
+                    sheetTitle: 'Select branch',
+                    sheetSubtitle: 'Primary branch for ${emp.name}',
+                    icon: PhosphorIconsRegular.storefront,
                     value: branchId,
-                    decoration: appDialogFieldDecoration(label: 'Branch *', icon: PhosphorIconsRegular.storefront),
-                    borderRadius: BorderRadius.circular(14),
-                    dropdownColor: Colors.white,
-                    elevation: 3,
-                    items: assignable
-                        .map((b) => DropdownMenuItem(
-                              value: b.id,
-                              child: Text(b.active ? b.name : '${b.name} (deactivated)'),
-                            ))
-                        .toList(),
+                    options: [
+                      for (final b in assignable)
+                        AppChoiceOption<String>(
+                          value: b.id,
+                          label: b.name,
+                          subtitle: b.active ? b.address : 'Deactivated',
+                          icon: PhosphorIconsRegular.storefront,
+                        ),
+                    ],
                     onChanged: (val) => setDialogState(() => branchId = val),
                   ),
                 ),
@@ -2839,14 +2896,50 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DropdownButtonFormField<String>(
-                value: type,
-                decoration: appDialogFieldDecoration(label: 'Target Type', icon: PhosphorIconsRegular.flag),
-                items: const [
-                  DropdownMenuItem(value: 'SERVICE_VOLUME', child: Text('Service Revenue (₹)')),
-                  DropdownMenuItem(value: 'PRODUCT_SALES_COUNT', child: Text('Product Units Sold')),
-                ],
-                onChanged: (val) => setDialogState(() => type = val ?? type),
+              Container(
+                height: 44,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F2F4),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    for (final (val, label) in const [
+                      ('SERVICE_VOLUME', 'Service Revenue (₹)'),
+                      ('PRODUCT_SALES_COUNT', 'Product Units'),
+                    ])
+                      Expanded(
+                        child: Material(
+                          color: type == val ? Colors.white : Colors.transparent,
+                          elevation: type == val ? 0.5 : 0,
+                          shadowColor: Colors.black26,
+                          borderRadius: BorderRadius.circular(9),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(9),
+                            onTap: () => setDialogState(() => type = val),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: type == val ? FontWeight.w600 : FontWeight.w500,
+                                      color: type == val ? AppTheme.slateDark : AppTheme.slateLight,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -3739,28 +3832,65 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   ],
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Mark ${emp.name}',
-                onSelected: (v) => setState(() => _pendingRosterEdits[emp.id] = v),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'PRESENT', child: Text('Present')),
-                  PopupMenuItem(value: 'LATE', child: Text('Late')),
-                  PopupMenuItem(value: 'ABSENT', child: Text('Absent')),
-                ],
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppTheme.borderSubtle),
+              Tooltip(
+                message: 'Mark ${emp.name}',
+                child: Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
+                    side: const BorderSide(color: AppTheme.borderSubtle),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Mark', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
-                      SizedBox(width: 4),
-                      Icon(Icons.expand_more_rounded, size: 18, color: AppTheme.slateLight),
-                    ],
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () async {
+                      final picked = await showAppChoiceSheet<String>(
+                        context: context,
+                        title: 'Mark attendance',
+                        subtitle: emp.name,
+                        selected: currentStatus,
+                        options: const [
+                          AppChoiceOption(
+                            value: 'PRESENT',
+                            label: 'Present',
+                            subtitle: 'On shift today',
+                            icon: PhosphorIconsBold.checkCircle,
+                            iconColor: AppTheme.accentGreen,
+                            iconBackground: AppTheme.accentGreenBg,
+                          ),
+                          AppChoiceOption(
+                            value: 'LATE',
+                            label: 'Late',
+                            subtitle: 'Arrived after shift start',
+                            icon: PhosphorIconsBold.clock,
+                            iconColor: AppTheme.accentAmber,
+                            iconBackground: AppTheme.accentAmberBg,
+                          ),
+                          AppChoiceOption(
+                            value: 'ABSENT',
+                            label: 'Absent',
+                            subtitle: 'Not in today',
+                            icon: PhosphorIconsBold.xCircle,
+                            iconColor: AppTheme.accentRed,
+                            iconBackground: AppTheme.accentRedBg,
+                          ),
+                        ],
+                      );
+                      if (picked != null) {
+                        setState(() => _pendingRosterEdits[emp.id] = picked.value);
+                      }
+                    },
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Mark', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                          SizedBox(width: 4),
+                          Icon(PhosphorIconsRegular.caretDown, size: 14, color: AppTheme.slateLight),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4105,6 +4235,98 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClientQuickActionButton extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String label;
+  final String subtitle;
+  final Color subtitleColor;
+  final FontWeight subtitleWeight;
+  final VoidCallback onTap;
+
+  const _ClientQuickActionButton({
+    super.key,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.label,
+    required this.subtitle,
+    required this.subtitleColor,
+    this.subtitleWeight = FontWeight.w500,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: AppTheme.cardShadow,
+      ),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppTheme.borderSubtle),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 17, color: iconColor),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.slateDark,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: subtitleWeight,
+                          color: subtitleColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(PhosphorIconsBold.caretRight, size: 12, color: AppTheme.borderStrong),
               ],
             ),
           ),
