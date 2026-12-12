@@ -5,8 +5,8 @@ import '../theme.dart';
 
 /// Spatial push transition for pushed sub-pages (forms, details, settings).
 ///
-/// Slides smoothly in from right with subtle vertical lift, scale (`0.976 -> 1.0`),
-/// and fade on `AppTheme.iosSpring`, while easing the underlying page slightly back.
+/// Slides in from the right on `AppTheme.iosSpring` while the page under it
+/// moves a little left. Slide only - see `_spatial`.
 /// Respects `MediaQuery.disableAnimationsOf(context)`.
 class AppSlidePageRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
@@ -14,8 +14,8 @@ class AppSlidePageRoute<T> extends PageRouteBuilder<T> {
   AppSlidePageRoute({required this.page, super.settings})
       : super(
           pageBuilder: (context, animation, secondaryAnimation) => page,
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 320),
+          transitionDuration: const Duration(milliseconds: 280),
+          reverseTransitionDuration: const Duration(milliseconds: 240),
           transitionsBuilder: AppSlideTransitionPage._spatial,
         );
 }
@@ -24,8 +24,8 @@ class AppSlidePageRoute<T> extends PageRouteBuilder<T> {
 class AppSlideTransitionPage<T> extends CustomTransitionPage<T> {
   const AppSlideTransitionPage({required super.child, super.key})
       : super(
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 320),
+          transitionDuration: const Duration(milliseconds: 280),
+          reverseTransitionDuration: const Duration(milliseconds: 240),
           transitionsBuilder: _spatial,
         );
 
@@ -48,32 +48,13 @@ class AppSlideTransitionPage<T> extends CustomTransitionPage<T> {
       reverseCurve: AppTheme.iosSpring,
     );
 
-    final outgoingSlide = Tween<Offset>(
-      begin: Offset.zero,
-      end: const Offset(-0.12, 0),
-    ).animate(outCurve);
-    final outgoingScale = Tween<double>(begin: 1.0, end: 0.96).animate(outCurve);
-
-    final incomingSlide = Tween<Offset>(
-      begin: const Offset(0.18, 0.015),
-      end: Offset.zero,
-    ).animate(inCurve);
-    final incomingScale = Tween<double>(begin: 0.976, end: 1.0).animate(inCurve);
-
+    // Slide only: fading or scaling a whole screen redraws it every frame,
+    // which is what lagged on phones. A pure move is cheap.
     return SlideTransition(
-      position: outgoingSlide,
-      child: ScaleTransition(
-        scale: outgoingScale,
-        child: FadeTransition(
-          opacity: inCurve,
-          child: SlideTransition(
-            position: incomingSlide,
-            child: ScaleTransition(
-              scale: incomingScale,
-              child: child,
-            ),
-          ),
-        ),
+      position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.25, 0)).animate(outCurve),
+      child: SlideTransition(
+        position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(inCurve),
+        child: child,
       ),
     );
   }
