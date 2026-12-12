@@ -44,10 +44,10 @@ DeskToday deskToday(AppData s, String branchId, DateTime now) {
         if (method != kPackageMethod) taken[method] = (taken[method] ?? 0) + amount;
       });
     }
-    if (b.amountDue > 0) {
-      owed += b.amountDue;
-      owing.add(b.customerId);
-    }
+  }
+  for (final b in s.unpaidBills.where((b) => b.branchId == branchId)) {
+    owed += b.amountDue;
+    owing.add(b.customerId);
   }
   return (
     takenByMethod: taken,

@@ -616,7 +616,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     // the Archived chip is active.
     final source = showingArchived ? state.archivedCustomers : state.customers;
     final owed = <String, double>{};
-    for (final b in state.bills.where((b) => !b.isFullyPaid)) {
+    for (final b in state.unpaidBills) {
       owed[b.customerId] = (owed[b.customerId] ?? 0) + b.amountDue;
     }
     _owed = owed;
@@ -1370,7 +1370,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
     // `state`, not that copy - so the strip below kept showing the old
     // amount owed until a reload. Prefer the live version of any bill the
     // snapshot also holds.
-    final live = {for (final b in state.bills) b.id: b};
+    final live = {for (final b in [...state.bills, ...state.olderUnpaidBills]) b.id: b};
     final bills = customerBills?.map((b) => live[b.id] ?? b).toList();
 
     // Calculate dynamic stats

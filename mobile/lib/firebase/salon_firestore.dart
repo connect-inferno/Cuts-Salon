@@ -28,6 +28,9 @@ double _round2(num n) => (n * 100).round() / 100;
 // roster every active employee reads) carries no pay. Older docs still have
 // pay fields on employees/{uid} until the owner's app moves them over - see
 // moveLegacyPay and FSEmployee.legacyPay.
+/// A bill that wasn't paid in full at the counter, with what came after.
+typedef OwingBill = ({FSBill bill, List<FSBillItem> items, List<FSPayment> payments});
+
 class SalonFirestore {
   final FirebaseFirestore db;
 
@@ -1424,6 +1427,54 @@ class SalonFirestore {
         .limit(limit)
         .get();
     return snap.docs.map((d) => FSBill.fromFirestore(d)).toList();
+  }
+
+  /// One client's bills from before [before] that still owe money. [owed] is
+  /// what their balance says those bills add up to: when this device's cache
+  /// already adds up to it, the cache is right and the server isn't asked.
+  /// shortcut: the balance covers every branch but the front desk reads only
+  /// hers, so a client owing elsewhere is re-read each load; keep a balance
+  /// per branch if that gets costly.
+  Future<List<OwingBill>> olderUnpaidBills(
+    String customerId, {
+    required DateTime before,
+    required double owed,
+    String? branchId,
+  }) async {
+    final q = _billsIn(branchId)
+        .where('customerId', isEqualTo: customerId)
+        .where('createdAt', isLessThan: Timestamp.fromDate(before))
+        .orderBy('createdAt', descending: true);
+
+    Future<List<OwingBill>> read(Source source) async {
+      final from = GetOptions(source: source);
+      final bills = (await q.get(from)).docs.map((d) => FSBill.fromFirestore(d));
+      return Future.wait([
+        for (final b in bills.where((b) => b.finalAmount - b.amountPaid > 0.009))
+          () async {
+            final ref = db.collection('bills').doc(b.id);
+            final (items, payments) = await (
+              ref.collection('items').get(from),
+              ref.collection('payments').get(from),
+            ).wait;
+            return (
+              bill: b,
+              items: items.docs.map(FSBillItem.fromFirestore).toList(),
+              payments: payments.docs.map(FSPayment.fromFirestore).toList(),
+            );
+          }(),
+      ]);
+    }
+
+    try {
+      final cached = await read(Source.cache);
+      final total = cached.fold(0.0,
+          (t, o) => t + o.bill.finalAmount - o.bill.amountPaid - o.payments.fold(0.0, (p, e) => p + e.amount));
+      if ((total - owed).abs() < 0.01) return cached;
+    } catch (_) {
+      // No usable cache: ask the server.
+    }
+    return read(Source.server);
   }
 
   // Single-doc re-read after createBill() so the caller can resolve the

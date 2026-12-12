@@ -357,7 +357,7 @@ class _Summary {
     final retention = computeRetention(state.customers, now);
     final owed = state.customers.fold<double>(0, (s, c) => s + c.outstandingBalance);
     final stock = computeStockInsights(state.inventory, state.bills, now);
-    final dues = computeDuesAging(state.bills, state.customers, now);
+    final dues = computeDuesAging(state.unpaidBills, state.customers, now);
     final details = computeClientDetails(state.customers);
     final idle = stock.notSelling;
     return _Summary(

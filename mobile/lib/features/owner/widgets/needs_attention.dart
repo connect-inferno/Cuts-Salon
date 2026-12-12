@@ -17,7 +17,7 @@ typedef AttentionItem = ({AttentionKind kind, IconData icon, String title, Strin
 /// stylists the front desk added, money owed, stock
 /// running low, clients due back. Shown in the bell, which counts these too.
 List<AttentionItem> attentionItems(AppData state, DateTime now) {
-  final owing = state.bills.where((b) => b.amountDue > 0).toList();
+  final owing = state.unpaidBills;
   final dueTotal = owing.fold<double>(0, (sum, b) => sum + b.amountDue);
   final dueClients = owing.map((b) => b.customerId).toSet().length;
   final lowStock = state.dashboard?.lowStockItemCount ?? 0;
