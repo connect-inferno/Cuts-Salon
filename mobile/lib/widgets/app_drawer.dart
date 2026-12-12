@@ -66,7 +66,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
     super.initState();
     _drawerCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 280),
     );
   }
 
@@ -123,28 +123,9 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
 
         Widget canvas = body!;
 
-        if (isOpen) {
-          canvas = Transform.translate(
-            offset: Offset(-10 * t, 0),
-            child: Transform.scale(
-              scale: 1.0 - (0.05 * t),
-              alignment: Alignment.centerLeft,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22 * t),
-                child: ColorFiltered(
-                  colorFilter: ColorFilter.mode(
-                    Colors.black.withValues(alpha: 0.16 * t),
-                    BlendMode.darken,
-                  ),
-                  child: AbsorbPointer(
-                    absorbing: t > 0.01,
-                    child: canvas,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
+        // The app behind stays still: shrinking, rounding and darkening it
+        // redrew the whole screen every frame. The scrim below darkens it.
+        canvas = AbsorbPointer(absorbing: isOpen, child: canvas);
 
         return PopScope(
           canPop: !isOpen,
@@ -191,9 +172,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                                 },
                                 child: FractionalTranslation(
                                   translation: Offset(1.08 * (1 - t), 0),
-                                  child: Transform.scale(
-                                    scale: 0.96 + (0.04 * t),
-                                    child: Container(
+                                  child: Container(
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(26),
                                         boxShadow: [
@@ -208,7 +187,6 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                                         borderRadius: BorderRadius.circular(26),
                                         child: widget.drawerBuilder(context, _drawerCtrl, _close),
                                       ),
-                                    ),
                                   ),
                                 ),
                               ),

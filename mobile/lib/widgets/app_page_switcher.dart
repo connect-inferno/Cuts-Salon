@@ -14,7 +14,7 @@ class AppPageSwitcher extends StatefulWidget {
     super.key,
     required this.child,
     this.index,
-    this.duration = const Duration(milliseconds: 380),
+    this.duration = const Duration(milliseconds: 180),
   });
 
   @override
@@ -23,7 +23,6 @@ class AppPageSwitcher extends StatefulWidget {
 
 class _AppPageSwitcherState extends State<AppPageSwitcher> {
   int _prevIndex = 0;
-  bool _isForward = true;
 
   @override
   void initState() {
@@ -36,7 +35,6 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
     super.didUpdateWidget(oldWidget);
     final next = widget.index;
     if (next != null && next != _prevIndex) {
-      _isForward = next >= _prevIndex;
       _prevIndex = next;
     }
   }
@@ -44,7 +42,6 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
   @override
   Widget build(BuildContext context) {
     final disableAnim = MediaQuery.disableAnimationsOf(context);
-    final forward = _isForward;
 
     return AnimatedSwitcher(
       duration: disableAnim ? Duration.zero : widget.duration,
@@ -52,27 +49,15 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
       switchOutCurve: AppTheme.iosSpring,
       transitionBuilder: (child, anim) {
         if (disableAnim) return child;
-        final dx = forward ? 0.07 : -0.07;
-        final shifted = FadeTransition(
-          opacity: anim,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: Offset(dx, 0.015),
-              end: Offset.zero,
-            ).animate(anim),
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.976, end: 1.0).animate(anim),
-              child: child,
-            ),
-          ),
-        );
-        return shifted;
+        // Only the incoming tab fades in; the old one is gone at once (see
+        // layoutBuilder), so a phone draws one screen layer, not two.
+        return FadeTransition(opacity: anim, child: child);
       },
       layoutBuilder: (currentChild, previousChildren) {
         return Stack(
           alignment: Alignment.topCenter,
           children: [
-            ...previousChildren,
+            for (final c in previousChildren) Offstage(child: c),
             if (currentChild != null) currentChild,
           ],
         );
@@ -105,14 +90,15 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
   late final AnimationController _ctrl;
   late int _currentIndex = widget.index;
   int? _outgoingIndex;
-  bool _isForward = true;
+  // 1 = the new tab comes from the right (a tab to the right of the old one).
+  double _dir = 1;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 260),
       value: 1.0,
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && _outgoingIndex != null) {
@@ -125,7 +111,7 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
   void didUpdateWidget(covariant SpatialTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.index != _currentIndex) {
-      _isForward = widget.index >= _currentIndex;
+      _dir = widget.index > _currentIndex ? 1 : -1;
       _outgoingIndex = _currentIndex;
       _currentIndex = widget.index;
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -146,14 +132,14 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final disableAnim = MediaQuery.disableAnimationsOf(context);
-    final dx = _isForward ? 0.07 : -0.07;
 
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
         final t = disableAnim ? 1.0 : AppTheme.iosSpring.transform(_ctrl.value);
 
-        return Stack(
+        // ClipRect keeps the sliding tabs from drawing outside the body.
+        return ClipRect(child: Stack(
           fit: StackFit.expand,
           children: List.generate(widget.children.length, (i) {
             final isIncoming = i == _currentIndex;
@@ -169,39 +155,17 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
               return Offstage(offstage: true, child: child);
             }
 
+            // Swipe: the new tab slides in, the old one slides out. Moving
+            // only (no fade or scale), which phones draw cheaply.
             if (!disableAnim && _ctrl.isAnimating) {
-              if (isIncoming) {
-                child = Opacity(
-                  opacity: t.clamp(0.0, 1.0),
-                  child: FractionalTranslation(
-                    translation: Offset(dx * (1 - t), 0.015 * (1 - t)),
-                    child: Transform.scale(
-                      scale: 0.976 + 0.024 * t,
-                      child: child,
-                    ),
-                  ),
-                );
-              } else {
-                // Outgoing page gently recedes opposite to incoming direction.
-                final outOpacity = (1 - t).clamp(0.0, 1.0);
-                child = IgnorePointer(
-                  child: Opacity(
-                    opacity: outOpacity,
-                    child: FractionalTranslation(
-                      translation: Offset(-dx * 0.65 * t, -0.008 * t),
-                      child: Transform.scale(
-                        scale: 1.0 - 0.024 * t,
-                        child: child,
-                      ),
-                    ),
-                  ),
-                );
-              }
+              final dx = isIncoming ? _dir * (1 - t) : -_dir * t;
+              child = FractionalTranslation(translation: Offset(dx, 0), child: child);
+              if (isOutgoing) child = IgnorePointer(child: child);
             }
 
             return child;
           }),
-        );
+        ));
       },
     );
   }
