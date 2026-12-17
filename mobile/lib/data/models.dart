@@ -105,6 +105,10 @@ class EmployeeProfile {
 
   bool get isReceptionist => role == 'RECEPTIONIST';
 
+  /// Null = the whole salon. The owner works at every branch: their own
+  /// record often has none, which used to hide them from the front desk.
+  bool worksAt(String? branchId) => branchId == null || role == 'OWNER' || this.branchId == branchId;
+
   factory EmployeeProfile.fromJson(Map<String, dynamic> json) => EmployeeProfile(
         id: json['id'],
         userId: json['userId'] ?? '',
@@ -291,6 +295,9 @@ class SalonService implements BranchListed {
   final bool priceVaries;
   /// The usual prices to offer on the bill, lowest first. Optional.
   final List<double> priceOptions;
+  /// What each of [priceOptions] is for ("Shoulder length"), in the same
+  /// order. Missing or '' = no name.
+  final List<String> priceNames;
   /// The branches that offer it; empty = every branch (all older services).
   @override
   final List<String> branchIds;
@@ -308,6 +315,7 @@ class SalonService implements BranchListed {
     this.audience,
     this.priceVaries = false,
     this.priceOptions = const [],
+    this.priceNames = const [],
     this.branchIds = const [],
     this.branchPrices = const {},
   });
@@ -322,6 +330,7 @@ class SalonService implements BranchListed {
         audience: audience,
         priceVaries: priceVaries,
         priceOptions: priceOptions,
+        priceNames: priceNames,
         branchIds: branchIds ?? this.branchIds,
         branchPrices: branchPrices ?? this.branchPrices,
       );
@@ -460,6 +469,9 @@ class BillItem {
       );
 }
 
+/// Bill.status once the owner has cancelled it.
+const kBillCancelled = 'CANCELLED';
+
 class Bill {
   final String id;
   final String invoiceNumber;
@@ -487,6 +499,14 @@ class Bill {
   /// Prepaid credit spent on this bill. Part of [amountPaid], but no money
   /// changed hands for it.
   final double packageAmount;
+  /// clientPackages id -> credit this bill took from it.
+  final Map<String, double> packageDraws;
+  final String? cancelReason;
+  final String? cancelledByName;
+  final DateTime? cancelledAt;
+  /// The invoice number of the cancelled bill this one corrects, and why.
+  final String? replacesInvoice;
+  final String? editReason;
 
   Bill({
     required this.id,
@@ -506,7 +526,15 @@ class Bill {
     required this.items,
     this.discountRequestId,
     this.packageAmount = 0,
+    this.packageDraws = const {},
+    this.cancelReason,
+    this.cancelledByName,
+    this.cancelledAt,
+    this.replacesInvoice,
+    this.editReason,
   });
+
+  bool get isCancelled => status == kBillCancelled;
 
   /// Everything received on this bill, keyed by how it was received: the
   /// counter payment under the bill's own [paymentMethod], each later

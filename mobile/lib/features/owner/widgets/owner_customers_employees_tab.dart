@@ -15,6 +15,7 @@ import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_search.dart';
 import '../../../data/vip.dart';
 import '../../../widgets/app_page_header.dart';
+import '../../../widgets/app_page_route.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/dues_view.dart';
@@ -33,6 +34,7 @@ import 'owner_birthdays_page.dart';
 import 'owner_archived_clients.dart' show RetentionCard;
 import '../../../data/client_retention.dart' show clientsPastRetention;
 import 'owner_packages_page.dart';
+import '../../../widgets/branch_button.dart';
 import '../../../widgets/ds.dart';
 import 'owner_payroll_view.dart';
 import 'staff_advances_page.dart' show StaffAdvancesCard;
@@ -449,7 +451,6 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.arrowCounterClockwise,
           title: 'Restore ${cust.name}?',
           subtitle: 'They will appear in the directory and billing again.',
           child: const Text(
@@ -459,7 +460,6 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
           actions: AppDialogActions(
             submitLabel: 'Restore',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -495,9 +495,6 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.trash,
-          iconColor: AppTheme.accentRed,
-          iconBackground: const Color(0xFFFEE2E2),
           title: finishing ? 'Finish erasing?' : 'Erase ${cust.name}\'s details?',
           subtitle: finishing ? null : 'Use this when a client asks you to delete their information.',
           child: Text(
@@ -512,7 +509,6 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
             submitLabel: finishing ? 'Finish' : 'Erase',
             submitColor: AppTheme.accentRed,
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -976,7 +972,7 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
     final state = ref.read(appDataProvider).valueOrNull;
     try {
       // Every bill, not just the ones loaded on this device.
-      final bills = await notifier.loadBillsForCustomer(cust.id);
+      final bills = await notifier.loadBillsForCustomer(cust.id, withCancelled: true);
       final appointments = await loadAppointmentsFor(ref, cust.id);
       final rows = clientDataRows(
         cust,
@@ -1071,9 +1067,6 @@ void showClientBirthdayDialog(BuildContext context, WidgetRef ref, Customer cust
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
-        icon: PhosphorIconsRegular.cake,
-        iconColor: const Color(0xFF16A34A),
-        iconBackground: const Color(0xFFDCFCE7),
         title: cust.name,
         subtitle: 'Birthday and WhatsApp consent',
         child: Column(
@@ -1093,7 +1086,6 @@ void showClientBirthdayDialog(BuildContext context, WidgetRef ref, Customer cust
         actions: AppDialogActions(
           submitLabel: 'Save',
           submitting: submitting,
-          onCancel: () => Navigator.pop(ctx),
           onSubmit: () async {
             setDialogState(() => submitting = true);
             try {
@@ -1132,46 +1124,16 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
   ValueChanged<Customer>? get startBill;
 
   void _showCustomerOptions(BuildContext context, WidgetRef ref, Customer cust) {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      // Scroll-controlled and scrollable: with Birthday & WhatsApp added
-      // the list outgrew the default half-height sheet and overflowed.
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-            child: Column(
+      builder: (ctx) => AppDialog(
+        title: cust.name,
+        subtitle: cust.phone,
+        fills: true,
+        child: SingleChildScrollView(padding: const EdgeInsets.all(8), child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    _heroAvatar(
-                      'client-${cust.id}',
-                      widget is OwnerCustomerDetailPage && !(widget as OwnerCustomerDetailPage).embedded,
-                      CircleAvatar(
-                        backgroundColor: AppTheme.avatarColorsFor(cust.name).$1,
-                        child: Text(_initials(cust.name), style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.avatarColorsFor(cust.name).$2)),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(cust.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                          Text(cust.phone, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
                 ListTile(
                   leading: const Icon(PhosphorIconsRegular.receipt, color: AppTheme.primaryBlue),
                   title: const Text('New bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
@@ -1252,10 +1214,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 ),
                 ],
               ],
-            ),
-          ),
-        );
-      },
+            )),
+      ),
     );
   }
 
@@ -1306,20 +1266,17 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.archive,
-          iconColor: AppTheme.accentRed,
-          iconBackground: AppTheme.accentRedBg,
           title: 'Remove ${cust.name}?',
           subtitle: 'They will no longer appear in the directory, search, or billing.',
           child: const Text(
             'Their past bills and visit history stay exactly as they are - nothing is deleted. '
-            'To bring them back, set archived to false on their record in the Firebase Console.',
+            'Bring them back any time from Clients > Archived.',
             style: TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
           ),
           actions: AppDialogActions(
             submitLabel: 'Remove',
+            submitColor: AppTheme.accentRed,
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -1350,46 +1307,17 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
   }
 
   void _showAllBillsDialog(BuildContext context, Customer cust, List<Bill> bills) {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.6,
-          maxChildSize: 0.9,
-          minChildSize: 0.4,
-          builder: (context, scrollCtrl) {
-            return Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${cust.name} — Visit History', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppTheme.slateDark)),
-                            Text('${bills.length} total visits', style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
-                          ],
-                        ),
-                      ),
-                      IconButton(icon: const Icon(PhosphorIconsBold.x), onPressed: () => Navigator.pop(ctx)),
-                    ],
-                  ),
-                  const Divider(height: 24),
-                  Expanded(
-                    child: bills.isEmpty
-                        ? const Center(child: Text('No visits recorded yet.', style: TextStyle(color: AppTheme.slateLight)))
-                        : ListView.separated(
-                            controller: scrollCtrl,
+      builder: (ctx) => AppDialog(
+        title: cust.name,
+        subtitle: '${bills.length} visit${bills.length == 1 ? '' : 's'} in all',
+        fills: bills.isNotEmpty,
+        child: bills.isEmpty
+            ? const Text('No visits recorded yet.', style: TextStyle(fontSize: 14, color: AppTheme.slateLight))
+            : ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                             itemCount: bills.length,
                             separatorBuilder: (context, index) => const Divider(color: AppTheme.borderSubtle),
                             itemBuilder: (context, idx) {
@@ -1409,13 +1337,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                               );
                             },
                           ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      ),
     );
   }
 
@@ -1426,7 +1348,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
     // amount owed until a reload. Prefer the live version of any bill the
     // snapshot also holds.
     final live = {for (final b in [...state.bills, ...state.olderUnpaidBills]) b.id: b};
-    final bills = customerBills?.map((b) => live[b.id] ?? b).toList();
+    // Loaded when the page opened: one cancelled since drops out.
+    final cancelled = {for (final b in state.cancelledBills) b.id};
+    final bills = customerBills?.where((b) => !cancelled.contains(b.id)).map((b) => live[b.id] ?? b).toList();
 
     // Calculate dynamic stats
     final unpaid = (bills ?? const <Bill>[]).where((b) => !b.isFullyPaid).toList();
@@ -1713,9 +1637,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 // --- EMPLOYEES TAB ---
 
 class OwnerEmployeesTab extends StatefulWidget {
-  final VoidCallback? onOpenNotifications;
-
-  const OwnerEmployeesTab({super.key, this.onOpenNotifications});
+  const OwnerEmployeesTab({super.key});
 
   @override
   State<OwnerEmployeesTab> createState() => _OwnerEmployeesTabState();
@@ -1760,7 +1682,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     openAppSubPage(
       context,
       title: 'Add Staff',
-      subtitle: 'Create their login and pay terms',
+      subtitle: 'Their details and pay',
       child: AddEmployeePage(assignableBranches: assignable),
     );
   }
@@ -1775,12 +1697,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     final status = today?.status ?? '';
     // On a laptop, the person open beside the list is highlighted.
     final open = _twoPane && _selectedEmployee?.id == emp.id;
-    final branch = emp.branchName ?? state.branches.where((b) => b.id == emp.branchId).map((b) => b.name).firstOrNull;
+    final branch = state.branches.length < 2 ? null : emp.branchName ?? state.branches.where((b) => b.id == emp.branchId).map((b) => b.name).firstOrNull;
 
     // This month's sales by them, from the loaded bills - only when those
     // reach back to the 1st, or a busy salon's figure would come up short.
     final monthStart = DateTime(now.year, now.month);
-    final coversMonth = state.bills.length < 300 ||
+    final coversMonth = state.loadedBillCount < 300 ||
         state.bills.any((b) => b.createdAt != null && b.createdAt!.isBefore(monthStart));
     final monthSales = coversMonth
         ? state.bills
@@ -1944,8 +1866,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           builder: (context, ref, child) {
             final asyncData = ref.watch(appDataProvider);
             return asyncData.when(
-              loading: () => const AppLoadingView(shape: SkeletonShape.list),
-              error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
+              // With the header, so there is always a way back.
+              loading: () => const AppSubPage(title: 'Team', child: AppLoadingView(shape: SkeletonShape.list)),
+              error: (err, st) => AppSubPage(
+                title: 'Team',
+                child: AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
+              ),
               data: (state) {
                 final team = state.employees.where((e) => e.active).toList();
                 // Late arrivals are in too - same count as the "In today" chip.
@@ -1958,24 +1884,15 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     children: [
                       AppPageHeader(
                         title: 'Team',
+                        leading: AppPageLeading.back,
                         subtitle:
                             '${team.length} staff · $present in today',
                         actions: [
-                          // Add, then the bell - Attendance and Payroll were
-                          // behind a "Team settings" gear; they're buttons on
-                          // the page now (see _buildBody), and discount
-                          // requests are in the bell's inbox.
                           AppPageAction(
                             icon: PhosphorIconsBold.plus,
                             label: 'Add',
                             tooltip: 'Add staff',
                             onTap: () => _openAddEmployee(context, state.branches),
-                          ),
-                          AppPageAction(
-                            icon: PhosphorIconsRegular.bell,
-                            tooltip: 'Notifications',
-                            badgeCount: bellCount(state),
-                            onTap: () => widget.onOpenNotifications?.call(),
                           ),
                         ],
                       ),
@@ -2094,12 +2011,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
   }
 
   void _showBranchPicker(AppData state) {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) {
         Widget option(String label, String? branchId, int count) {
           final isSelected = _branchFilterId == branchId;
@@ -2131,23 +2044,16 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           );
         }
 
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: Text(
-                  'Show staff from',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-                ),
-              ),
+        return AppDialog(
+          title: 'Show staff from',
+          fills: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(children: [
               option('All branches', null, state.employees.where((e) => e.active).length),
               for (final b in state.branches)
                 option(b.name, b.id, state.employees.where((e) => e.active && e.branchId == b.id).length),
-              const SizedBox(height: 8),
-            ],
+            ]),
           ),
         );
       },
@@ -2541,7 +2447,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       const SizedBox(height: 14),
       _buildSalesTargetCard(context, ref, state, emp, monthName),
       const SizedBox(height: 14),
-      _buildRoleCard(emp),
+      _buildRoleCard(state, emp),
       const SizedBox(height: 18),
       _buildRemoveFromTeamButton(context, ref, emp),
     ];
@@ -2565,16 +2471,14 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.lockKey,
-          title: 'Reset Password',
+          title: 'Reset password',
           child: Text(
             "This sends a password reset link to ${emp.email}. ${emp.name} will follow it to choose a new password themselves.",
             style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
           ),
           actions: AppDialogActions(
-            submitLabel: 'Send Reset Email',
+            submitLabel: 'Send reset email',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -2608,7 +2512,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     // Email isn't editable here - it's also the Firebase Auth login
     // identity, and there's no Admin SDK to rename that account to match
     // (same no-server constraint as resetEmployeePassword above).
-    String? branchId = emp.branchId.isEmpty ? null : emp.branchId;
+    // One branch: there is nothing to choose.
+    String? branchId = emp.branchId.isNotEmpty ? emp.branchId : (branches.length == 1 ? branches.first.id : null);
     // Only open branches are assignable, but the branch they're already on
     // stays listed even if it was deactivated - otherwise the dropdown would
     // show a blank value and any save would silently move them elsewhere.
@@ -2629,18 +2534,17 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.pencilSimple,
           title: 'Edit ${emp.name}',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full Name *', icon: PhosphorIconsRegular.user)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full name *',)),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist Role', icon: PhosphorIconsRegular.scissors)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist role',)),
               const SizedBox(height: 12),
-              if (assignable.isNotEmpty)
+              if (assignable.length > 1)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: AppSelectField<String>(
@@ -2661,13 +2565,13 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     onChanged: (val) => setDialogState(() => branchId = val),
                   ),
                 ),
-              TextField(controller: salaryController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Base salary (₹ per month)', icon: PhosphorIconsRegular.wallet)),
+              TextField(controller: salaryController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Base salary (₹ per month)',)),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: TextField(controller: serviceCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Service Comm. (%)', icon: PhosphorIconsRegular.percent))),
+                  Expanded(child: TextField(controller: serviceCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Service commission %',))),
                   const SizedBox(width: 10),
-                  Expanded(child: TextField(controller: productCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Product Comm. (%)', icon: PhosphorIconsRegular.percent))),
+                  Expanded(child: TextField(controller: productCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Product commission %',))),
                 ],
               ),
               const SizedBox(height: 8),
@@ -2701,9 +2605,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             ],
           ),
           actions: AppDialogActions(
-            submitLabel: 'Save Changes',
+            submitLabel: 'Save changes',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               final name = nameController.text.trim();
               final phone = phoneController.text.trim();
@@ -2788,9 +2691,6 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: removing ? PhosphorIconsRegular.userMinus : PhosphorIconsRegular.arrowCounterClockwise,
-          iconColor: removing ? AppTheme.accentRed : null,
-          iconBackground: removing ? AppTheme.accentRedBg : null,
           title: removing ? 'Remove ${emp.name}?' : 'Bring back ${emp.name}?',
           subtitle: removing
               ? 'They will no longer be able to sign in, and won\'t appear in the team or billing.'
@@ -2804,8 +2704,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           ),
           actions: AppDialogActions(
             submitLabel: removing ? 'Remove' : 'Bring back',
+            submitColor: removing ? AppTheme.accentRed : null,
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -2892,8 +2792,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.target,
-          title: 'Set Sales Target',
+          title: 'Set sales target',
           subtitle: 'For ${emp.name}',
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2909,8 +2808,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 child: Row(
                   children: [
                     for (final (val, label) in const [
-                      ('SERVICE_VOLUME', 'Service Revenue (₹)'),
-                      ('PRODUCT_SALES_COUNT', 'Product Units'),
+                      ('SERVICE_VOLUME', 'Service revenue (₹)'),
+                      ('PRODUCT_SALES_COUNT', 'Product units'),
                     ])
                       Expanded(
                         child: Material(
@@ -2948,7 +2847,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               TextField(
                 controller: targetValueController,
                 keyboardType: TextInputType.number,
-                decoration: appDialogFieldDecoration(label: type == 'SERVICE_VOLUME' ? 'Target Revenue (₹) *' : 'Target Units *', icon: PhosphorIconsRegular.trendUp),
+                decoration: appDialogFieldDecoration(label: type == 'SERVICE_VOLUME' ? 'Target revenue (₹) *' : 'Target units *',),
               ),
               const SizedBox(height: 12),
               // Two date fields, laid out by how much room there actually is.
@@ -3015,9 +2914,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             ],
           ),
           actions: AppDialogActions(
-            submitLabel: 'Set Target',
+            submitLabel: 'Save target',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               final targetValue = double.tryParse(targetValueController.text);
               if (targetValue == null || targetValue <= 0) {
@@ -3056,7 +2954,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
 
 
   Widget _buildSelectedStaffCard(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
-    final branch = emp.branchName ?? (emp.roleTitle == 'Owner' ? 'All branches' : null);
+    final branch = state.branches.length < 2 ? null : emp.branchName ?? (emp.role == 'OWNER' ? 'All branches' : null);
     final parts = emp.name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
     return Row(
@@ -3218,16 +3116,19 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     );
   }
 
-  Widget _buildRoleCard(EmployeeProfile emp) {
+  Widget _buildRoleCard(AppData state, EmployeeProfile emp) {
+    final showBranch = state.branches.length > 1;
     return DsCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _cardTitle('Role & branch'),
+          _cardTitle(showBranch ? 'Role & branch' : 'Role'),
           _valueRow('Role', emp.roleTitle.isEmpty ? 'Stylist' : emp.roleTitle),
-          const Divider(height: 1, color: AppTheme.borderSubtle),
-          _valueRow('Branch', emp.branchName ?? (emp.roleTitle == 'Owner' ? 'All branches' : 'None')),
+          if (showBranch) ...[
+            const Divider(height: 1, color: AppTheme.borderSubtle),
+            _valueRow('Branch', emp.branchName ?? (emp.role == 'OWNER' ? 'All branches' : 'None')),
+          ],
         ],
       ),
     );
@@ -3316,7 +3217,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             !a.date!.isBefore(monthStart) &&
             (a.status == 'PRESENT' || a.status == 'LATE'))
         .length;
-    final covers = state.bills.length < 300 || state.bills.any((b) => b.createdAt != null && b.createdAt!.isBefore(monthStart));
+    final covers = state.loadedBillCount < 300 || state.bills.any((b) => b.createdAt != null && b.createdAt!.isBefore(monthStart));
     final lines = state.bills
         .where((b) => b.createdAt != null && !b.createdAt!.isBefore(monthStart))
         .expand((b) => b.items)
@@ -3364,51 +3265,17 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     final recentAttendance = state.attendance.where((a) => a.employeeId == emp.id && a.date != null).toList()
       ..sort(compareAttendanceNewestFirst);
 
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.borderSubtle,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  '${emp.name}\'s Schedule & Attendance',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Most recent days, newest first',
-                  style: TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                ),
-                const SizedBox(height: 14),
-                if (recentAttendance.isEmpty)
-                  const Center(child: NoRecentAttendance())
-                else
-                  SizedBox(
-                    height: 240,
-                    child: ListView.separated(
+      builder: (ctx) => AppDialog(
+        title: emp.name,
+        subtitle: 'Attendance, newest first',
+        fills: recentAttendance.isNotEmpty,
+        child: recentAttendance.isEmpty
+            ? const Center(child: NoRecentAttendance())
+            : ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                       itemCount: recentAttendance.length > 8 ? 8 : recentAttendance.length,
                       separatorBuilder: (_, __) => const Divider(height: 1, color: AppTheme.bgMuted),
                       itemBuilder: (context, idx) {
@@ -3454,12 +3321,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                         );
                       },
                     ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      ),
     );
   }
 
@@ -3516,6 +3378,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   // carried on showing the stale letter. A failed save was worse - the
   // roster kept rendering every edit as though it had been written.
   final Map<String, String> _pendingRosterEdits = {};
+  // null = all branches.
+  String? _branchId;
   bool _submittingRoster = false;
   // Separate from _submittingRoster: punching your own shift and confirming
   // everyone's roster are different writes, and one being in flight should
@@ -3632,33 +3496,16 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   }
 
   void _showAllHistoryModal(BuildContext context, List<AttendanceRecord> records, AppData state) {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.75,
-          maxChildSize: 0.95,
-          minChildSize: 0.5,
-          expand: false,
-          builder: (context, scrollCtrl) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.borderSubtle, borderRadius: BorderRadius.circular(2))),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text('Attendance History Log', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    // Read live rather than from the list handed in, so
-                    // "Load older days" at the bottom grows this sheet.
-                    child: Consumer(
+      builder: (ctx) => AppDialog(
+        title: 'Attendance history',
+        fills: true,
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.75,
+          // Read live rather than from the list handed in, so
+          // "Load older days" at the bottom grows this list.
+          child: Consumer(
                       builder: (context, ref, _) {
                         final live = ref.watch(appDataProvider).valueOrNull ?? state;
                         final all = [...live.attendance]..sort(compareAttendanceNewestFirst);
@@ -3666,7 +3513,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                           return const Center(child: NoRecentAttendance());
                         }
                         return ListView.separated(
-                          controller: scrollCtrl,
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                           itemCount: all.length + 1,
                           separatorBuilder: (context, index) => const Divider(color: AppTheme.bgMuted),
                           itemBuilder: (context, idx) {
@@ -3678,13 +3525,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                         );
                       },
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -3921,7 +3763,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     // Removed staff (active: false) are off the roster - see
     // _confirmRemoveFromTeam.
-    final staff = state.employees.where((e) => e.active).toList();
+    final staff = state.employees.where((e) => e.active && e.worksAt(_branchId)).toList();
     final isMobile = MediaQuery.of(context).size.width < 768;
 
     int presentCount = 0;
@@ -3934,7 +3776,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     final todayFormatted = 'Today, ${today.day} ${months[today.month - 1]}';
 
-    final recentAttendance = [...state.attendance]..sort(compareAttendanceNewestFirst);
+    final recentAttendance = state.attendance.where((a) => state.employeeById(a.employeeId)?.worksAt(_branchId) ?? _branchId == null).toList()
+      ..sort(compareAttendanceNewestFirst);
 
     return Container(
       color: AppTheme.bgSubtle,
@@ -3974,13 +3817,20 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   // button here - two stacked navy buttons competed.
                   child: OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AttendanceQrPage()),
+                      AppSlidePageRoute(page: const AttendanceQrPage()),
                     ),
                     icon: const Icon(PhosphorIconsRegular.qrCode, size: 18),
                     label: const Text('Show attendance QR for staff'),
                   ),
                 ),
                 const SizedBox(height: 16),
+
+                BranchFilter(
+                  value: _branchId,
+                  title: 'Show staff of',
+                  pill: true,
+                  onChanged: (id) => setState(() => _branchId = id),
+                ),
 
                 // 3. Date & Quick Action Status Pills Row
                 Row(

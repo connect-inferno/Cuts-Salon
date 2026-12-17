@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../data/client_package.dart' show PackagePlan;
+import '../data/models.dart' show kBillCancelled;
 
 // Firestore-native equivalents of mobile/lib/data/models.dart. No salonId
 // anywhere - each salon is its own Firebase project, so the project itself
@@ -401,6 +402,8 @@ class FSService {
   /// Settled on the bill rather than fixed here - see SalonService.priceVaries.
   final bool priceVaries;
   final List<double> priceOptions;
+  /// Same order as [priceOptions].
+  final List<String> priceNames;
   /// Branches that offer it (empty/absent = all) and a branch's own price
   /// where it differs - see SalonService.branchIds / branchPrices.
   final List<String> branchIds;
@@ -417,6 +420,7 @@ class FSService {
     this.audience,
     this.priceVaries = false,
     this.priceOptions = const [],
+    this.priceNames = const [],
     this.branchIds = const [],
     this.branchPrices = const {},
   });
@@ -434,6 +438,7 @@ class FSService {
       audience: d['audience'],
       priceVaries: d['priceVaries'] ?? false,
       priceOptions: [for (final o in d['priceOptions'] as List? ?? const []) _num(o)],
+      priceNames: [for (final n in d['priceNames'] as List? ?? const []) n as String],
       branchIds: [for (final b in d['branchIds'] as List? ?? const []) b as String],
       branchPrices: {
         for (final e in (d['branchPrices'] as Map? ?? const {}).entries) e.key as String: _num(e.value),
@@ -450,6 +455,7 @@ class FSService {
         if (audience != null) 'audience': audience,
         if (priceVaries) 'priceVaries': true,
         if (priceOptions.isNotEmpty) 'priceOptions': priceOptions,
+        if (priceNames.isNotEmpty) 'priceNames': priceNames,
         if (branchIds.isNotEmpty) 'branchIds': branchIds,
         if (branchPrices.isNotEmpty) 'branchPrices': branchPrices,
       };
@@ -621,6 +627,16 @@ class FSBill {
   /// clientPackages id -> credit taken from it, so a package's history can be
   /// read off the client's bills without a ledger of its own.
   final Map<String, double> packageDraws;
+  /// Set when the owner cancelled it (SalonFirestore.cancelBill). The bill
+  /// stays, with its number, but counts towards nothing.
+  final bool cancelled;
+  final String? cancelReason;
+  final String? cancelledByName;
+  final DateTime? cancelledAt;
+  /// A corrected bill: the cancelled one it stands in for, and why.
+  final String? replacesId;
+  final String? replacesInvoice;
+  final String? editReason;
 
   FSBill({
     required this.id,
@@ -640,6 +656,13 @@ class FSBill {
     this.discountRequestId,
     this.packageAmount = 0,
     this.packageDraws = const {},
+    this.cancelled = false,
+    this.cancelReason,
+    this.cancelledByName,
+    this.cancelledAt,
+    this.replacesId,
+    this.replacesInvoice,
+    this.editReason,
   });
 
   factory FSBill.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc, {List<FSBillItem> items = const []}) {
@@ -665,6 +688,16 @@ class FSBill {
       createdAt: _ts(d['createdAt']),
       items: items,
       discountRequestId: d['discountRequestId'],
+      packageDraws: {
+        for (final e in ((d['packageDraws'] as Map?) ?? const {}).entries) e.key as String: _num(e.value),
+      },
+      cancelled: d['status'] == kBillCancelled,
+      cancelReason: d['cancelReason'],
+      cancelledByName: d['cancelledByName'],
+      cancelledAt: _ts(d['cancelledAt']),
+      replacesId: d['replacesId'],
+      replacesInvoice: d['replacesInvoice'],
+      editReason: d['editReason'],
     );
   }
 
@@ -683,6 +716,11 @@ class FSBill {
         if (discountRequestId != null) 'discountRequestId': discountRequestId,
         if (packageAmount > 0) 'packageAmount': packageAmount,
         if (packageDraws.isNotEmpty) 'packageDraws': packageDraws,
+        if (replacesId != null) ...{
+          'replacesId': replacesId,
+          'replacesInvoice': replacesInvoice,
+          'editReason': editReason,
+        },
         if (isCreate) 'createdAt': FieldValue.serverTimestamp(),
       };
 }

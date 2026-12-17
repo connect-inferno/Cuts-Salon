@@ -112,4 +112,50 @@ void main() {
     expect(profileTapped, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('closing a page opened from the menu comes back to the open menu', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final shell = GlobalKey<SpatialDrawerShellState>();
+    await tester.pumpWidget(MaterialApp(
+      home: SpatialDrawerShell(
+        key: shell,
+        enabled: true,
+        drawerBuilder: (ctx, anim, closeMenu) => AppDrawer(
+          isModal: true,
+          entranceAnimation: anim,
+          onClose: closeMenu,
+          title: 'Amits Salon',
+          userName: 'Amit Lad',
+          userRole: 'Owner',
+          avatarInitials: 'AL',
+          sections: [
+            AppDrawerSection(title: 'Salon', items: [
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.chartLineUp,
+                label: 'Reports',
+                onTap: () => Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('The page')))),
+              ),
+            ]),
+          ],
+        ),
+        bodyBuilder: (ctx, t, openMenu) => Scaffold(body: ElevatedButton(onPressed: openMenu, child: const Text('Menu'))),
+      ),
+    ));
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reports'));
+    await tester.pumpAndSettle();
+    expect(find.text('The page'), findsOneWidget);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Reports').hitTestable(), findsOneWidget);
+
+    // Going to a tab still closes it.
+    shell.currentState!.close();
+    await tester.pumpAndSettle();
+    expect(find.text('Reports').hitTestable(), findsNothing);
+  });
 }

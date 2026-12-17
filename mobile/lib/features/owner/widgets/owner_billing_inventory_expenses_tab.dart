@@ -61,7 +61,19 @@ class OwnerBillingTab extends StatefulWidget {
   final Appointment? appointment;
   final VoidCallback? onOpenNotifications;
 
-  const OwnerBillingTab({super.key, this.preselectedCustomerId, this.appointment, this.onOpenNotifications});
+  /// Correcting this bill (its own page, owner only): the form opens filled
+  /// from it, and saving cancels it and makes the corrected one.
+  final Bill? editing;
+  final String? editReason;
+
+  const OwnerBillingTab({
+    super.key,
+    this.preselectedCustomerId,
+    this.appointment,
+    this.onOpenNotifications,
+    this.editing,
+    this.editReason,
+  });
 
   @override
   State<OwnerBillingTab> createState() => _OwnerBillingTabState();
@@ -111,6 +123,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   bool _submitting = false;
   // The booking this bill came from, until the bill saves or the form clears.
   Appointment? _appointment;
+  bool _filledFromBill = false;
+  // Lines of the bill being corrected that this branch no longer sells.
+  List<String> _editDropped = const [];
 
   @override
   void initState() {
@@ -154,6 +169,78 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     _lineStaff
       ..clear()
       ..addAll(a.serviceStaff);
+  }
+
+  /// Fills the form from the bill being corrected, as it was charged.
+  void _fillFromBill(Bill bill, AppData state) {
+    _filledFromBill = true;
+    _selectedCustomerId = bill.customerId;
+    _selectedBranchId = bill.branchId;
+    final staff = {for (final e in state.employees) if (e.active && !e.isReceptionist) e.id};
+    _selectedEmployeeId = bill.items.map((i) => i.employeeId).where(staff.contains).firstOrNull;
+    final dropped = <String>[];
+    for (final i in bill.items) {
+      final String id;
+      if (i.type == 'SERVICE') {
+        final svc = _menu(state).where((s) => s.id == i.serviceId).firstOrNull;
+        if (svc == null) {
+          dropped.add(i.serviceName ?? 'A service');
+          continue;
+        }
+        id = svc.id;
+        _selectedServiceIds.add(id);
+        if (svc.priceVaries) {
+          _servicePrices[id] = i.unitPrice;
+        } else if (i.unitPrice != svc.price) {
+          _customRates[id] = (price: i.unitPrice, reason: 'As on ${bill.invoiceNumber}');
+        }
+      } else {
+        final prod = _shelf(state).where((p) => p.id == i.inventoryItemId).firstOrNull;
+        if (prod == null) {
+          dropped.add(i.productName ?? 'A product');
+          continue;
+        }
+        id = prod.id;
+        _selectedProductQuantities[id] = (_selectedProductQuantities[id] ?? 0) + i.quantity;
+        if (i.unitPrice != prod.price) {
+          _customRates[id] = (price: i.unitPrice, reason: 'As on ${bill.invoiceNumber}');
+        }
+      }
+      if (i.employeeId != _selectedEmployeeId && staff.contains(i.employeeId)) _lineStaff[id] = i.employeeId;
+    }
+    _editDropped = dropped;
+    String whole(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    if (bill.discountAmount > 0) _discountRupeesController.text = whole(bill.discountAmount);
+    _usePackage = bill.packageAmount > 0;
+    final paid = {...bill.collectedByMethod}..remove(kPackageMethod);
+    if (bill.isFullyPaid && paid.length <= 1) {
+      _paymentMethod = paid.keys.firstOrNull == 'CASH' ? 'CASH' : 'UPI';
+    } else {
+      _paymentMethod = 'PENDING';
+      final cash = paid['CASH'] ?? 0;
+      final other = paid.entries.where((e) => e.key != 'CASH').fold(0.0, (s, e) => s + e.value);
+      if (cash > 0) _partPaymentController.text = whole(cash);
+      if (other > 0) _upiNowController.text = whole(other);
+    }
+  }
+
+  /// What correcting a bill does, above the filled form.
+  Widget _editBanner(Bill bill) {
+    final day = bill.createdAt!;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(14)),
+      child: Text(
+        [
+          'Saving cancels ${bill.invoiceNumber} and makes a new bill dated ${packageDate(day)}.',
+          'Reason: ${widget.editReason}',
+          if (_editDropped.isNotEmpty) 'No longer sold here, so left out: ${_editDropped.join(', ')}.',
+        ].join('\n'),
+        style: const TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateDark),
+      ),
+    );
   }
 
   @override
@@ -250,6 +337,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       _selectedBranchId = auth.branchId;
     } else {
       _selectedBranchId ??= state.branches.isNotEmpty ? state.branches.first.id : null;
+    }
+
+    final editing = widget.editing;
+    if (editing != null) {
+      if (!_filledFromBill) _fillFromBill(editing, state);
+      return Column(children: [_editBanner(editing), Expanded(child: _buildBody(context, ref, state))]);
     }
 
     final now = DateTime.now();
@@ -422,8 +515,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     // don't do services, so they are never "Done by".
     final deskBranch = ref.watch(authControllerProvider).isReceptionist ? _selectedBranchId : null;
     final billableStaff = _billableStaff = state.employees
-        .where((e) => e.active && !e.isReceptionist && (deskBranch == null || e.branchId == deskBranch))
+        .where((e) => e.active && !e.isReceptionist && e.worksAt(deskBranch))
         .toList();
+    // At the desk the owner comes last, so a new bill isn't theirs by default.
+    if (deskBranch != null) {
+      billableStaff.sort((a, b) => (a.role == 'OWNER' ? 1 : 0) - (b.role == 'OWNER' ? 1 : 0));
+    }
     final selectedEmployee =
         _selectedEmployeeId == null
             ? (billableStaff.isNotEmpty ? billableStaff.first : null)
@@ -457,7 +554,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final discountAmount = totals.discount;
     final taxAmount = totals.tax;
     final totalAmount = totals.total;
-    final availableCredit = usableCredit(state.clientPackages, _selectedCustomerId, DateTime.now());
+    // Credit the bill being corrected used comes back for this one.
+    final returning = widget.editing?.customerId == _selectedCustomerId ? widget.editing?.packageAmount ?? 0 : 0.0;
+    final availableCredit = usableCredit(state.clientPackages, _selectedCustomerId, DateTime.now()) + returning;
     final packageCredit = _usePackage ? math.min(availableCredit, totalAmount) : 0.0;
     final toPayNow = totalAmount - packageCredit;
     // Pay later splits what's left: what's handed over today, and what's owed.
@@ -885,7 +984,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               showTopBorder: lineIndex++ > 0,
               title: svc.name,
               subtitle: _customRates[svc.id] == null
-                  ? null
+                  ? priceName(svc, _servicePrices[svc.id])
                   : 'Usually ${formatInr(svc.price)} - ${_customRates[svc.id]!.reason}',
               below: _manyLines && _selectedEmployeeId != null ? _lineStaffButton(context, state, svc.id, svc.name) : null,
               amount: _customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price,
@@ -1128,16 +1227,18 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final reason = TextEditingController(text: current?.reason ?? '');
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$name - this bill only'),
-        content: Column(
+      builder: (ctx) => AppDialog(
+        title: name,
+        subtitle: 'This bill only. Usually ${formatInr(usual)}.',
+        actions: AppDialogActions(submitLabel: 'Save price', onSubmit: () => Navigator.pop(ctx, true)),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: price,
               autofocus: true,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Price (₹)', helperText: 'Usually ${formatInr(usual)}'),
+              decoration: const InputDecoration(labelText: 'Price (₹)'),
             ),
             const SizedBox(height: 12),
             TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
@@ -1147,10 +1248,6 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-        ],
       ),
     );
     if (saved != true || !mounted) return;
@@ -1503,37 +1600,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       height: 22,
                       child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
                     )
-                  : const Text('Create bill'),
+                  : Text(widget.editing == null ? 'Create bill' : 'Save corrected bill'),
             )),
           ),
         ],
-      ),
-    );
-  }
-
-  /// The reason, or null if they backed out.
-  Future<String?> _askDiscountReason(BuildContext context, double discount) {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AppDialog(
-          icon: PhosphorIconsRegular.percent,
-          title: 'Why the discount?',
-          subtitle: '${formatInr(discount)} off. The owner sees this on the bill.',
-          actions: AppDialogActions(
-            onCancel: () => Navigator.pop(ctx),
-            submitLabel: 'Create bill',
-            onSubmit: controller.text.trim().isEmpty ? null : () => Navigator.pop(ctx, controller.text.trim()),
-          ),
-          child: TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
-            controller: controller,
-            autofocus: true,
-            maxLength: 200,
-            onChanged: (_) => setLocal(() {}),
-            decoration: appDialogFieldDecoration(label: 'Reason', hint: 'e.g. Regular client, owner said OK'),
-          ),
-        ),
       ),
     );
   }
@@ -1564,7 +1634,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     // the bill.
     String? discountReason;
     if (ref.read(authControllerProvider).isReceptionist && discountAmount > 0) {
-      discountReason = await _askDiscountReason(context, discountAmount);
+      discountReason = await askReason(
+        context,
+        title: 'Why the discount?',
+        subtitle: '${formatInr(discountAmount)} off. The owner sees this on the bill.',
+        hint: 'e.g. Regular client, owner said OK',
+        submitLabel: 'Create bill',
+      );
       if (discountReason == null || !context.mounted) return;
     }
     setState(() => _submitting = true);
@@ -1610,6 +1686,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         amountPaidNow: plan?.amount,
         packageCredit: packageCredit,
         discountReason: discountReason,
+        replaces: widget.editing,
+        editReason: widget.editReason,
       );
       // shortcut: the second part is its own write after the bill, so the
       // automatic WhatsApp receipt (sent as the bill is created) counts only
@@ -1654,6 +1732,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         _BillDonePage(bill: bill, state: state, clientName: client?.name ?? bill.customerName ?? '', note: doneMessage),
       );
       if (!mounted) return;
+      if (widget.editing != null) {
+        if (next == 'view' && context.mounted) {
+          await showBillDetailSheet(context, bill: bill, state: ref.read(appDataProvider).valueOrNull ?? state);
+        }
+        if (context.mounted) Navigator.of(context).pop();
+        return;
+      }
       setState(() {
         _selectedServiceIds.clear();
         _selectedProductQuantities.clear();
@@ -1705,7 +1790,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// The client's credit and the switch to spend it. On by default: someone
   /// who bought a package expects it to be used.
   Widget _buildPackageCredit(AppData state, double available, double used) {
-    final soonest = usablePackages(state.clientPackages, _selectedCustomerId, DateTime.now()).first;
+    final soonest = usablePackages(state.clientPackages, _selectedCustomerId, DateTime.now()).firstOrNull;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
@@ -1726,7 +1811,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                 ),
                 Text(
-                  'Expires ${packageDate(soonest.expiresAt)}',
+                  soonest == null ? 'From the bill you are changing' : 'Expires ${packageDate(soonest.expiresAt)}',
                   style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                 ),
               ],
@@ -1874,10 +1959,9 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
         (ctx) => StatefulBuilder(
           builder:
               (ctx, setDialogState) => AppDialog(
-                icon: PhosphorIconsRegular.package,
-                title: 'Add Product',
+                title: 'Add product',
                 subtitle: branch == null
-                    ? 'Adds it to the retail catalog and stock ledger.'
+                    ? null
                     : 'Sold at ${branch.name} only. The stock below is for ${branch.name}.',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1888,8 +1972,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: nameController,
                       decoration: appDialogFieldDecoration(
-                        label: 'Product Name *',
-                        icon: PhosphorIconsRegular.tag,
+                        label: 'Product name *',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1898,7 +1981,6 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                       decoration: appDialogFieldDecoration(
                         label: 'Category *',
                         hint: 'e.g. Hair Care',
-                        icon: PhosphorIconsRegular.squaresFour,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1906,8 +1988,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                       controller: priceController,
                       keyboardType: TextInputType.number,
                       decoration: appDialogFieldDecoration(
-                        label: 'Selling Price (₹) *',
-                        icon: PhosphorIconsRegular.currencyInr,
+                        label: 'Selling price (₹) *',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1915,8 +1996,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                       controller: costController,
                       keyboardType: TextInputType.number,
                       decoration: appDialogFieldDecoration(
-                        label: 'Cost Price (₹) *',
-                        icon: PhosphorIconsRegular.receipt,
+                        label: 'Cost price (₹) *',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1925,7 +2005,6 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                       decoration: appDialogFieldDecoration(
                         label: 'SKU / barcode',
                         hint: 'Optional - one is made up if left blank',
-                        icon: PhosphorIconsRegular.barcode,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1936,8 +2015,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                             controller: stockController,
                             keyboardType: TextInputType.number,
                             decoration: appDialogFieldDecoration(
-                              label: branch == null ? 'Initial Stock' : 'Stock at ${branch.name}',
-                              icon: PhosphorIconsRegular.stack,
+                              label: 'Stock now',
                             ),
                           ),
                         ),
@@ -1947,8 +2025,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                             controller: thresholdController,
                             keyboardType: TextInputType.number,
                             decoration: appDialogFieldDecoration(
-                              label: 'Low Stock Alert',
-                              icon: PhosphorIconsRegular.warning,
+                              label: 'Low stock alert',
                             ),
                           ),
                         ),
@@ -1957,9 +2034,8 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                   ],
                 ),
                 actions: AppDialogActions(
-                  submitLabel: 'Add Product',
+                  submitLabel: 'Add product',
                   submitting: submitting,
-                  onCancel: () => Navigator.pop(ctx),
                   onSubmit: () async {
                     final sku = skuController.text.trim();
                     final name = nameController.text.trim();
@@ -2035,7 +2111,6 @@ Widget _serviceReminderField(TextEditingController controller, WidgetRef ref) {
     decoration: appDialogFieldDecoration(
       label: 'Come-back reminder after (days)',
       hint: 'Blank = salon default, $general days',
-      icon: PhosphorIconsRegular.clockCounterClockwise,
     ),
   );
 }
@@ -2050,146 +2125,202 @@ int? _parseReminderDays(String raw) {
   return n;
 }
 
-/// The service forms' "For" row and category field, shared by Add and Edit.
-class _ServiceFiling extends StatelessWidget {
-  final String? audience;
-  final String? category;
-  final ValueChanged<String?> onAudienceChanged;
-  final ValueChanged<String> onCategoryChanged;
-  final List<ServiceCategory> categories;
+/// The service forms' category: type it, or tap one the salon already uses.
+/// A name that's new becomes a new category on saving.
+class _CategoryField extends ConsumerWidget {
+  final TextEditingController controller;
+  final String? error;
 
-  const _ServiceFiling({
-    required this.audience,
-    required this.category,
-    required this.onAudienceChanged,
-    required this.onCategoryChanged,
-    required this.categories,
-  });
+  const _CategoryField({required this.controller, this.error});
 
-  Future<String?> _askCategoryName(BuildContext context) {
-    final controller = TextEditingController();
-    void done(BuildContext ctx) {
-      final name = controller.text.trim();
-      if (name.isNotEmpty) Navigator.pop(ctx, name);
-    }
-
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New category'),
-        content: TextField(inputFormatters: kCapitalFirst, 
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          onSubmitted: (_) => done(ctx),
-          decoration: const InputDecoration(labelText: 'Category name'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => done(ctx), child: const Text('Add')),
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final services = ref.watch(appDataProvider).valueOrNull?.services ?? const <SalonService>[];
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('serviceCategory'),
+            controller: controller,
+            inputFormatters: kCapitalFirst,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: appDialogFieldDecoration(
+              label: 'Category *',
+              hint: 'e.g. Hair, Facial, Waxing',
+            ).copyWith(errorText: error),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final name in categorySuggestions(controller.text, services))
+                ActionChip(
+                  label: Text(name),
+                  labelStyle: const TextStyle(fontSize: 13, color: AppTheme.slateDark),
+                  backgroundColor: AppTheme.bgMuted,
+                  side: BorderSide.none,
+                  onPressed: () => controller.text = name,
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
+}
+
+/// Gents, Ladies or Both. Shared by Add and Edit Service.
+class _ServiceFor extends StatelessWidget {
+  final String? audience;
+  final ValueChanged<String?> onChanged;
+
+  const _ServiceFor({required this.audience, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'For',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
-        ),
+        const Text('For', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium)),
         const SizedBox(height: 6),
         AudienceChoice(
           value: audience,
           options: const [(kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies'), (null, 'Both')],
-          onChanged: onAudienceChanged,
-        ),
-        const SizedBox(height: 12),
-        InkWell(
-          onTap: () async {
-            final picked = await showSearchablePicker<String>(
-              context: context,
-              title: 'Choose a category',
-              items: serviceCategoryChoices(audience, categories.map((c) => c.name)),
-              labelOf: (c) => c,
-              createLabel: 'New category',
-              searchHint: 'Search categories',
-              onCreate: _askCategoryName,
-            );
-            if (picked != null) onCategoryChanged(picked);
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: InputDecorator(
-            isEmpty: category == null,
-            decoration: appDialogFieldDecoration(
-              label: 'Category *',
-              icon: PhosphorIconsRegular.squaresFour,
-            ).copyWith(
-              suffixIcon: const Icon(PhosphorIconsBold.caretDown, size: 13),
-            ),
-            child: Text(
-              category ?? '',
-              style: const TextStyle(fontSize: 14, color: AppTheme.slateDark),
-            ),
-          ),
+          onChanged: onChanged,
         ),
       ],
     );
   }
 }
 
-/// The price, or - for a price settled on the bill - the usual prices if
-/// there are any. Shared by Add and Edit Service.
-class _ServicePriceFields extends StatelessWidget {
-  final bool varies;
-  final ValueChanged<bool> onVariesChanged;
-  final TextEditingController priceController;
-  final TextEditingController optionsController;
-  final String priceLabel;
+/// What most services don't need, folded away. Shared by Add and Edit.
+class _MoreServiceOptions extends StatelessWidget {
+  final Widget reminderField;
 
-  const _ServicePriceFields({
-    required this.varies,
-    required this.onVariesChanged,
-    required this.priceController,
-    required this.optionsController,
-    this.priceLabel = 'Price (₹) *',
-  });
+  const _MoreServiceOptions({required this.reminderField});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (varies)
-          TextField(
-            controller: optionsController,
-            keyboardType: TextInputType.text,
-            decoration: appDialogFieldDecoration(
-              label: 'Usual prices',
-              hint: 'e.g. 2900, 3400, 3900 - or leave blank',
-              icon: PhosphorIconsRegular.currencyInr,
-            ),
-          )
-        else
+    return ExpansionTile(
+      key: const Key('moreServiceOptions'),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8, top: 4),
+      // Closing it must not lose a typed reminder.
+      maintainState: true,
+      shape: const Border(),
+      title: const Text('More options', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      children: [reminderField],
+    );
+  }
+}
+
+/// One of a service's prices as typed: what it's for, and how much.
+typedef _PriceRow = ({TextEditingController name, TextEditingController price});
+
+_PriceRow _priceRow([String name = '', String price = '']) =>
+    (name: TextEditingController(text: name), price: TextEditingController(text: price));
+
+({List<String> names, List<double> prices})? _readRows(List<_PriceRow> rows) =>
+    parsePriceRows([for (final r in rows) (r.name.text, r.price.text)]);
+
+/// One price - or, once there are [rows], several with a name each ("Shoulder
+/// length"), picked on the bill. Shared by Add and Edit Service.
+class _ServicePriceFields extends StatelessWidget {
+  final List<_PriceRow> rows;
+
+  /// After [rows] gained or lost one.
+  final VoidCallback onRowsChanged;
+  final TextEditingController priceController;
+  final String priceLabel;
+  final String? priceError;
+
+  const _ServicePriceFields({
+    required this.rows,
+    required this.onRowsChanged,
+    required this.priceController,
+    this.priceLabel = 'Price (₹) *',
+    this.priceError,
+  });
+
+  // Room for "Shoulder length" and its price side by side on a phone.
+  static const _tight = EdgeInsets.symmetric(horizontal: 12, vertical: 14);
+  static const _hints = ['Short', 'Shoulder length', 'Waist length'];
+
+  Widget _addButton(String label, VoidCallback add) => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () {
+            add();
+            onRowsChanged();
+          },
+          icon: const Icon(PhosphorIconsBold.plus, size: 14),
+          label: Text(label),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           TextField(
             controller: priceController,
             keyboardType: TextInputType.number,
             decoration: appDialogFieldDecoration(
               label: priceLabel,
-              icon: PhosphorIconsRegular.currencyInr,
+            ).copyWith(errorText: priceError),
+          ),
+          _addButton('Different prices, e.g. by hair length', () => rows.addAll([_priceRow('', priceController.text), _priceRow()])),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Prices', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium)),
+        const SizedBox(height: 6),
+        for (final (i, row) in rows.indexed)
+          Padding(
+            key: ObjectKey(row.name),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: row.name,
+                    style: const TextStyle(fontSize: 14, letterSpacing: 0),
+                    inputFormatters: kCapitalFirst,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(contentPadding: _tight, hintText: i < _hints.length ? _hints[i] : 'Name'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: row.price,
+                    style: const TextStyle(fontSize: 14, letterSpacing: 0),
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(contentPadding: _tight, hintText: '₹ Price'),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove this price',
+                  icon: const Icon(PhosphorIconsRegular.x, size: 18, color: AppTheme.slateLight),
+                  onPressed: () {
+                    rows.remove(row);
+                    onRowsChanged();
+                  },
+                ),
+              ],
             ),
           ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          value: varies,
-          onChanged: onVariesChanged,
-          title: const Text('Price varies', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          subtitle: const Text('Set the price on each bill', style: TextStyle(fontSize: 12)),
-        ),
+        if (priceError != null) Text(priceError!, style: const TextStyle(fontSize: 12, color: AppTheme.accentRed)),
+        _addButton('Add another price', () => rows.add(_priceRow())),
       ],
     );
   }
@@ -2206,8 +2337,7 @@ Future<String> _serviceCategoryId(WidgetRef ref, String name) async {
 
 void showAddServiceDialog(
   BuildContext context,
-  WidgetRef ref,
-  List<ServiceCategory> categories, {
+  WidgetRef ref, {
   String? audience,
   // The Services page's selected branch: the new service is on its menu only.
   Branch? branch,
@@ -2215,10 +2345,11 @@ void showAddServiceDialog(
   final nameController = TextEditingController();
   final priceController = TextEditingController();
   final reminderController = TextEditingController();
-  final optionsController = TextEditingController();
-  String? categoryName;
+  final priceRows = <_PriceRow>[];
+  final categoryController = TextEditingController();
   String? serviceAudience = audience;
-  bool priceVaries = false;
+  // Saving was tried with something missing: say which, at the field.
+  bool tried = false;
   bool submitting = false;
 
   showDialog(
@@ -2227,61 +2358,60 @@ void showAddServiceDialog(
         (ctx) => StatefulBuilder(
           builder:
               (ctx, setDialogState) => AppDialog(
-                icon: PhosphorIconsRegular.scissors,
-                title: 'Add Service',
+                title: 'Add service',
                 subtitle: branch == null
-                    ? 'Adds it to the service menu everyone can bill against.'
+                    ? null
                     : 'Adds it to ${branch.name}\'s menu only.',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _ServiceFiling(
-                      audience: serviceAudience,
-                      category: categoryName,
-                      categories: categories,
-                      onAudienceChanged: (value) => setDialogState(() => serviceAudience = value),
-                      onCategoryChanged: (value) => setDialogState(() => categoryName = value),
-                    ),
-                    const SizedBox(height: 12),
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: nameController,
                       decoration: appDialogFieldDecoration(
-                        label: 'Service Name *',
+                        label: 'Service name *',
                         hint: 'e.g. Haircut',
-                        icon: PhosphorIconsRegular.tag,
+                      ).copyWith(
+                        errorText: tried && nameController.text.trim().isEmpty ? 'Enter the service name' : null,
                       ),
                     ),
                     const SizedBox(height: 12),
                     _ServicePriceFields(
-                      varies: priceVaries,
-                      onVariesChanged: (value) => setDialogState(() => priceVaries = value),
+                      rows: priceRows,
+                      onRowsChanged: () => setDialogState(() {}),
                       priceController: priceController,
-                      optionsController: optionsController,
+                      priceError: !tried
+                          ? null
+                          : priceRows.isEmpty
+                              ? (double.tryParse(priceController.text.trim()) == null ? 'Enter the price' : null)
+                              : (_readRows(priceRows)?.prices.isEmpty ?? true)
+                                  ? 'Enter a price on every line'
+                                  : null,
                     ),
-                    const SizedBox(height: 4),
-                    _serviceReminderField(reminderController, ref),
+                    const SizedBox(height: 12),
+                    _ServiceFor(
+                      audience: serviceAudience,
+                      onChanged: (value) => setDialogState(() => serviceAudience = value),
+                    ),
+                    const SizedBox(height: 12),
+                    _CategoryField(
+                      controller: categoryController,
+                      error: tried && categoryController.text.trim().isEmpty ? 'Type a category' : null,
+                    ),
+                    _MoreServiceOptions(
+                      reminderField: _serviceReminderField(reminderController, ref),
+                    ),
                   ],
                 ),
                 actions: AppDialogActions(
-                  submitLabel: 'Add Service',
+                  submitLabel: 'Add service',
                   submitting: submitting,
-                  onCancel: () => Navigator.pop(ctx),
                   onSubmit: () async {
                     final name = nameController.text.trim();
-                    final options = priceVaries ? parsePriceOptions(optionsController.text) : const <double>[];
-                    final price = priceVaries
-                        ? (options.isEmpty ? 0.0 : options.first)
-                        : double.tryParse(priceController.text);
-                    final category = categoryName;
-                    if (name.isEmpty || price == null || category == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'All fields are required with a valid price.',
-                          ),
-                          backgroundColor: AppTheme.accentRed,
-                        ),
-                      );
+                    final options = _readRows(priceRows);
+                    final price = priceRows.isEmpty ? double.tryParse(priceController.text.trim()) : options?.prices.firstOrNull;
+                    final category = categoryController.text.trim();
+                    if (name.isEmpty || price == null || category.isEmpty) {
+                      setDialogState(() => tried = true);
                       return;
                     }
                     setDialogState(() => submitting = true);
@@ -2296,8 +2426,9 @@ void showAddServiceDialog(
                             categoryId: categoryId,
                             reminderDays: reminderDays,
                             audience: serviceAudience,
-                            priceVaries: priceVaries,
-                            priceOptions: options,
+                            priceVaries: priceRows.isNotEmpty,
+                            priceOptions: options!.prices,
+                            priceNames: options.names,
                             branchIds: branch == null ? const [] : [branch.id],
                           );
                       if (ctx.mounted) Navigator.pop(ctx);
@@ -2405,9 +2536,6 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.trash,
-          iconColor: AppTheme.accentRed,
-          iconBackground: AppTheme.accentRedBg,
           title: title,
           child: Text(
             body,
@@ -2415,8 +2543,8 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           ),
           actions: AppDialogActions(
             submitLabel: 'Remove',
+            submitColor: AppTheme.accentRed,
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx, false),
             onSubmit: () async {
               setDialogState(() => submitting = true);
               try {
@@ -2454,8 +2582,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           (ctx) => StatefulBuilder(
             builder:
                 (ctx, setDialogState) => AppDialog(
-                  icon: PhosphorIconsRegular.pencilSimple,
-                  title: 'Edit Product',
+                  title: 'Edit product',
                   subtitle: branch == null
                       ? 'SKU ${prod.sku} - use Update Stock to change the quantity.'
                       : 'The selling price is ${branch.name}\'s own; the rest changes at every branch.',
@@ -2464,12 +2591,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     children: [
                       TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: nameController,
-                        decoration: appDialogFieldDecoration(label: 'Product Name *', icon: PhosphorIconsRegular.tag),
+                        decoration: appDialogFieldDecoration(label: 'Product name *',),
                       ),
                       const SizedBox(height: 12),
                       TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: categoryController,
-                        decoration: appDialogFieldDecoration(label: 'Category *', icon: PhosphorIconsRegular.squaresFour),
+                        decoration: appDialogFieldDecoration(label: 'Category *',),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -2479,8 +2606,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                               controller: priceController,
                               keyboardType: TextInputType.number,
                               decoration: appDialogFieldDecoration(
-                                  label: branch == null ? 'Selling (₹) *' : 'At ${branch.name} (₹) *',
-                                  icon: PhosphorIconsRegular.currencyInr),
+                                  label: branch == null ? 'Selling (₹) *' : 'At ${branch.name} (₹) *',),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -2488,7 +2614,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                             child: TextField(
                               controller: costController,
                               keyboardType: TextInputType.number,
-                              decoration: appDialogFieldDecoration(label: 'Cost (₹) *', icon: PhosphorIconsRegular.receipt),
+                              decoration: appDialogFieldDecoration(label: 'Cost (₹) *',),
                             ),
                           ),
                         ],
@@ -2498,9 +2624,8 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                         controller: alertController,
                         keyboardType: TextInputType.number,
                         decoration: appDialogFieldDecoration(
-                          label: 'Low Stock Alert',
+                          label: 'Low stock alert',
                           hint: 'Warn when stock falls to this',
-                          icon: PhosphorIconsRegular.warning,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -2536,7 +2661,6 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                   actions: AppDialogActions(
                     submitLabel: 'Save',
                     submitting: submitting,
-                    onCancel: () => Navigator.pop(ctx),
                     onSubmit: () async {
                       final price = double.tryParse(priceController.text.trim());
                       final cost = double.tryParse(costController.text.trim());
@@ -2587,12 +2711,16 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     final nameController = TextEditingController(text: svc.name);
     final priceController = TextEditingController(text: priceAt(svc, branch?.id).toStringAsFixed(0));
     final reminderController = TextEditingController(text: svc.reminderDays?.toString() ?? '');
-    final categories = ref.read(appDataProvider).valueOrNull?.categories ?? const <ServiceCategory>[];
     final currentCategory = (svc.categoryName ?? '').trim();
-    String? categoryName = currentCategory.isEmpty ? null : currentCategory;
+    final categoryController = TextEditingController(text: currentCategory);
     String? serviceAudience = svc.audience;
-    final optionsController = TextEditingController(text: svc.priceOptions.map((p) => p.toStringAsFixed(0)).join(', '));
-    bool priceVaries = svc.priceVaries;
+    final priceRows = [
+      for (final (i, price) in svc.priceOptions.indexed)
+        _priceRow(i < svc.priceNames.length ? svc.priceNames[i] : '', price.toStringAsFixed(0)),
+      // Asked on every bill, with no prices listed yet: a line to start one.
+      if (svc.priceVaries && svc.priceOptions.isEmpty) _priceRow(),
+    ];
+    bool priceMissing = false;
     bool submitting = false;
 
     showDialog(
@@ -2601,40 +2729,41 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           (ctx) => StatefulBuilder(
             builder:
                 (ctx, setDialogState) => AppDialog(
-                  icon: PhosphorIconsRegular.pencilSimple,
-                  title: 'Edit Service',
+                  title: 'Edit service',
                   subtitle: branch == null
                       ? 'A new price applies to new bills only - past bills keep the price they were charged.'
                       : 'The price is ${branch.name}\'s own; the rest changes at every branch. Past bills keep their price.',
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _ServiceFiling(
-                        audience: serviceAudience,
-                        category: categoryName,
-                        categories: categories,
-                        onAudienceChanged: (value) => setDialogState(() => serviceAudience = value),
-                        onCategoryChanged: (value) => setDialogState(() => categoryName = value),
-                      ),
-                      const SizedBox(height: 12),
                       TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                         controller: nameController,
                         decoration: appDialogFieldDecoration(
-                          label: 'Service Name *',
-                          icon: PhosphorIconsRegular.tag,
+                          label: 'Service name *',
                         ),
                       ),
                       const SizedBox(height: 12),
                       _ServicePriceFields(
-                        varies: priceVaries,
-                        onVariesChanged: (value) => setDialogState(() => priceVaries = value),
+                        rows: priceRows,
+                        onRowsChanged: () => setDialogState(() {}),
                         priceController: priceController,
-                        optionsController: optionsController,
                         priceLabel: branch == null ? 'Price (₹) *' : 'Price at ${branch.name} (₹) *',
+                        priceError: priceMissing
+                            ? (priceRows.isEmpty ? 'Enter the price' : 'Enter a price on every line')
+                            : svc.priceVaries && svc.priceOptions.isEmpty && priceRows.isNotEmpty
+                                ? 'No prices listed: every bill asks for one'
+                                : null,
                       ),
-                      const SizedBox(height: 4),
-                      _serviceReminderField(reminderController, ref),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 12),
+                      _ServiceFor(
+                        audience: serviceAudience,
+                        onChanged: (value) => setDialogState(() => serviceAudience = value),
+                      ),
+                      const SizedBox(height: 12),
+                      _CategoryField(controller: categoryController),
+                      _MoreServiceOptions(
+                        reminderField: _serviceReminderField(reminderController, ref),
+                      ),
                       _removeButton(
                         label: branch == null || onlyAt(svc, branch.id) ? 'Remove from menu' : 'Remove from ${branch.name}',
                         onPressed: submitting
@@ -2667,23 +2796,24 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                   actions: AppDialogActions(
                     submitLabel: 'Save',
                     submitting: submitting,
-                    onCancel: () => Navigator.pop(ctx),
                     onSubmit: () async {
-                      final options = priceVaries ? parsePriceOptions(optionsController.text) : const <double>[];
-                      final price = priceVaries
-                          ? (options.isEmpty ? 0.0 : options.first)
-                          : double.tryParse(priceController.text.trim());
+                      final priceVaries = priceRows.isNotEmpty;
+                      final options = _readRows(priceRows);
+                      final price = !priceVaries
+                          ? double.tryParse(priceController.text.trim())
+                          // Left with none listed, it keeps its "from" price.
+                          : options?.prices.firstOrNull ??
+                              (options != null && svc.priceVaries && svc.priceOptions.isEmpty ? svc.price : null);
                       if (price == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Enter a valid price'), backgroundColor: AppTheme.accentRed),
-                        );
+                        setDialogState(() => priceMissing = true);
                         return;
                       }
                       setDialogState(() => submitting = true);
                       try {
                         final reminderDays = _parseReminderDays(reminderController.text);
-                        final category = categoryName;
-                        final categoryId = category == null || category == currentCategory
+                        // Left blank = keep the one it has.
+                        final category = categoryController.text.trim();
+                        final categoryId = category.isEmpty || category == currentCategory
                             ? null
                             : await _serviceCategoryId(ref, category);
                         // Branch view: the typed price is that branch's own,
@@ -2697,7 +2827,8 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                               categoryId: categoryId,
                               audience: serviceAudience,
                               priceVaries: priceVaries,
-                              priceOptions: options,
+                              priceOptions: options!.prices,
+                              priceNames: options.names,
                               branchIds: svc.branchIds,
                               branchPrices: branch == null
                                   ? svc.branchPrices
@@ -2731,59 +2862,40 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     int count = prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0);
     bool saving = false;
 
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            prod.name,
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${shelf.name} shelf',
-                            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: saving ? null : () => Navigator.pop(ctx),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                      icon: const Icon(PhosphorIconsRegular.x, size: 18, color: AppTheme.slateLight),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                Row(
+        builder: (ctx, setSheet) => AppDialog(
+          title: prod.name,
+          subtitle: branch == null ? 'In stock now' : '${shelf.name} shelf',
+          actions: AppDialogActions(
+            submitLabel: 'Save stock',
+            submitting: saving,
+            onSubmit: () async {
+                            setSheet(() => saving = true);
+                            try {
+                              await ref.read(appDataProvider.notifier).updateInventoryStock(prod.id, {shelf.id: count});
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('${prod.name} at ${shelf.name}: $count units.'),
+                                    backgroundColor: AppTheme.accentGreen,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              setSheet(() => saving = false);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
+                                );
+                              }
+                            }
+                          },
+          ),
+          child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Material(
@@ -2831,43 +2943,6 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            setSheet(() => saving = true);
-                            try {
-                              await ref.read(appDataProvider.notifier).updateInventoryStock(prod.id, {shelf.id: count});
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('${prod.name} at ${shelf.name}: $count units.'),
-                                    backgroundColor: AppTheme.accentGreen,
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              setSheet(() => saving = false);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
-                                );
-                              }
-                            }
-                          },
-                    child: saving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Save'),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -3511,11 +3586,8 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
         (ctx) => StatefulBuilder(
           builder:
               (ctx, setDialogState) => AppDialog(
-                icon: PhosphorIconsRegular.receipt,
-                iconColor: AppTheme.accentAmber,
-                iconBackground: AppTheme.accentAmberBg,
-                title: 'Record Expense',
-                subtitle: 'Logged against today.',
+                title: 'Log expense',
+                subtitle: 'Goes on today\'s date',
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -3543,7 +3615,6 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                       decoration: appDialogFieldDecoration(
                         label: 'Title *',
                         hint: 'e.g. Tea and snacks',
-                        icon: PhosphorIconsRegular.textT,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -3555,15 +3626,13 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                       decoration: appDialogFieldDecoration(
                         label: 'Amount (₹) *',
                         hint: 'e.g. 150',
-                        icon: PhosphorIconsRegular.currencyInr,
                       ),
                     ),
                   ],
                 ),
                 actions: AppDialogActions(
-                  submitLabel: 'Log Expense',
+                  submitLabel: 'Save expense',
                   submitting: submitting,
-                  onCancel: () => Navigator.pop(ctx),
                   onSubmit: () async {
                     final title = titleController.text.trim();
                     final amount = double.tryParse(
@@ -4025,66 +4094,32 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
   /// the row it starts from is 60px tall in a long list, and an accidental
   /// swipe-delete on a month of petty cash has no undo.
   void _showExpenseDetail(BuildContext context, WidgetRef ref, Expense exp) {
-    final style = _styleFor(exp.category);
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: style.bg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(style.icon, size: 20, color: style.fg),
+      builder: (ctx) => AppDialog(
+        title: exp.title,
+        subtitle: '${expenseCategoryLabel(exp.category)} · ${exp.date != null ? _formatDay(exp.date) : 'No date'}',
+        actions: SizedBox(width: double.infinity, height: 50, child: OutlinedButton.icon(
+                  onPressed: () => _confirmDeleteExpense(context, ctx, ref, exp),
+                  icon: const Icon(PhosphorIconsRegular.trash, size: 18, color: AppTheme.accentRed),
+                  label: const Text(
+                    'Delete this expense',
+                    style: TextStyle(color: AppTheme.accentRed, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          exp.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.slateDark,
-                          ),
-                        ),
-                        Text(
-                          '${expenseCategoryLabel(exp.category)} · ${exp.date != null ? _formatDay(exp.date) : 'No date'}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFFECDCA)),
+                    backgroundColor: AppTheme.accentRedBg,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  Text(
-                    '-${formatInr(exp.amount)}',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.slateDark,
-                    ),
-                  ),
-                ],
-              ),
+                )),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              formatInr(exp.amount),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+            ),
               if (exp.notes != null && exp.notes!.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Container(
@@ -4101,26 +4136,7 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: OutlinedButton.icon(
-                  onPressed: () => _confirmDeleteExpense(context, ctx, ref, exp),
-                  icon: const Icon(PhosphorIconsRegular.trash, size: 18, color: AppTheme.accentRed),
-                  label: const Text(
-                    'Delete this expense',
-                    style: TextStyle(color: AppTheme.accentRed, fontWeight: FontWeight.w700),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFFECDCA)),
-                    backgroundColor: AppTheme.accentRedBg,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -4134,25 +4150,12 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
   ) {
     showDialog(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Delete expense?',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-        ),
-        content: Text(
-          '"${exp.title}" (${formatInr(exp.amount)}) will be removed from '
-          'the ledger. This cannot be undone.',
-          style: const TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateLight),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentRed),
-            onPressed: () async {
+      builder: (dialogCtx) => AppDialog(
+        title: 'Delete expense?',
+        actions: AppDialogActions(
+          submitLabel: 'Delete',
+          submitColor: AppTheme.accentRed,
+          onSubmit: () async {
               final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(dialogCtx);
               if (sheetContext.mounted) Navigator.pop(sheetContext);
@@ -4174,9 +4177,12 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                 );
               }
             },
-            child: const Text('Delete'),
-          ),
-        ],
+        ),
+        child: Text(
+          '"${exp.title}" (${formatInr(exp.amount)}) will be removed from '
+          'the ledger. This cannot be undone.',
+          style: const TextStyle(fontSize: 14, height: 1.4, color: AppTheme.slateMedium),
+        ),
       ),
     );
   }

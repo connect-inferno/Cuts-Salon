@@ -36,9 +36,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
         error: err,
         onRetry: () => ref.read(paymentRequestsProvider.notifier).refresh(),
       ),
-      data: (requests) => RefreshIndicator(
-        onRefresh: () => ref.read(paymentRequestsProvider.notifier).refresh(),
-        child: SingleChildScrollView(
+      data: (requests) => SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           child: requests.isEmpty
@@ -52,7 +50,6 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
                   ],
                 ),
         ),
-      ),
     );
   }
 

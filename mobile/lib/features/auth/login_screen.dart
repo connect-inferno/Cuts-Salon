@@ -61,7 +61,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.envelopeSimple,
           title: 'Reset your password',
           subtitle: "We'll email you a link to choose a new one",
           child: Column(
@@ -72,7 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 controller: email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                decoration: appDialogFieldDecoration(label: 'Your sign-in email', icon: PhosphorIconsRegular.envelopeSimple),
+                decoration: appDialogFieldDecoration(label: 'Your sign-in email',),
               ),
               if (error != null) ...[
                 const SizedBox(height: 10),
@@ -83,7 +82,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           actions: AppDialogActions(
             submitLabel: 'Send link',
             submitting: sending,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               final value = email.text.trim();
               if (!value.contains('@') || !value.contains('.')) {

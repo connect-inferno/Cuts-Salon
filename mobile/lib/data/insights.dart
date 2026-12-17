@@ -274,7 +274,8 @@ class RollupStats {
     final prefix = '$name.';
     return {
       for (final e in _v.entries)
-        if (e.key.startsWith(prefix)) e.key.substring(prefix.length): e.value,
+        // Zero = everything in it was on a bill since cancelled.
+        if (e.key.startsWith(prefix) && e.value != 0) e.key.substring(prefix.length): e.value,
     };
   }
 

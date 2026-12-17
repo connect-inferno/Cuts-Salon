@@ -129,6 +129,7 @@ SalonService serviceFromFS(FSService s) => SalonService(
       audience: s.audience,
       priceVaries: s.priceVaries,
       priceOptions: s.priceOptions,
+      priceNames: s.priceNames,
       branchIds: s.branchIds,
       branchPrices: s.branchPrices,
     );
@@ -193,11 +194,17 @@ Bill billFromFS(FSBill b, {required List<FSBillItem> items, List<FSPayment> paym
         for (final method in payments.map((p) => p.method).toSet())
           method: _round2(payments.where((p) => p.method == method).fold(0.0, (sum, p) => sum + p.amount)),
       },
-      status: 'COMPLETED',
+      status: b.cancelled ? kBillCancelled : 'COMPLETED',
       createdAt: b.createdAt,
       items: items.map(billItemFromFS).toList(),
       discountRequestId: b.discountRequestId,
       packageAmount: b.packageAmount,
+      packageDraws: b.packageDraws,
+      cancelReason: b.cancelReason,
+      cancelledByName: b.cancelledByName,
+      cancelledAt: b.cancelledAt,
+      replacesInvoice: b.replacesInvoice,
+      editReason: b.editReason,
     );
 
 Expense expenseFromFS(FSExpense e) => Expense(
@@ -358,6 +365,9 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     unawaited(fs.splitLegacyStock(inventoryFS, mainId).catchError((Object e) {
       debugPrint('[Stylux] could not split stock per branch yet: $e');
     }));
+    unawaited(fs.placeBranchlessAppointments(mainId).catchError((Object e) {
+      debugPrint('[Stylux] could not give old bookings a branch yet: $e');
+    }));
   }
   if (auth.isOwner) {
     unawaited(fs.moveLegacyPay(employeesFS).then((moved) {
@@ -402,7 +412,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
   final dashboard = dashboardJson == null ? null : DashboardSummary.fromJson(dashboardJson);
 
   final erasedClientIds = {for (final c in customersFS) if (c.erasedAt != null) c.id};
-  final bills = <Bill>[
+  final allBills = <Bill>[
     for (var i = 0; i < billsFS.length; i++)
       billFromFS(
         billsFS[i],
@@ -411,6 +421,8 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
         erased: erasedClientIds.contains(billsFS[i].customerId),
       ),
   ];
+
+  final bills = allBills.where((b) => !b.isCancelled).toList();
 
   // A short page is every bill there is; a full one may have left older
   // unpaid bills behind. A failure here must not block sign-in.
@@ -441,7 +453,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
 
   final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   final branches = branchesFS.map((b) {
-    final branchBills = billsFS.where((bill) => bill.branchId == b.id);
+    final branchBills = billsFS.where((bill) => bill.branchId == b.id && !bill.cancelled);
     final monthlyRevenue = _round2(branchBills
         .where((bill) => bill.createdAt != null && !bill.createdAt!.isBefore(startOfMonth))
         .fold(0.0, (sum, bill) => sum + bill.finalAmount));
@@ -477,6 +489,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     services: servicesFS.where((s) => !s.archived).map(serviceFromFS).toList(),
     inventory: inventoryFS.where((i) => !i.archived).map((i) => inventoryFromFS(i, mainBranchId: mainId)).toList(),
     bills: bills,
+    cancelledBills: allBills.where((b) => b.isCancelled).toList(),
     olderUnpaidBills: olderUnpaid,
     pendingPaymentRequestCount: pendingPaymentRequestsCounted,
     salesTargets: salesTargetsFS.map(salesTargetFromFS).toList(),

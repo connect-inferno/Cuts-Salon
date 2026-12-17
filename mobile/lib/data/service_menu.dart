@@ -27,37 +27,35 @@ bool audiencesOverlap(String? a, String? b) => a == null || b == null || a == b;
 
 class MenuCategory {
   final String name;
-  final bool gents;
-  final bool ladies;
 
-  const MenuCategory(this.name, {this.gents = true, this.ladies = true});
+  const MenuCategory(this.name);
 }
 
 /// The categories of a salon's printed menu, hair first and body last, in the
 /// order Billing shows them. A salon can add its own on top of these.
 const List<MenuCategory> kServiceMenu = [
-  MenuCategory('Cut with Wash', ladies: false),
-  MenuCategory('Basic Cut with Wash', gents: false),
-  MenuCategory('Advance Cut', gents: false),
-  MenuCategory('Kids', ladies: false),
-  MenuCategory('Baby Cutting', gents: false),
-  MenuCategory('Wash + Hair Set', ladies: false),
-  MenuCategory('Hair Wash', gents: false),
-  MenuCategory('Hair Styling', gents: false),
-  MenuCategory('Shaving', ladies: false),
+  MenuCategory('Cut with Wash'),
+  MenuCategory('Basic Cut with Wash'),
+  MenuCategory('Advance Cut'),
+  MenuCategory('Kids'),
+  MenuCategory('Baby Cutting'),
+  MenuCategory('Wash + Hair Set'),
+  MenuCategory('Hair Wash'),
+  MenuCategory('Hair Styling'),
+  MenuCategory('Shaving'),
   MenuCategory('Highlights'),
-  MenuCategory('Loreal Colour with Wash', ladies: false),
-  MenuCategory('Matrix Colour with Wash', ladies: false),
-  MenuCategory('Loreal Global Colour', gents: false),
-  MenuCategory('Matrix Global Colour', gents: false),
-  MenuCategory('Loreal Colour', gents: false),
-  MenuCategory('Matrix Colour', gents: false),
+  MenuCategory('Loreal Colour with Wash'),
+  MenuCategory('Matrix Colour with Wash'),
+  MenuCategory('Loreal Global Colour'),
+  MenuCategory('Matrix Global Colour'),
+  MenuCategory('Loreal Colour'),
+  MenuCategory('Matrix Colour'),
   MenuCategory('Hair Spa'),
-  MenuCategory('Head Massage + Steam', ladies: false),
-  MenuCategory('Head Massage', gents: false),
-  MenuCategory('Hair Treatment', ladies: false),
-  MenuCategory('Medium Hair Treatment', gents: false),
-  MenuCategory('Long Hair Treatment', gents: false),
+  MenuCategory('Head Massage + Steam'),
+  MenuCategory('Head Massage'),
+  MenuCategory('Hair Treatment'),
+  MenuCategory('Medium Hair Treatment'),
+  MenuCategory('Long Hair Treatment'),
   MenuCategory('Clean Up'),
   MenuCategory('Hydra Clean Up'),
   MenuCategory('Bleach'),
@@ -69,26 +67,24 @@ const List<MenuCategory> kServiceMenu = [
   MenuCategory('Reflexology'),
   MenuCategory('Manicure'),
   MenuCategory('Pedicure'),
-  MenuCategory('Threading', gents: false),
-  MenuCategory('Regular Waxing', gents: false),
-  MenuCategory('Brazilian Wax (Stripless)', gents: false),
-  MenuCategory('Flavoured Waxing / Tan Remover', gents: false),
+  MenuCategory('Threading'),
+  MenuCategory('Regular Waxing'),
+  MenuCategory('Brazilian Wax (Stripless)'),
+  MenuCategory('Flavoured Waxing / Tan Remover'),
 ];
 
-/// What the Add and Edit Service forms offer: the menu's categories for
-/// [audience], then any of the salon's own that the menu doesn't have.
-List<String> serviceCategoryChoices(String? audience, Iterable<String> salonCategories) {
-  final menu = [
-    for (final c in kServiceMenu)
-      if (audience == null || (audience == kAudienceGents ? c.gents : c.ladies)) c.name,
-  ];
-  final known = {for (final c in kServiceMenu) c.name.toLowerCase()};
-  final own = <String>{
-    for (final name in salonCategories)
-      if (name.trim().isNotEmpty && !known.contains(name.toLowerCase())) name,
-  }.toList()
-    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-  return [...menu, ...own];
+/// The category chips under the service form's Category box, matching what's
+/// [typed] so far: only the ones this salon uses, most used first.
+List<String> categorySuggestions(String typed, Iterable<SalonService> services, {int limit = 8}) {
+  final uses = <String, int>{};
+  for (final s in services) {
+    final name = (s.categoryName ?? '').trim();
+    if (name.isNotEmpty) uses[name] = (uses[name] ?? 0) + 1;
+  }
+  final q = typed.trim().toLowerCase();
+  final matches = uses.keys.where((c) => c.toLowerCase().contains(q) && c.toLowerCase() != q).toList()
+    ..sort((a, b) => uses[b]!.compareTo(uses[a]!));
+  return matches.take(limit).toList();
 }
 
 class ServiceGroup {
@@ -173,7 +169,12 @@ List<SalonService> popularForSide(
 /// The name a bill line and Reports show. The menu repeats names across
 /// categories ("Regular" is a clean up, a manicure and a pedicure), so a
 /// shared name carries its category or the invoice wouldn't say which it was.
-String billLineName(SalonService service, Iterable<SalonService> all) {
+///
+/// With the [price] charged, it also says which of the service's named prices
+/// that was: "Hair Colour - Shoulder length".
+String billLineName(SalonService service, Iterable<SalonService> all, {double? price}) {
+  final option = priceName(service, price);
+  if (option != null) return '${billLineName(service, all)} - $option';
   final category = (service.categoryName ?? '').trim();
   if (category.isEmpty) return service.name;
   final shared = all.any((s) =>
@@ -193,15 +194,28 @@ String servicePriceLabel(SalonService service) {
   return '${formatInr(options.reduce((a, b) => a < b ? a : b))} - ${formatInr(options.reduce((a, b) => a > b ? a : b))}';
 }
 
-/// "2900, 3400, 3900" as a form types it: sorted, without repeats. Anything
-/// that isn't a positive number is left out.
-List<double> parsePriceOptions(String raw) {
-  final values = <double>{
-    for (final part in raw.split(RegExp(r'[,/\s]+')))
-      if ((double.tryParse(part) ?? 0) > 0) double.parse(part),
-  }.toList()
-    ..sort();
-  return values;
+/// What [price] is called on this service ("Shoulder length"), or null: an
+/// amount typed by hand, or two names at the same price (can't tell which).
+String? priceName(SalonService service, double? price) {
+  final names = [
+    for (final (i, name) in service.priceNames.indexed)
+      if (i < service.priceOptions.length && service.priceOptions[i] == price && name.isNotEmpty) name,
+  ];
+  return names.length == 1 ? names.single : null;
+}
+
+/// The service form's (name, price) rows as typed -> lowest price first.
+/// Blank rows are left out; null if a row's price is missing or not a number.
+({List<String> names, List<double> prices})? parsePriceRows(Iterable<(String, String)> typed) {
+  final rows = <(String, double)>[];
+  for (final (name, raw) in typed) {
+    if (name.trim().isEmpty && raw.trim().isEmpty) continue;
+    final price = double.tryParse(raw.replaceAll(',', '').trim()) ?? 0;
+    if (price <= 0) return null;
+    rows.add((name.trim(), price));
+  }
+  rows.sort((a, b) => a.$2.compareTo(b.$2));
+  return (names: [for (final r in rows) r.$1], prices: [for (final r in rows) r.$2]);
 }
 
 /// The ready-made menu file for a salon, for salons that have one. Bundled

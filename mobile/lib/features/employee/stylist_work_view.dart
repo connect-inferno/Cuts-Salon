@@ -123,7 +123,7 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
     // start, older bills in the period aren't counted - say so.
     final loaded = widget.state.bills.where((b) => b.createdAt != null).toList();
     DateTime? oldestLoaded;
-    if (loaded.length >= SalonFirestore.billsPageSize) {
+    if (loaded.isNotEmpty && widget.state.loadedBillCount >= SalonFirestore.billsPageSize) {
       oldestLoaded = loaded.map((b) => b.createdAt!).reduce((a, b) => a.isBefore(b) ? a : b);
       if (!oldestLoaded.isAfter(start)) oldestLoaded = null;
     }

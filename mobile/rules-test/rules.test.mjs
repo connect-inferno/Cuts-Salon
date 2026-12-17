@@ -296,6 +296,36 @@ console.log('Client packages');
   await t('an expiry cannot be moved', assertFails(updateDoc(doc(owner, 'clientPackages/live'), { balance: 4000, expiresAt: Timestamp.fromMillis(Date.now() + 999999999) })));
   await t('expired credit cannot be spent', assertFails(updateDoc(doc(owner, 'clientPackages/old'), { balance: 100 })));
   await t('staff cannot spend credit', assertFails(updateDoc(doc(staff, 'clientPackages/live'), { balance: 100 })));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const id of ['cx1', 'cx2', 'cx3']) {
+      await setDoc(doc(db, `bills/${id}`), { customerId: 'cu1', branchId: 'br1', finalAmount: 500, packageDraws: { live: 500 }, settled: false });
+    }
+    await setDoc(doc(db, 'clientPackages/live'), { customerId: 'pk1', paidAmount: 5000, creditValue: 6000, paymentMethod: 'UPI', soldAt: Timestamp.now(), balance: 4000, expiresAt: Timestamp.fromMillis(Date.now() + 86400000) });
+  });
+  const cancel = (by, extra = {}) => ({
+    status: 'CANCELLED', cancelReason: 'Billed twice', cancelledAt: serverTimestamp(), changedAt: serverTimestamp(),
+    cancelledBy: by, cancelledByName: 'X', settled: true, ...extra,
+  });
+  const desk = env.authenticatedContext('rec1').firestore();
+  const refund = (bill, balance) => {
+    const b = writeBatch(owner);
+    b.update(doc(owner, `bills/${bill}`), cancel('owner1'));
+    b.update(doc(owner, 'clientPackages/live'), { balance, refundBillId: bill });
+    return b.commit();
+  };
+  await t('staff cannot cancel a bill', assertFails(updateDoc(doc(staff, 'bills/cx1'), cancel('emp1'))));
+  await t('front desk cannot cancel a bill', assertFails(updateDoc(doc(desk, 'bills/cx1'), cancel('rec1'))));
+  await t('cancelling needs a reason', assertFails(updateDoc(doc(owner, 'bills/cx1'), cancel('owner1', { cancelReason: '  ' }))));
+  await t('cancelling cannot touch an amount', assertFails(updateDoc(doc(owner, 'bills/cx1'), cancel('owner1', { finalAmount: 1 }))));
+  await t("cancelling cannot be put in someone else's name", assertFails(updateDoc(doc(owner, 'bills/cx1'), cancel('emp1'))));
+  await t('owner can cancel with a reason', assertSucceeds(updateDoc(doc(owner, 'bills/cx1'), cancel('owner1'))));
+  await t('a bill cannot be cancelled twice', assertFails(updateDoc(doc(owner, 'bills/cx1'), cancel('owner1'))));
+  await t('a cancelled bill cannot be brought back', assertFails(updateDoc(doc(owner, 'bills/cx1'), { status: 'COMPLETED' })));
+  await t('a bill cancelled earlier gives no credit back', assertFails(updateDoc(doc(owner, 'clientPackages/live'), { balance: 4500, refundBillId: 'cx1' })));
+  await t('credit cannot return without cancelling the bill', assertFails(updateDoc(doc(owner, 'clientPackages/live'), { balance: 4500, refundBillId: 'cx2' })));
+  await t('a cancelled bill cannot return more credit than it took', assertFails(refund('cx2', 4600)));
+  await t('cancelling a bill returns the credit it took', assertSucceeds(refund('cx2', 4500)));
   await t('a package cannot be deleted', assertFails(deleteDoc(doc(owner, 'clientPackages/live'))));
 }
 
@@ -489,7 +519,7 @@ console.log('Receptionist (rec1, branch br1)');
     const b = writeBatch(owner);
     b.update(doc(owner, 'bills/rb1/items/i1'), { calculatedCommission: 30 });
     b.set(doc(owner, 'commissionRecords/rbc1'), { employeeId: 'emp1', billId: 'rb1', amount: 30, status: 'PENDING' });
-    b.update(doc(owner, 'bills/rb1'), { settled: true, ...billExtra });
+    b.update(doc(owner, 'bills/rb1'), { settled: true, movedTargets: { t_emp1: 200 }, ...billExtra });
     return b.commit();
   };
   await t('owner cannot change amounts while settling', assertFails(settle({ finalAmount: 1 })));

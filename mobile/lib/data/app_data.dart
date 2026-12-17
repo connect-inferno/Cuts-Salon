@@ -46,6 +46,9 @@ class AppData {
   /// because screens read [bills]' length and oldest date to tell whether it
   /// covers a whole month. One paid off since loading stays here, as paid.
   final List<Bill> olderUnpaidBills;
+  /// Bills the owner cancelled, from the same page as [bills]. Only bill
+  /// history shows them; kept out of [bills] so no total can count one.
+  final List<Bill> cancelledBills;
   /// Settlement requests awaiting the owner. Counted, not listed: the
   /// documents load lazily when the queue is opened (see
   /// data/payment_requests_provider.dart), but the badge has to be right
@@ -70,6 +73,7 @@ class AppData {
     required this.inventory,
     required this.bills,
     this.olderUnpaidBills = const [],
+    this.cancelledBills = const [],
     this.pendingPaymentRequestCount = 0,
     required this.salesTargets,
     required this.commissions,
@@ -78,6 +82,10 @@ class AppData {
     required this.settings,
     this.clientPackages = const [],
   });
+
+  /// Bills loaded, cancelled ones included - what to compare with
+  /// SalonFirestore.billsPageSize to tell if every bill is here.
+  int get loadedBillCount => bills.length + cancelledBills.length;
 
   /// Every bill with money still owed, however old.
   List<Bill> get unpaidBills => [...bills, ...olderUnpaidBills].where((b) => !b.isFullyPaid).toList();
@@ -144,6 +152,7 @@ class AppData {
     List<InventoryItem>? inventory,
     List<Bill>? bills,
     List<Bill>? olderUnpaidBills,
+    List<Bill>? cancelledBills,
     int? pendingPaymentRequestCount,
     List<SalesTarget>? salesTargets,
     List<CommissionRecord>? commissions,
@@ -162,6 +171,7 @@ class AppData {
       inventory: inventory ?? this.inventory,
       bills: bills ?? this.bills,
       olderUnpaidBills: olderUnpaidBills ?? this.olderUnpaidBills,
+      cancelledBills: cancelledBills ?? this.cancelledBills,
       pendingPaymentRequestCount: pendingPaymentRequestCount ?? this.pendingPaymentRequestCount,
       salesTargets: salesTargets ?? this.salesTargets,
       commissions: commissions ?? this.commissions,

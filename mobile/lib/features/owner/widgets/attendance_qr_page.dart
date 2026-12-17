@@ -109,7 +109,7 @@ class _AttendanceQrPageState extends ConsumerState<AttendanceQrPage> {
       appBar: AppBar(
         title: Text([
           'Attendance',
-          ...branches.where((b) => b.id == _branchId).map((b) => b.name).take(1),
+          if (branches.length > 1) ...branches.where((b) => b.id == _branchId).map((b) => b.name).take(1),
         ].join(' · ')),
         backgroundColor: AppTheme.primaryDarker,
         foregroundColor: Colors.white,

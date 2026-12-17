@@ -130,12 +130,14 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   /// subcollection read per bill.
   void _watchNewBills() {
     final from = DateTime.now();
-    _live.add(_fs.watchBillsSince(from, branchId: _deskBranch).listen((incoming) async {
+    Future<void> onBills(List<FSBill> incoming) async {
       final current = state.value;
       if (current == null || incoming.isEmpty) return;
 
-      final known = {for (final b in current.bills) b.id};
-      final unseen = incoming.where((b) => !known.contains(b.id)).toList();
+      // A bill already here as live is news again once it's cancelled.
+      final cancelled = {for (final b in current.cancelledBills) b.id};
+      final known = {for (final b in current.bills) b.id, ...cancelled};
+      final unseen = incoming.where((b) => !(b.cancelled ? cancelled : known).contains(b.id)).toList();
       if (unseen.isEmpty) return;
 
       // Items and payments live in subcollections, so a bill arriving this
@@ -151,17 +153,24 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       // mean a local bill may have landed in the meantime.
       final latest = state.value;
       if (latest == null) return;
-      final stillKnown = {for (final b in latest.bills) b.id};
-      final toAdd = hydrated.where((b) => !stillKnown.contains(b.id)).toList();
-      if (toAdd.isEmpty) return;
+      final gone = {for (final b in latest.cancelledBills) b.id};
+      final nowCancelled = hydrated.where((b) => b.isCancelled && !gone.contains(b.id)).toList();
+      gone.addAll(nowCancelled.map((b) => b.id));
+      final stillKnown = {for (final b in latest.bills) b.id, ...gone};
+      final toAdd = hydrated.where((b) => !b.isCancelled && !stillKnown.contains(b.id)).toList();
+      if (toAdd.isEmpty && nowCancelled.isEmpty) return;
 
       state = AsyncData(latest.copyWith(
-        bills: [...toAdd, ...latest.bills]
+        bills: [...toAdd, ...latest.bills.where((b) => !gone.contains(b.id))]
           ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0))),
+        olderUnpaidBills: latest.olderUnpaidBills.where((b) => !gone.contains(b.id)).toList(),
+        cancelledBills: [...nowCancelled, ...latest.cancelledBills],
       ));
-    }, onError: (Object e) {
-      debugPrint('[Stylux] new-bills listener failed, list stays static: $e');
-    }));
+    }
+
+    void onError(Object e) => debugPrint('[Stylux] new-bills listener failed, list stays static: $e');
+    _live.add(_fs.watchBillsSince(from, branchId: _deskBranch).listen(onBills, onError: onError));
+    _live.add(_fs.watchBillsChangedSince(from, branchId: _deskBranch).listen(onBills, onError: onError));
   }
 
   /// Keeps the dashboard's today figures live off the rollup document.
@@ -335,8 +344,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     double? baseSalary,
     double serviceCommissionPct = 0,
     double productCommissionPct = 0,
-    required String email,
-    required String password,
+    /// The receptionist's login. A stylist has none: the front desk and the
+    /// owner bill, book and mark attendance for them.
+    String email = '',
+    String password = '',
     required String branchId,
     /// EMPLOYEE (a stylist) or RECEPTIONIST (the front desk).
     String role = 'EMPLOYEE',
@@ -348,6 +359,9 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // Checked here too: the login is created before the rules see the profile.
     if (auth.isReceptionist && (role != 'EMPLOYEE' || baseSalary != null)) {
       throw Exception('Only the salon owner can add a receptionist or set pay');
+    }
+    if (role == 'RECEPTIONIST' && (email.isEmpty || password.isEmpty)) {
+      throw Exception('A receptionist needs an email and password to sign in');
     }
     if (await _fs.isPhoneTaken(phone)) {
       throw Exception('An employee with this phone number already exists');
@@ -365,7 +379,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // SalonAuth.createEmployeeAccount) so the caller's own session here is
     // untouched; this client then writes the profile while still
     // authenticated as them, which is what firestore.rules requires.
-    final uid = await SalonAuth.createEmployeeAccount(ownerApp, email, password);
+    final uid = email.isEmpty ? _fs.newEmployeeId() : await SalonAuth.createEmployeeAccount(ownerApp, email, password);
     // `branch` above, not the loaded snapshot: it's the same name, fetched
     // fresh for the active-branch check, and reading it here means nothing
     // needs the pre-await snapshot (see the re-read note below).
@@ -795,8 +809,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   // needed until their profile is actually opened, and pulling it from the
   // capped `bills` list in AppData would silently miss older visits once a
   // salon has more than listBills()'s page size in total.
-  Future<List<Bill>> loadBillsForCustomer(String customerId) async {
-    final billsFS = await _fs.listBillsForCustomer(customerId, branchId: _deskBranch);
+  /// [withCancelled] only for the client's data export; every screen adds
+  /// these up.
+  Future<List<Bill>> loadBillsForCustomer(String customerId, {bool withCancelled = false}) async {
+    final billsFS = (await _fs.listBillsForCustomer(customerId, branchId: _deskBranch))
+        .where((b) => withCancelled || !b.cancelled)
+        .toList();
     // Items and payments are independent of each other, so they go out
     // together rather than one after the other.
     final itemsFuture = Future.wait(billsFS.map((b) => _fs.listBillItems(b.id)));
@@ -898,6 +916,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> priceNames = const [],
     List<String> branchIds = const [],
     Map<String, double> branchPrices = const {},
   }) async {
@@ -928,6 +947,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       'audience': audience,
       'priceVaries': priceVaries,
       'priceOptions': priceOptions,
+      'priceNames': priceNames,
       'branchIds': branchIds,
       'branchPrices': branchPrices,
     });
@@ -947,6 +967,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
                 audience: audience,
                 priceVaries: priceVaries,
                 priceOptions: priceOptions,
+                priceNames: priceNames,
                 branchIds: branchIds,
                 branchPrices: branchPrices,
               )
@@ -962,6 +983,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     String? audience,
     bool priceVaries = false,
     List<double> priceOptions = const [],
+    List<String> priceNames = const [],
     List<String> branchIds = const [],
     Map<String, double> branchPrices = const {},
   }) async {
@@ -985,6 +1007,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       audience: audience,
       priceVaries: priceVaries,
       priceOptions: priceOptions,
+      priceNames: priceNames,
       branchIds: branchIds,
       branchPrices: branchPrices,
     ));
@@ -1195,8 +1218,17 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     double packageCredit = 0,
     /// Why the discount was given. A receptionist must say.
     String? discountReason,
+    /// Owner only: the bill this one corrects, and why. It is cancelled
+    /// first, so its stock and package credit are free for this one.
+    Bill? replaces,
+    String? editReason,
   }) async {
     _requireBiller();
+    if (replaces != null) {
+      _requireOwner();
+      if ((editReason ?? '').trim().isEmpty) throw Exception('Say why the bill is being changed');
+      if (replaces.createdAt == null) throw Exception('This bill is still saving - try again in a moment');
+    }
     _requireMyBranch(branchId);
     final auth = ref.read(authControllerProvider);
     final current = state.value;
@@ -1241,7 +1273,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           throw Exception("$name isn't offered at ${current.branchById(branchId)?.name ?? 'this branch'}");
         }
         catalogPrice = match.first.price;
-        serviceName = billLineName(match.first, current.services);
+        serviceName = billLineName(match.first, current.services, price: item.unitPrice);
         categoryId = match.first.categoryId.isEmpty ? null : match.first.categoryId;
       } else {
         if (!current.inventory.any((i) => i.id == item.inventoryItemId)) throw Exception('Inventory item not found');
@@ -1251,8 +1283,15 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           final name = current.inventory.firstWhere((i) => i.id == item.inventoryItemId).name;
           throw Exception("$name isn't sold at ${current.branchById(branchId)?.name ?? 'this branch'}");
         }
-        if (match.first.stockCount < quantity) {
-          throw Exception('Insufficient stock for ${match.first.name} (have ${match.first.stockCount}, need $quantity)');
+        // What the bill being corrected took comes back first.
+        final returning = replaces == null || replaces.isCancelled || replaces.branchId != branchId
+            ? 0
+            : replaces.items
+                .where((i) => i.inventoryItemId == item.inventoryItemId)
+                .fold(0, (sum, i) => sum + i.quantity);
+        final available = match.first.stockCount + returning;
+        if (available < quantity) {
+          throw Exception('Insufficient stock for ${match.first.name} (have $available, need $quantity)');
         }
         catalogPrice = match.first.price;
         productName = match.first.name;
@@ -1291,7 +1330,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // WhatsApp come-back reminder (the reminder gets the credit).
     final customer = customerMatch.first;
     final reminderAt = customer.lastReminderAt;
-    final reminderReturn = reminderAt != null && DateTime.now().difference(reminderAt).inDays <= 30;
+    var reminderReturn = reminderAt != null && DateTime.now().difference(reminderAt).inDays <= 30;
+    var firstVisit = customer.visitCount == 0;
     // The come-back reminder's date when a service on this bill has its own
     // gap (the earliest wins); null leaves the client on the salon's general
     // gap. See functions/index.js runDailyMessages.
@@ -1299,9 +1339,25 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       for (final d in drafts)
         if (d.type == 'SERVICE') ...current.services.where((s) => s.id == d.serviceId),
     ]);
-    final reminderDueOn = ownGap == null ? null : reminderDueDate(DateTime.now(), ownGap);
+    final reminderDueOn = ownGap == null ? null : reminderDueDate(replaces?.createdAt ?? DateTime.now(), ownGap);
 
-    final createdFS = await _fs.createBill(
+    // Last, once everything above has passed. If saving the new bill then
+    // fails, submitting again carries on from here.
+    if (replaces != null) {
+      final was = await _fs.cancelBill(
+        billId: replaces.id,
+        reason: editReason!.trim(),
+        byId: auth.userId!,
+        byName: current.employeeNameForUserId(auth.userId!),
+        replacing: true,
+      );
+      if (replaces.customerId == customerId) {
+        firstVisit = was.firstVisit;
+        reminderReturn = was.reminderReturn;
+      }
+    }
+
+    final creating = _fs.createBill(
       customerId: customerId,
       customerName: customerMatch.first.name,
       branchId: branchId,
@@ -1316,15 +1372,40 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       amountPaidNow: amountPaidNow,
       packageCredit: packageCredit,
       packageIds: [
+        // The corrected bill's own packages first: one it had emptied isn't
+        // in the loaded list.
+        if (packageCredit > 0 && replaces?.customerId == customerId) ...replaces!.packageDraws.keys,
         if (packageCredit > 0)
           for (final p in usablePackages(current.clientPackages, customerId, DateTime.now())) p.id,
       ],
-      firstVisit: customer.visitCount == 0,
+      firstVisit: firstVisit,
       reminderReturn: reminderReturn,
       reminderDueOn: reminderDueOn,
       settleLater: atDesk,
       discountReason: discountReason?.trim(),
+      replaces: replaces == null
+          ? null
+          : (
+              id: replaces.id,
+              invoice: replaces.invoiceNumber,
+              at: replaces.createdAt!,
+              reason: editReason!.trim(),
+            ),
     );
+    final FSCreatedBill createdFS;
+    try {
+      createdFS = await creating;
+    } catch (e) {
+      if (replaces == null) rethrow;
+      throw Exception('The old bill is cancelled, but the corrected one did not save. Tap Save corrected bill again. ($e)');
+    }
+    if (replaces != null) {
+      // Two bills' worth of figures moved, maybe on a past day: reload
+      // rather than patch.
+      final saved = billFromFS(await _fs.getBill(createdFS.bill.id) ?? createdFS.bill, items: createdFS.items);
+      await refresh();
+      return saved;
+    }
     // A bill touches customer stats, stock, commissions and sales targets
     // (see createBill's transaction in salon_firestore.dart) - but the
     // transaction composes every one of those values itself, so all of them
@@ -1478,6 +1559,21 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     return created;
   }
 
+  /// Cancels a bill, with a reason. It stays in history with its number but
+  /// counts towards nothing - see SalonFirestore.cancelBill.
+  Future<void> cancelBill(String billId, String reason) async {
+    _requireOwner();
+    if (reason.trim().isEmpty) throw Exception('Say why the bill is being cancelled');
+    final uid = ref.read(authControllerProvider).userId!;
+    await _fs.cancelBill(
+      billId: billId,
+      reason: reason.trim(),
+      byId: uid,
+      byName: state.value?.employeeNameForUserId(uid) ?? '',
+    );
+    await refresh();
+  }
+
   /// Settles all or part of what's still owed on a bill. The bill is
   /// immutable, so this appends to its payments ledger and draws the
   /// client's outstanding balance down - see SalonFirestore.recordPayment.
@@ -1539,6 +1635,9 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
             createdAt: b.createdAt,
             items: b.items,
             packageAmount: b.packageAmount,
+            packageDraws: b.packageDraws,
+            replacesInvoice: b.replacesInvoice,
+            editReason: b.editReason,
           );
     state = AsyncData(latest.copyWith(
       bills: latest.bills.map(settle).toList(),

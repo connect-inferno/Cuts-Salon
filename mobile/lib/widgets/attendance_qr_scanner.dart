@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/attendance_qr.dart';
 import '../theme.dart';
+import 'app_page_route.dart';
 
 /// Opens the camera to scan the owner's attendance QR. Returns the scanned
 /// code, or null if the person backed out.
@@ -17,9 +18,8 @@ import '../theme.dart';
 /// just doesn't make cheating easy.)
 Future<AttendanceQrCode?> scanAttendanceQr(BuildContext context, {required String salonId, required bool clockingOut}) {
   return Navigator.of(context).push<AttendanceQrCode>(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _AttendanceQrScanner(salonId: salonId, clockingOut: clockingOut),
+    AppSlidePageRoute(
+      page: _AttendanceQrScanner(salonId: salonId, clockingOut: clockingOut),
     ),
   );
 }

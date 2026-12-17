@@ -9,6 +9,7 @@ import 'features/owner/owner_dashboard.dart';
 import 'features/employee/employee_dashboard.dart';
 import 'features/splash/splash_screen.dart';
 import 'widgets/app_page_route.dart';
+import 'widgets/pull_to_refresh.dart';
 
 /// The single route every stacked screen is pushed onto. One path rather
 /// than a route per screen because the pages carry their own state (a
@@ -129,7 +130,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         },
         pageBuilder: (context, state) => AppSlideTransitionPage<void>(
           key: state.pageKey,
-          child: state.extra as Widget,
+          // Pull down to refresh on every page, under its header.
+          child: PullToRefresh(edgeOffset: 72, child: state.extra as Widget),
         ),
       ),
     ],

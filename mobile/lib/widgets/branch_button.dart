@@ -1,7 +1,59 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../data/app_data_provider.dart';
+import '../data/models.dart';
 import '../theme.dart';
+import 'searchable_picker.dart';
+
+/// "Which branch?" for any page. Nothing at all in a salon with one branch
+/// (or none): there it is just the salon.
+class BranchFilter extends ConsumerWidget {
+  /// Null = all branches.
+  final String? value;
+  final String title;
+  final ValueChanged<String?> onChanged;
+  final bool allowAll;
+  final bool pill;
+
+  const BranchFilter({
+    super.key,
+    required this.value,
+    required this.title,
+    required this.onChanged,
+    this.allowAll = true,
+    this.pill = false,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final branches = ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+    if (branches.length < 2) return const SizedBox.shrink();
+    const all = '';
+    final names = {for (final b in branches) b.id: b.name};
+    final button = BranchButton(
+      label: names[value] ?? 'All branches',
+      tooltip: title,
+      pill: pill,
+      onTap: () async {
+        final picked = await showSearchablePicker<String>(
+          context: context,
+          title: title,
+          items: [if (allowAll) all, ...names.keys],
+          labelOf: (id) => names[id] ?? 'All branches',
+          selected: value ?? (allowAll ? all : null),
+          searchHint: 'Search branches',
+        );
+        if (picked != null) onChanged(names.containsKey(picked) ? picked : null);
+      },
+    );
+    // A pill stands on its own line in a page; a header button doesn't.
+    return pill
+        ? Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 12), child: button))
+        : button;
+  }
+}
 
 /// The branch switch in a page header (Billing, Services): the chosen
 /// branch's name and a caret. Shown only to a salon with several branches.

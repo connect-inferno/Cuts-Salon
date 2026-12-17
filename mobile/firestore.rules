@@ -299,6 +299,20 @@ service cloud.firestore {
                     && request.resource.data.balance >= 0
                     && request.resource.data.balance < resource.data.balance
                     && request.time < resource.data.expiresAt;
+      // The one way credit goes back: the owner cancels a bill that spent it
+      // (refundBillId), in the same write, for no more than it took.
+      allow update: if isOwner()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'refundBillId'])
+                    && request.resource.data.balance > resource.data.balance
+                    && request.resource.data.balance <= resource.data.creditValue
+                    && refundsCancelledBill();
+      function refundsCancelledBill() {
+        let id = request.resource.data.refundBillId;
+        let before = get(/databases/$(database)/documents/bills/$(id)).data;
+        return before.get('status', '') != 'CANCELLED'
+          && getAfter(/databases/$(database)/documents/bills/$(id)).data.get('status', '') == 'CANCELLED'
+          && request.resource.data.balance - resource.data.balance <= before.packageDraws[packageId] + 0.01;
+      }
       allow delete: if false;
     }
 
@@ -356,11 +370,28 @@ service cloud.firestore {
                     && request.resource.data.createdBy == request.auth.uid
                     && request.resource.data.settled == false
                     && request.resource.data.createdAt == request.time;
-      // The owner's app finishing it: settled false -> true, nothing else.
+      // The owner's app finishing it: settled false -> true, and which sales
+      // targets it moved (cancelling needs that); nothing else.
       allow update: if isOwner()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settled'])
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settled', 'movedTargets'])
                     && resource.data.get('settled', true) == false
                     && request.resource.data.settled == true;
+      // The owner cancelling it, once, with a reason
+      // (SalonFirestore.cancelBill). The bill stays, with its number and
+      // amounts; only these marks are added. "Editing" a bill is this plus a
+      // new, corrected bill, so no amount here ever changes.
+      allow update: if isOwner()
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'cancelReason', 'cancelledAt', 'cancelledBy', 'cancelledByName', 'changedAt', 'settled'])
+                    && resource.data.get('status', '') != 'CANCELLED'
+                    && request.resource.data.status == 'CANCELLED'
+                    && request.resource.data.cancelReason is string
+                    && request.resource.data.cancelReason.trim().size() > 0
+                    && request.resource.data.cancelReason.size() <= 500
+                    && request.resource.data.cancelledBy == request.auth.uid
+                    && request.resource.data.cancelledAt == request.time
+                    && request.resource.data.changedAt == request.time
+                    && request.resource.data.get('settled', true) == true;
       allow delete: if false;
 
       match /items/{itemId} {

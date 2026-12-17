@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/text_case.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
@@ -194,7 +193,6 @@ class OwnerProfileView extends ConsumerWidget {
           }
 
           return AppDialog(
-            icon: PhosphorIconsRegular.userCircle,
             title: 'Edit your details',
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -228,7 +226,6 @@ class OwnerProfileView extends ConsumerWidget {
             actions: AppDialogActions(
               submitLabel: 'Save',
               submitting: saving,
-              onCancel: () => Navigator.pop(ctx),
               onSubmit: save,
             ),
           );

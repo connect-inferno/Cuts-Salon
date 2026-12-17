@@ -85,6 +85,9 @@ class _Stub extends AppDataNotifier {
   _Stub(this._data);
   final AppData _data;
   List<BillItemInput>? billed;
+  Bill? replaced;
+  String? method;
+  double? discount, credit;
 
   @override
   Future<AppData> build() async => _data;
@@ -99,8 +102,14 @@ class _Stub extends AppDataNotifier {
     double? amountPaidNow,
     double packageCredit = 0,
     String? discountReason,
+    Bill? replaces,
+    String? editReason,
   }) async {
     billed = items;
+    replaced = replaces;
+    method = paymentMethod;
+    discount = discountAmount;
+    credit = packageCredit;
     throw Exception('stub: not saved');
   }
 }
@@ -120,7 +129,7 @@ EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
     );
 
 Future<void> _pump(WidgetTester tester, AppData data,
-    {Size size = const Size(390, 844), String? client, Appointment? appointment, _Stub? stub}) async {
+    {Size size = const Size(390, 844), String? client, Appointment? appointment, _Stub? stub, Bill? editing}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -132,7 +141,12 @@ Future<void> _pump(WidgetTester tester, AppData data,
           routes: [
             GoRoute(
               path: '/',
-              builder: (_, __) => Scaffold(body: OwnerBillingTab(preselectedCustomerId: client, appointment: appointment)),
+              builder: (_, __) => Scaffold(body: OwnerBillingTab(
+                preselectedCustomerId: client,
+                appointment: appointment,
+                editing: editing,
+                editReason: 'Wrong service',
+              )),
             ),
             // pushAppRoute's stacked page.
             GoRoute(path: '/page', builder: (_, state) => state.extra as Widget),
@@ -242,6 +256,33 @@ void main() {
       await tester.tap(find.text('Create bill').last);
       await tester.pumpAndSettle();
       expect({for (final i in stub.billed!) i.serviceId ?? i.inventoryItemId: i.employeeId}, {'1': 'e1', '3': 'e2', 'p': 'e2'});
+    });
+
+    testWidgets('editing a bill opens it as it was charged and saves a corrected one', (tester) async {
+      final data = _data(moreStaff: [_stylist('e2', 'Meena')]);
+      final stub = _Stub(data);
+      BillItem line(String id, String staff, double price) => BillItem(
+            id: 'l$id', type: 'SERVICE', serviceId: id, serviceName: 'S$id', quantity: 1, unitPrice: price,
+            discountAmount: 0, employeeId: staff, calculatedCommission: 0);
+      final bill = Bill(
+        id: 'old', invoiceNumber: 'INV-0007', customerId: 'c1', branchId: 'b1', subTotal: 550, discountAmount: 50,
+        taxAmount: 0, finalAmount: 500, paymentMethod: 'CASH', amountPaid: 500, packageAmount: 200,
+        status: 'COMPLETED', createdAt: DateTime(2026, 12, 10, 15),
+        // Service 9 is no longer on the menu.
+        items: [line('1', 'e1', 250), line('3', 'e2', 300), line('9', 'e1', 10)],
+      );
+      await _pump(tester, data, stub: stub, editing: bill);
+      expect(find.textContaining('Saving cancels INV-0007'), findsOneWidget);
+      expect(find.textContaining('left out: S9'), findsOneWidget);
+      // The package it had emptied isn't in the list, but its credit returns.
+      expect(find.text('From the bill you are changing'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Save corrected bill'));
+      await tester.tap(find.text('Save corrected bill'));
+      await tester.pumpAndSettle();
+      expect(stub.replaced?.id, 'old');
+      expect({for (final i in stub.billed!) i.serviceId: (i.employeeId, i.unitPrice)}, {'1': ('e1', 250.0), '3': ('e2', null)});
+      expect((stub.method, stub.discount, stub.credit), ('CASH', 50.0, 200.0));
     });
 
     testWidgets('one service has no per-line stylist', (tester) async {
@@ -585,7 +626,7 @@ void main() {
       await tester.tap(find.byTooltip('Change price of Hair Gel for this bill'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Price (₹)'), '200');
-      await tester.tap(find.text('Save'));
+      await tester.tap(find.text('Save price'));
       await tester.pumpAndSettle();
       expect(find.text("Usually ₹250 - Client's rate"), findsOneWidget);
       expect(find.text('× ₹200'), findsOneWidget);
@@ -626,12 +667,34 @@ void main() {
       expect(find.text('₹3,400'), findsWidgets);
     });
 
+    testWidgets('a named price is tapped by its name and shows on the line', (tester) async {
+      final colour = SalonService(
+        id: 'h',
+        name: 'Hair Colour',
+        price: 2000,
+        categoryId: 'c',
+        categoryName: 'Colour',
+        priceVaries: true,
+        priceOptions: const [2000, 3000],
+        priceNames: const ['Shoulder length', 'Waist length'],
+      );
+      await _pump(tester, _data(services: [colour]));
+      await _openPicker(tester);
+      await tester.tap(find.text('Hair Colour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Waist length'));
+      await tester.pumpAndSettle();
+      await _done(tester);
+      expect(find.text('Waist length'), findsOneWidget);
+      expect(find.text('₹3,000'), findsWidgets);
+    });
+
     testWidgets('backing out leaves the service off the bill', (tester) async {
       await _pump(tester, _data(services: [tiers]));
       await _openPicker(tester);
       await tester.tap(find.text('O3+'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Done'), findsOneWidget);
     });
@@ -641,7 +704,7 @@ void main() {
       await _openPicker(tester);
       await tester.tap(find.text('O3+'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Price for this client (₹)'), '3650');
+      await tester.enterText(find.widgetWithText(TextField, 'Other price (₹)'), '3650');
       await tester.tap(find.widgetWithText(ElevatedButton, 'Add'));
       await tester.pumpAndSettle();
       expect(find.text('₹3,650'), findsWidgets);
@@ -808,15 +871,38 @@ void main() {
     await _openPicker(tester);
     await tester.tap(find.byTooltip('Add a new service to the menu'));
     await tester.pumpAndSettle();
-    expect(find.text('Add Service'), findsWidgets);
-    expect(find.text('Both'), findsOneWidget);
-    final category = find.ancestor(of: find.text('Category *'), matching: find.byType(InputDecorator)).first;
+    expect(find.text('Add service'), findsWidgets);
+    // Saving an empty form says what's missing, at each field.
+    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add service'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Add service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the service name'), findsOneWidget);
+    expect(find.text('Enter the price'), findsOneWidget);
+    expect(find.text('Type a category'), findsOneWidget);
+    // Only this salon's own categories are offered, and a tap fills the box.
+    expect(find.widgetWithText(ActionChip, 'Threading'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Pedicure'), findsNothing);
+    final category = find.byKey(const Key('serviceCategory'));
     await tester.ensureVisible(category);
+    await tester.enterText(category, 'thr');
     await tester.pumpAndSettle();
-    await tester.tap(category);
+    expect(find.widgetWithText(ActionChip, 'Facial'), findsNothing);
+    await tester.tap(find.widgetWithText(ActionChip, 'Threading'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose a category'), findsOneWidget);
-    expect(find.text('New category'), findsOneWidget);
+    expect(tester.widget<TextField>(category).controller!.text, 'Threading');
+    expect(find.text('Both'), findsOneWidget);
+    // One price can become several, each with a name - and back again.
+    await tester.ensureVisible(find.text('Different prices, e.g. by hair length'));
+    await tester.tap(find.text('Different prices, e.g. by hair length'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a price on every line'), findsOneWidget);
+    expect(find.byTooltip('Remove this price'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Remove this price').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove this price'));
+    await tester.pumpAndSettle();
+    expect(find.text('Price (₹) *'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('saving a split', () {

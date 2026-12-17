@@ -2336,7 +2336,9 @@ class _StockSection extends StatelessWidget {
                   Builder(builder: (context) {
                     final p = lowItems[i];
                     final critical = p.item.stockCount <= 1;
-                    final branch = p.item.branchIds.length == 1
+                    final branch = branchNames.length < 2
+                        ? null
+                        : p.item.branchIds.length == 1
                         ? branchNames[p.item.branchIds.first]
                         : p.item.branchStock.entries
                             .where((e) => e.value <= p.item.minAlertThreshold)

@@ -99,9 +99,6 @@ void _confirmLogout(BuildContext context, WidgetRef ref) {
   showDialog(
     context: context,
     builder: (ctx) => AppDialog(
-      icon: PhosphorIconsRegular.signOut,
-      iconColor: AppTheme.accentRed,
-      iconBackground: AppTheme.accentRedBg,
       title: 'Log out?',
       child: const Text(
         'You will need your email and password to sign in again.',
@@ -110,7 +107,6 @@ void _confirmLogout(BuildContext context, WidgetRef ref) {
       actions: AppDialogActions(
         submitLabel: 'Log out',
         submitColor: AppTheme.accentRed,
-        onCancel: () => Navigator.pop(ctx),
         onSubmit: () {
           Navigator.pop(ctx);
           Navigator.of(context).popUntil((r) => r.isFirst);
@@ -144,7 +140,6 @@ void showChangePasswordDialog(BuildContext context, WidgetRef ref) {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
-        icon: PhosphorIconsRegular.lockKey,
         title: 'Change password',
         subtitle: 'At least 8 characters',
         child: Column(
@@ -155,21 +150,21 @@ void showChangePasswordDialog(BuildContext context, WidgetRef ref) {
               controller: current,
               obscureText: true,
               autofillHints: const [AutofillHints.password],
-              decoration: appDialogFieldDecoration(label: 'Current password', icon: PhosphorIconsRegular.lockKey),
+              decoration: appDialogFieldDecoration(label: 'Current password',),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: next,
               obscureText: true,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: appDialogFieldDecoration(label: 'New password', icon: PhosphorIconsRegular.lockSimple),
+              decoration: appDialogFieldDecoration(label: 'New password',),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: again,
               obscureText: true,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: appDialogFieldDecoration(label: 'New password again', icon: PhosphorIconsRegular.lockSimple),
+              decoration: appDialogFieldDecoration(label: 'New password again',),
             ),
             if (error != null) ...[
               const SizedBox(height: 10),
@@ -191,7 +186,6 @@ void showChangePasswordDialog(BuildContext context, WidgetRef ref) {
         actions: AppDialogActions(
           submitLabel: 'Save password',
           submitting: submitting,
-          onCancel: () => Navigator.pop(ctx),
           onSubmit: () async {
             // Errors show inside the dialog - a snackbar lands behind it.
             if (current.text.isEmpty) {
@@ -248,7 +242,6 @@ void confirmSendMyResetEmail(BuildContext context, WidgetRef ref) {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
-        icon: PhosphorIconsRegular.envelopeSimple,
         title: 'Email a reset link?',
         child: Text(
           "We'll send a link to $email. Open it to choose a new password, then sign in with that. "
@@ -258,7 +251,6 @@ void confirmSendMyResetEmail(BuildContext context, WidgetRef ref) {
         actions: AppDialogActions(
           submitLabel: 'Send link',
           submitting: sending,
-          onCancel: () => Navigator.pop(ctx),
           onSubmit: () async {
             setDialogState(() => sending = true);
             try {

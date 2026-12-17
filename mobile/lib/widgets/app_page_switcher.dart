@@ -148,7 +148,8 @@ class _SpatialTabViewState extends State<SpatialTabView> with SingleTickerProvid
 
             Widget child = TickerMode(
               enabled: isIncoming,
-              child: widget.children[i],
+              // Drawn once and moved as a picture while the tabs slide.
+              child: RepaintBoundary(child: widget.children[i]),
             );
 
             if (!active) {

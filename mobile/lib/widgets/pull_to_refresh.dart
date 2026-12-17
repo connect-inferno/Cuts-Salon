@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/app_data_provider.dart';
+import '../data/expenses_provider.dart';
+import '../data/insights_provider.dart';
+import '../data/payment_requests_provider.dart';
+import '../data/salary_provider.dart';
 import '../theme.dart';
 
 /// Swipe down from the top of a main tab to reload the salon's data.
 ///
-/// Wraps each bottom-bar tab (owner and staff). Every page under it can be
+/// Wraps each bottom-bar tab (owner and staff) and, in router.dart, every
+/// page opened over them. Every page under it can be
 /// pulled even when its content is shorter than the screen - a nearly
 /// empty list is exactly when someone pulls to see if anything new came
 /// in - so scroll views without their own physics get always-scrollable
@@ -18,14 +23,27 @@ class PullToRefresh extends ConsumerWidget {
   /// their own.
   final Future<void> Function()? onRefresh;
 
-  const PullToRefresh({super.key, required this.child, this.onRefresh});
+  /// How far down the spinner starts: past a page's own header.
+  final double edgeOffset;
+
+  const PullToRefresh({super.key, required this.child, this.onRefresh, this.edgeOffset = 0});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return RefreshIndicator(
       color: AppTheme.primaryBlue,
       backgroundColor: Colors.white,
-      onRefresh: onRefresh ?? () => ref.read(appDataProvider.notifier).refresh(),
+      edgeOffset: edgeOffset == 0 ? 0 : edgeOffset + MediaQuery.paddingOf(context).top,
+      onRefresh: onRefresh ??
+          () {
+            // Loaded by their own pages (Reports, Expenses, Payroll, the bell):
+            // only one that is open reloads now, the rest when next opened.
+            ref.invalidate(insightsProvider);
+            ref.invalidate(expensesProvider);
+            ref.invalidate(salaryRecordsProvider);
+            ref.invalidate(paymentRequestsProvider);
+            return ref.read(appDataProvider.notifier).refresh();
+          },
       // Any vertical scroll in the page, not only the outermost one - some
       // tabs nest their list one level down.
       notificationPredicate: (n) => n.metrics.axis == Axis.vertical,

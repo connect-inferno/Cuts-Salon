@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -162,40 +163,36 @@ Future<double?> askServicePrice(BuildContext context, SalonService svc) {
         if (value > 0) Navigator.pop(ctx, value);
       }
 
-      return AlertDialog(
+      return AppDialog(
         // With its category: "O3+" alone doesn't say which O3+.
-        title: Text(svc.categoryName == null ? svc.name : '${svc.name} (${svc.categoryName})'),
-        content: Column(
+        title: svc.categoryName == null ? svc.name : '${svc.name} (${svc.categoryName})',
+        subtitle: svc.priceOptions.isEmpty ? 'Type the price for this client' : 'Pick a price, or type one',
+        actions: AppDialogActions(submitLabel: 'Add', onSubmit: done),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (svc.priceOptions.isNotEmpty) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in svc.priceOptions)
-                    ActionChip(
-                      label: Text(formatInr(option)),
-                      onPressed: () => Navigator.pop(ctx, option),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-            ],
+            for (final (i, option) in svc.priceOptions.indexed)
+              Builder(builder: (_) {
+                final name = i < svc.priceNames.length ? svc.priceNames[i] : '';
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(name.isEmpty ? formatInr(option) : name),
+                  trailing: name.isEmpty ? null : Text(formatInr(option), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  shape: const Border(bottom: BorderSide(color: AppTheme.borderSubtle)),
+                  onTap: () => Navigator.pop(ctx, option),
+                );
+              }),
+            if (svc.priceOptions.isNotEmpty) const SizedBox(height: 14),
             TextField(
               controller: controller,
               autofocus: svc.priceOptions.isEmpty,
               keyboardType: TextInputType.number,
               onSubmitted: (_) => done(),
-              decoration: const InputDecoration(labelText: 'Price for this client (₹)'),
+              decoration: InputDecoration(labelText: svc.priceOptions.isEmpty ? 'Price (₹)' : 'Other price (₹)'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(onPressed: done, child: const Text('Add')),
-        ],
       );
     },
   );
@@ -318,7 +315,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                   icon: PhosphorIconsBold.plus,
                   label: 'New',
                   tooltip: 'Add a new service to the menu',
-                  onTap: () => showAddServiceDialog(context, ref, state.categories, audience: _audience),
+                  onTap: () => showAddServiceDialog(context, ref, audience: _audience),
                 ),
             ],
           ),

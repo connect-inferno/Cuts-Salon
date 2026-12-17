@@ -275,6 +275,15 @@ class _InstallAppCardState extends State<InstallAppCard> {
     );
   }
 
+  // Small to look at; the padded tap target keeps it easy to press.
+  static const _small = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(Size(0, 34)),
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 6)),
+    shape: WidgetStatePropertyAll(StadiumBorder()),
+    visualDensity: VisualDensity.standard,
+    tapTargetSize: MaterialTapTargetSize.padded,
+  );
+
   @override
   Widget build(BuildContext context) {
     if (!_show) return const SizedBox.shrink();
@@ -307,11 +316,16 @@ class _InstallAppCardState extends State<InstallAppCard> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: _dismiss, child: const Text('Not now')),
+                TextButton(
+                  onPressed: _dismiss,
+                  style: _small,
+                  child: const Text('Not now', style: TextStyle(fontSize: 13)),
+                ),
                 const SizedBox(width: 4),
                 FilledButton(
                   onPressed: _add,
-                  child: Text(_how == InstallHow.prompt ? 'Add' : 'Show me how'),
+                  style: _small,
+                  child: Text(_how == InstallHow.prompt ? 'Add' : 'Show me how', style: const TextStyle(fontSize: 13)),
                 ),
               ],
             ),

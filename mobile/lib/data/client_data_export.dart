@@ -45,7 +45,7 @@ List<List<Object?>> clientDataRows(
           i.quantity,
           money(i.unitPrice),
           money(b.finalAmount),
-          paymentMethodLabel(b.paymentMethod),
+          b.isCancelled ? 'Cancelled' : paymentMethodLabel(b.paymentMethod),
         ],
     if (packages.isNotEmpty) ...[
       [],
