@@ -464,10 +464,8 @@ fills in ~10 days, so anything summed from them under-reports.
     device re-read Reports' past months once.
   - **A new effect added to `createBill` / `_writeBillEffects` must also be
     reversed in `cancelBill`.**
-  - Rules and the index are on `test-salon-ee06a` only (2026-12-17, 273
-    rules tests passed first). Additive: run
-    `scripts/deploy-salons.sh rules` before merging, or the owner's app
-    can't cancel bills or finish front-desk bills.
+  - Rules and the index are on every salon (2026-12-17, 273 rules tests
+    passed first). Additive, so the app already on Vercel keeps working.
 - **Split / later payment** (New Bill, the third payment choice; stored
   method `PENDING` when nothing is paid): "Cash" and "UPI" boxes for what
   is paid now, the rest owed. Saved as the bigger part on the bill itself
