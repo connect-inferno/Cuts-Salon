@@ -311,6 +311,10 @@ fills in ~10 days, so anything summed from them under-reports.
   plans) straight into Firestore on 2026-11-13, at the owner's request.
   Brand prices (L'Oreal / Schwarzkopf) are separate services; "(Starting)"
   ladies' prices are `priceVaries` with that price as the lowest.
+  `lavish-look-23bda` was empty and got its printed menu
+  (`assets/menus/lavish-look.json`: 123 services, 25 categories, no
+  package plans) straight into Firestore on 2026-12-17, at the owner's
+  request.
 - **Services page** (Menu > Services, `OwnerInventoryTab`) has the same shape
   as the pick screen and shares its `MenuRail`: All / Gents / Ladies, search,
   then categories down the left. Rows are plain: name, price, tap to edit.
@@ -678,8 +682,8 @@ indexes. Bill items and payments are still readable by any active staff.
 
 ## Onboarding a new salon
 
-**Current status: three provisioned projects - `cuts-salon`, `instyle-salon`
-(onboarded 2026-10-05) and `test-salon-ee06a` (a test salon added 2026-10-14
+**Current status: four provisioned projects - `cuts-salon`, `instyle-salon`
+(onboarded 2026-10-05), `lavish-look-23bda` (project set up 2026-12-17) and `test-salon-ee06a` (a test salon added 2026-10-14
 for trying the WhatsApp Business API).** Consequences: every per-project
 deploy (rules, indexes) has to be run against ALL of them, and it is easy to ship a
 change that silently works only on the salon you happened to test. The login

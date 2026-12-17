@@ -91,6 +91,24 @@ const List<SalonFirebaseConfig> salonFirebaseConfigs = [
       storageBucket: 'test-salon-ee06a.firebasestorage.app',
     ),
   ),
+  SalonFirebaseConfig(
+    salonId: 'lavish-look-23bda',
+    options: FirebaseOptions(
+      apiKey: 'AIzaSyA1Fk3n8BECeUUnigKSYAvkxG4ADhmiTWk',
+      authDomain: 'lavish-look-23bda.firebaseapp.com',
+      projectId: 'lavish-look-23bda',
+      storageBucket: 'lavish-look-23bda.firebasestorage.app',
+      messagingSenderId: '777517429554',
+      appId: '1:777517429554:web:9ba244d72b6ec1accf1d2b',
+    ),
+    androidOptions: FirebaseOptions(
+      apiKey: 'AIzaSyDPYTMgCZECPsWvanZH4pgnsrXjGcBUX7w',
+      appId: '1:777517429554:android:35792d8f9a445782cf1d2b',
+      messagingSenderId: '777517429554',
+      projectId: 'lavish-look-23bda',
+      storageBucket: 'lavish-look-23bda.firebasestorage.app',
+    ),
+  ),
 ];
 
 SalonFirebaseConfig? configForSalonId(String salonId) {
