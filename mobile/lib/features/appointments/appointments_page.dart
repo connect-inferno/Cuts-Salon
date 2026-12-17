@@ -11,6 +11,7 @@ import '../../data/client_search.dart';
 import '../../data/models.dart';
 import '../../data/service_menu.dart';
 import '../../data/text_case.dart';
+import '../../data/whatsapp_messages.dart';
 import '../../router.dart' show pushAppRoute;
 import '../../theme.dart';
 import '../../widgets/add_customer_page.dart';
@@ -20,6 +21,7 @@ import '../../widgets/app_sub_page.dart';
 import '../../widgets/ds.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/searchable_picker.dart';
+import '../../widgets/whatsapp_send.dart';
 import '../auth/auth_provider.dart';
 import '../owner/widgets/service_picker_page.dart';
 
@@ -60,10 +62,13 @@ List<Appointment> _visible(WidgetRef ref) {
   return auth.isReceptionist ? all.where((a) => a.branchId == auth.branchId).toList() : all;
 }
 
-/// Today's bookings still to come, for the front desk's Home.
-int bookingsLeftToday(WidgetRef ref) {
+/// Today's bookings not yet billed or cancelled, for the front desk's Home,
+/// and how many of them are already past their time (the client may not
+/// have come) - those need billing or cancelling.
+({int open, int missed}) openBookingsToday(WidgetRef ref) {
   final now = DateTime.now();
-  return appointmentsOn(_visible(ref), dayOf(now)).where((a) => a.isBooked).length;
+  final open = appointmentsOn(_visible(ref), dayOf(now)).where((a) => a.isBooked).toList();
+  return (open: open.length, missed: open.where((a) => a.startAt.isBefore(now)).length);
 }
 
 // ─── The page ─────────────────────────────────────────────────────────────
@@ -605,6 +610,22 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
                       ],
                     ),
                   ),
+                  if (live.isBooked && client != null && whatsappNumberOk(client.phone))
+                    IconButton(
+                      tooltip: 'Send booking on WhatsApp',
+                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: AppTheme.primaryBlue),
+                      onPressed: () => sendWhatsApp(
+                        ScaffoldMessenger.of(sheet),
+                        client.phone,
+                        bookingText(
+                          name: client.name,
+                          startAt: live.startAt,
+                          services: live.serviceNames,
+                          now: DateTime.now(),
+                          salon: s?.settings?.salonName,
+                        ),
+                      ),
+                    ),
                   if (!live.isBooked)
                     DsPill(
                       live.status == kAppointmentCancelled ? 'Cancelled' : 'Done',
@@ -924,11 +945,30 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
       await saveAppointment(ref, a);
       if (!mounted) return;
       Navigator.pop(context);
+      final client = _client(s, a.customerId);
       messenger.showSnackBar(SnackBar(
         content: Text(widget.editing != null
             ? 'Appointment updated.'
             : 'Booked ${_clientName(s, a.customerId)} for ${_sentenceDay(a.startAt)}, ${appointmentTime(a.startAt)}.'),
         backgroundColor: AppTheme.accentGreen,
+        // One tap to tell the client, from this phone's WhatsApp.
+        action: client == null || !whatsappNumberOk(client.phone)
+            ? null
+            : SnackBarAction(
+                label: 'WhatsApp',
+                textColor: Colors.white,
+                onPressed: () => sendWhatsApp(
+                  messenger,
+                  client.phone,
+                  bookingText(
+                    name: client.name,
+                    startAt: a.startAt,
+                    services: a.serviceNames,
+                    now: DateTime.now(),
+                    salon: s.settings?.salonName,
+                  ),
+                ),
+              ),
       ));
     } catch (e) {
       if (mounted) setState(() => _saving = false);
