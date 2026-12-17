@@ -108,10 +108,7 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
       builder: (ctx) => AppDialog(
         title: 'Remove ${kind.title}?',
         subtitle: 'It will no longer show from the Home screen. You can add it again any time.',
-        icon: PhosphorIconsRegular.trash,
-        iconColor: AppTheme.accentRed,
         actions: AppDialogActions(
-          onCancel: () => Navigator.pop(ctx, false),
           submitLabel: 'Remove',
           submitColor: AppTheme.accentRed,
           onSubmit: () => Navigator.pop(ctx, true),

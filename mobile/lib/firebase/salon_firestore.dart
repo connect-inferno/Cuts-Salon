@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import '../data/staff_advance.dart';
 import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,7 +9,7 @@ import '../data/branch_menu.dart';
 import '../data/attendance_shift.dart';
 import '../data/bill_math.dart';
 import '../data/insights.dart' show RollupLine, billRollupFields, nestRollupFields, monthKey;
-import '../data/models.dart' show ServiceCategory, kErasedClientName;
+import '../data/models.dart' show ServiceCategory, kBillCancelled, kErasedClientName;
 import '../data/client_package.dart';
 import '../data/service_menu.dart' show MenuEntry, audiencesOverlap;
 import 'firestore_models.dart';
@@ -557,6 +558,7 @@ class SalonFirestore {
       audience: service.audience,
       priceVaries: service.priceVaries,
       priceOptions: service.priceOptions,
+      priceNames: service.priceNames,
       branchIds: service.branchIds,
       branchPrices: service.branchPrices,
     );
@@ -710,10 +712,14 @@ class SalonFirestore {
     bool settleLater = false,
     /// Why the discount was given; asked of a receptionist.
     String? discountReason,
+    /// The cancelled bill this one corrects. It keeps that bill's date, so
+    /// the day's and month's figures stay where the work was done.
+    ({String id, String invoice, DateTime at, String reason})? replaces,
   }) async {
     if (items.isEmpty) throw Exception('A bill must have at least one item');
     final billRef = db.collection('bills').doc();
     final now = DateTime.now();
+    final at = replaces?.at ?? now;
     final itemRefs = [for (final _ in items) billRef.collection('items').doc()];
     final targetDocsByEmployee = settleLater
         ? const <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{}
@@ -733,7 +739,7 @@ class SalonFirestore {
       final counterSnap = await tx.get(counterRef);
       // For _writeBillEffects' liveSince stamp. Not for a receptionist's
       // bill: she can't read it, and the owner's app reads it when settling.
-      final monthSnap = settleLater ? null : await tx.get(db.collection('monthlyStats').doc(monthKey(now)));
+      final monthSnap = settleLater ? null : await tx.get(db.collection('monthlyStats').doc(monthKey(at)));
       final invoiceSeq = ((counterSnap.data()?['last'] as num?)?.toInt() ?? 0) + 1;
       final freshTargets = <String, DocumentSnapshot<Map<String, dynamic>>>{};
       for (final docs in targetDocsByEmployee.values) {
@@ -742,11 +748,17 @@ class SalonFirestore {
         }
       }
       final packages = <ClientPackage>[];
-      for (final id in packageIds) {
+      for (final id in packageIds.toSet()) {
         final snap = await tx.get(db.collection('clientPackages').doc(id));
         if (!snap.exists) continue;
         final package = clientPackageFromDoc(snap);
         if (package.isUsableAt(now)) packages.add(package);
+      }
+      // A corrected old bill must not move a later visit's date back.
+      var latestVisit = true;
+      if (replaces != null) {
+        final last = (await tx.get(db.collection('customers').doc(customerId))).data()?['lastVisitAt'];
+        latestVisit = last is! Timestamp || !last.toDate().isAfter(at);
       }
 
       // ---- COMPUTE ----
@@ -812,12 +824,48 @@ class SalonFirestore {
         createdBy: createdBy,
         packageAmount: credit,
         packageDraws: packageDraws,
+        replacesId: replaces?.id,
+        replacesInvoice: replaces?.invoice,
+        editReason: replaces?.reason,
       );
+      if (replaces != null) _stampPastMonth(tx, at);
+      final effects = monthSnap == null
+          ? (commissions: const <FSCommissionRecord>[], updatedTargets: const <String, FSSalesTarget>{}, movedTargets: const <String, double>{})
+          : _writeBillEffects(
+              tx,
+              at: at,
+              monthSnap: monthSnap,
+              billId: billRef.id,
+              customerId: customerId,
+              branchId: branchId,
+              billMethod: billMethod,
+              finalAmount: finalAmount,
+              discountAmount: discountAmount,
+              taxAmount: taxAmount,
+              credit: credit,
+              packageBonus: packageBonus,
+              amountDue: amountDue,
+              tillPaid: tillPaid,
+              firstVisit: firstVisit,
+              reminderReturn: reminderReturn,
+              items: items,
+              itemIds: [for (final r in itemRefs) r.id],
+              targetDocsByEmployee: targetDocsByEmployee,
+              freshTargets: freshTargets,
+            );
       tx.set(billRef, {
         ...bill.toFirestore(isCreate: true),
+        if (replaces != null) ...{
+          'createdAt': Timestamp.fromDate(at),
+          // Dated in the past, so other devices find it by this instead.
+          'changedAt': FieldValue.serverTimestamp(),
+        },
         if (discountReason != null && discountReason.isNotEmpty) 'discountReason': discountReason,
-        // What settling needs to know that the bill doesn't otherwise say.
-        if (settleLater) ...{'settled': false, 'firstVisit': firstVisit, 'reminderReturn': reminderReturn},
+        // What settling and cancelling need that the bill doesn't otherwise say.
+        if (settleLater) 'settled': false,
+        'firstVisit': firstVisit,
+        'reminderReturn': reminderReturn,
+        if (effects.movedTargets.isNotEmpty) 'movedTargets': effects.movedTargets,
       });
       for (final p in packages) {
         final draw = packageDraws[p.id];
@@ -835,9 +883,11 @@ class SalonFirestore {
         // still owed is tracked separately below.
         'totalSpent': FieldValue.increment(finalAmount),
         if (amountDue > 0) 'outstandingBalance': FieldValue.increment(amountDue),
-        'lastVisitAt': FieldValue.serverTimestamp(),
+        if (latestVisit) ...{
+          'lastVisitAt': replaces == null ? FieldValue.serverTimestamp() : Timestamp.fromDate(at),
+          'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
+        },
         if (reminderReturn) 'lastReminderAt': FieldValue.delete(),
-        'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
       }));
 
       for (var i = 0; i < items.length; i++) {
@@ -858,6 +908,7 @@ class SalonFirestore {
         );
         tx.set(itemRefs[i], {
           ...billItem.toFirestore(),
+          if (replaces != null) 'billCreatedAt': Timestamp.fromDate(at),
           if (item.priceOverrideReason != null && item.priceOverrideReason!.isNotEmpty)
             'priceOverrideReason': item.priceOverrideReason,
         });
@@ -875,31 +926,6 @@ class SalonFirestore {
               (stockDeltas[item.inventoryItemId!] ?? 0) + item.quantity;
         }
       }
-
-      final effects = monthSnap == null
-          ? (commissions: const <FSCommissionRecord>[], updatedTargets: const <String, FSSalesTarget>{})
-          : _writeBillEffects(
-              tx,
-              at: now,
-              monthSnap: monthSnap,
-              billId: billRef.id,
-              customerId: customerId,
-              branchId: branchId,
-              billMethod: billMethod,
-              finalAmount: finalAmount,
-              discountAmount: discountAmount,
-              taxAmount: taxAmount,
-              credit: credit,
-              packageBonus: packageBonus,
-              amountDue: amountDue,
-              tillPaid: tillPaid,
-              firstVisit: firstVisit,
-              reminderReturn: reminderReturn,
-              items: items,
-              itemIds: [for (final r in itemRefs) r.id],
-              targetDocsByEmployee: targetDocsByEmployee,
-              freshTargets: freshTargets,
-            );
 
       return FSCreatedBill(
         bill: bill,
@@ -921,31 +947,34 @@ class SalonFirestore {
   Future<Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>> _activeTargetsFor(
     List<BillItemDraft> items,
   ) async {
-    final targetLookups = <String, String>{};
-    for (final item in items) {
-      targetLookups.putIfAbsent(
-        item.employeeId,
-        () => item.type == 'SERVICE' ? 'SERVICE_VOLUME' : 'PRODUCT_SALES_COUNT',
-      );
-    }
-    final targetSnaps = await Future.wait(targetLookups.entries.map((e) => db
+    // Per stylist and kind: one person can do a service and sell a product
+    // on the same bill, and each moves its own target.
+    final lookups = {for (final item in items) (item.employeeId, _targetTypeFor(item.type))}.toList();
+    final targetSnaps = await Future.wait(lookups.map((e) => db
         .collection('salesTargets')
-        .where('employeeId', isEqualTo: e.key)
-        .where('type', isEqualTo: e.value)
+        .where('employeeId', isEqualTo: e.$1)
+        .where('type', isEqualTo: e.$2)
         .where('status', isEqualTo: 'ACTIVE')
         .get()));
-    return {
-      for (var i = 0; i < targetLookups.length; i++)
-        targetLookups.keys.elementAt(i): targetSnaps[i].docs,
-    };
+    final out = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+    for (var i = 0; i < lookups.length; i++) {
+      (out[lookups[i].$1] ??= []).addAll(targetSnaps[i].docs);
+    }
+    return out;
   }
+
+  static String _targetTypeFor(String itemType) =>
+      itemType == 'SERVICE' ? 'SERVICE_VOLUME' : 'PRODUCT_SALES_COUNT';
 
   /// Everything a bill adds besides itself: the day's and month's figures,
   /// one commission record per line, and sales-target progress. Shared by an
   /// owner's bill ([createBill], at once) and a receptionist's
   /// ([settleReceptionBills], later, dated by the bill) so the two can never
   /// count a bill differently. [at] is when the bill was made.
-  ({List<FSCommissionRecord> commissions, Map<String, FSSalesTarget> updatedTargets}) _writeBillEffects(
+  ///
+  /// `movedTargets` (target id -> how far) is saved on the bill: a target
+  /// already reached stops counting, so cancelling can't work it out later.
+  ({List<FSCommissionRecord> commissions, Map<String, FSSalesTarget> updatedTargets, Map<String, double> movedTargets}) _writeBillEffects(
     Transaction tx, {
     required DateTime at,
     required DocumentSnapshot<Map<String, dynamic>> monthSnap,
@@ -973,6 +1002,7 @@ class SalonFirestore {
     // Target path -> progress so far within this bill, so multiple lines
     // hitting the same target add up instead of overwriting each other.
     final runningProgress = <String, double>{};
+    final movedTargets = <String, double>{};
 
     // What this bill adds to the analytics rollups - same numbers for the
     // day doc and the month doc, so Reports can chart a year from ~13
@@ -1068,6 +1098,7 @@ class SalonFirestore {
         final snap = freshTargets[d.reference.path]!;
         if (!snap.exists) continue;
         final target = FSSalesTarget.fromFirestore(snap);
+        if (target.type != _targetTypeFor(item.type)) continue;
         // Matches bill.service.ts's startDate/endDate window exactly: not
         // yet started, or already ended, don't get progress bumped.
         if (target.startDate != null && target.startDate!.isAfter(at)) continue;
@@ -1080,6 +1111,7 @@ class SalonFirestore {
         final base = runningProgress[d.reference.path] ?? target.progressValue;
         final newProgress = _round2(base + progressIncrement);
         runningProgress[d.reference.path] = newProgress;
+        movedTargets[target.id] = _round2((movedTargets[target.id] ?? 0) + progressIncrement);
         final achieved = newProgress >= target.targetValue;
         tx.update(d.reference, {
           'progressValue': newProgress,
@@ -1097,7 +1129,7 @@ class SalonFirestore {
         );
       }
     }
-    return (commissions: commissions, updatedTargets: updatedTargets);
+    return (commissions: commissions, updatedTargets: updatedTargets, movedTargets: movedTargets);
   }
 
   /// Finishes a receptionist's bills (settled: false), from the owner's
@@ -1205,12 +1237,260 @@ class SalonFirestore {
         for (var i = 0; i < itemDocs.length; i++) {
           tx.update(itemDocs[i].reference, {'calculatedCommission': effects.commissions[i].amount});
         }
-        tx.update(billDoc.reference, {'settled': true});
+        tx.update(billDoc.reference, {'settled': true, 'movedTargets': effects.movedTargets});
         return true;
       });
       if (settled) done++;
     }
     return done;
+  }
+
+  /// Cancels a bill: it stays, with its number, marked CANCELLED with the
+  /// reason, and everything it added is taken back in one transaction -
+  /// stock, the client's totals and dues, package credit, commission, sales
+  /// targets and the day's and month's figures. Once only.
+  ///
+  /// Commission already paid out can't be unpaid, so it becomes a minus
+  /// entry the next salary slip takes off.
+  ///
+  /// [replacing]: a corrected bill follows. Should saving that one fail, the
+  /// retry finds this already cancelled and carries on.
+  /// Returns what the corrected bill must carry over.
+  // shortcut: product cost and service category are today's, not the bill's
+  // day's; store them on the bill line if cost prices start changing often.
+  Future<({bool firstVisit, bool reminderReturn})> cancelBill({
+    required String billId,
+    required String reason,
+    required String byId,
+    required String byName,
+    bool replacing = false,
+  }) async {
+    final billRef = db.collection('bills').doc(billId);
+    final opening = (await billRef.get()).data();
+    if (opening == null) throw Exception('Bill not found');
+    final at = (opening['createdAt'] as Timestamp?)?.toDate();
+    if (at == null) throw Exception('This bill is still saving - try again in a moment');
+    final customerId = opening['customerId'] as String? ?? '';
+    final branchId = opening['branchId'] as String? ?? '';
+    final draws = {
+      for (final e in ((opening['packageDraws'] as Map?) ?? const {}).entries) e.key as String: _double(e.value),
+    };
+    if (opening['status'] == kBillCancelled) {
+      // Said here too: on the web an error from inside a transaction loses its text.
+      if (!replacing) throw Exception('This bill is already cancelled');
+      final done = await db.collection('bills').where('replacesId', isEqualTo: billId).limit(1).get();
+      if (done.docs.isNotEmpty) throw Exception('This bill has already been corrected');
+    }
+
+    // Queries can't run inside a transaction, so these go first.
+    final items = (await billRef.collection('items').get()).docs.map(FSBillItem.fromFirestore).toList();
+    final payments = (await billRef.collection('payments').get()).docs.map(FSPayment.fromFirestore).toList();
+    final commissionDocs = (await db.collection('commissionRecords').where('billId', isEqualTo: billId).get()).docs;
+    final otherVisits = customerId.isEmpty
+        ? const <DateTime>[]
+        : [
+            for (final b in await listBillsForCustomer(customerId))
+              if (b.id != billId && !b.cancelled && b.createdAt != null) b.createdAt!,
+          ];
+    final staffIds = {for (final i in items) i.employeeId}..remove('');
+    final targetDocs = [
+      for (final snap in await Future.wait([
+        for (final id in staffIds) db.collection('salesTargets').where('employeeId', isEqualTo: id).get(),
+      ]))
+        ...snap.docs,
+    ];
+    final serviceIds = {for (final i in items) if (i.serviceId != null) i.serviceId!};
+    final productIds = {for (final i in items) if (i.inventoryItemId != null) i.inventoryItemId!};
+    final categoryOf = {
+      for (final d in await Future.wait([for (final id in serviceIds) db.collection('services').doc(id).get()]))
+        d.id: d.data()?['categoryId'] as String?,
+    };
+    final costOf = {
+      for (final d in await Future.wait([for (final id in productIds) db.collection('inventoryItems').doc(id).get()]))
+        d.id: _double(d.data()?['costPrice']),
+    };
+    // When live month figures began: an older bill is in its month's `pre`
+    // part, if Reports' past months were ever added. A corrected bill is
+    // always written live, whatever its date.
+    final firstLive = await db.collection('monthlyStats').orderBy('liveSince').limit(1).get();
+    final liveSince = firstLive.docs.isEmpty ? null : _timestampOf(firstLive.docs.first, 'liveSince');
+    final inPre = opening['replacesId'] == null && (liveSince == null || at.isBefore(liveSince));
+
+    final dayStart = DateTime(at.year, at.month, at.day);
+    final customerRef = db.collection('customers').doc(customerId.isEmpty ? '-' : customerId);
+    final dayRef = db.collection('dailyStats').doc(dailyStatsDocId(dayStart));
+    final monthRef = db.collection('monthlyStats').doc(monthKey(at));
+
+    return db.runTransaction((tx) async {
+      // ---- READS ----
+      final b = (await tx.get(billRef)).data()!;
+      if (b['status'] == kBillCancelled) {
+        if (!replacing) throw Exception('This bill is already cancelled');
+        return (firstVisit: b['firstVisit'] == true, reminderReturn: b['reminderReturn'] == true);
+      }
+      final settled = b['settled'] != false;
+      final customer = await tx.get(customerRef);
+      final daySnap = await tx.get(dayRef);
+      final monthSnap = await tx.get(monthRef);
+      final packageSnaps = [for (final id in draws.keys) await tx.get(db.collection('clientPackages').doc(id))];
+      final commissionSnaps = [for (final d in commissionDocs) await tx.get(d.reference)];
+      final targetSnaps = [for (final d in targetDocs) await tx.get(d.reference)];
+
+      // ---- COMPUTE ----
+      final finalAmount = _double(b['finalAmount']);
+      final credit = _double(b['packageAmount']);
+      final amountPaid = _double(b['amountPaid'] ?? b['finalAmount']);
+      final paidLater = _round2(payments.fold(0.0, (s, p) => s + p.amount));
+      final owed = _round2(finalAmount - amountPaid - paidLater);
+      // Bills from before this was stored: their client's only visit.
+      final firstVisit = b['firstVisit'] as bool? ?? (customer.data()?['visitCount'] == 1);
+      final reminderReturn = b['reminderReturn'] == true;
+      final packages = [for (final p in packageSnaps) if (p.exists) clientPackageFromDoc(p)];
+      Map<String, num> rollup({required bool monthly}) => billRollupFields(
+            at: at,
+            finalAmount: finalAmount,
+            discount: _double(b['discountAmount']),
+            tax: _double(b['taxAmount']),
+            branchId: branchId,
+            lines: [
+              for (final i in items)
+                RollupLine(
+                  type: i.type,
+                  employeeId: i.employeeId,
+                  net: _round2(i.unitPrice * i.quantity - i.discountAmount),
+                  quantity: i.quantity,
+                  unitCost: costOf[i.inventoryItemId] ?? 0,
+                  categoryId: categoryOf[i.serviceId],
+                  serviceId: i.type == 'SERVICE' ? i.serviceId : null,
+                  commission: i.calculatedCommission,
+                ),
+            ],
+            firstVisit: firstVisit,
+            reminderReturn: reminderReturn,
+            monthly: monthly,
+            packageUsed: credit,
+            packageBonus: packageBonusOf(draws, packages),
+          );
+      dynamic takeBack(num v) => FieldValue.increment(-v);
+
+      // ---- WRITES ----
+      tx.update(billRef, {
+        'status': kBillCancelled,
+        'cancelReason': reason,
+        'cancelledAt': FieldValue.serverTimestamp(),
+        'cancelledBy': byId,
+        'cancelledByName': byName,
+        'changedAt': FieldValue.serverTimestamp(),
+        // Nothing left for settleReceptionBills to finish.
+        if (!settled) 'settled': true,
+      });
+      for (final i in items) {
+        if (i.type != 'PRODUCT' || i.inventoryItemId == null) continue;
+        tx.update(db.collection('inventoryItems').doc(i.inventoryItemId), {
+          'stockCount': FieldValue.increment(i.quantity),
+          'branchStock.$branchId': FieldValue.increment(i.quantity),
+        });
+      }
+      for (final p in packages) {
+        tx.update(db.collection('clientPackages').doc(p.id), {
+          'balance': _round2(math.min(p.creditValue, p.balance + draws[p.id]!)),
+          'refundBillId': billId,
+        });
+      }
+      if (customer.exists) {
+        final wasLatest = !otherVisits.any((d) => d.isAfter(at));
+        tx.update(customerRef, customerTouch({
+          'visitCount': FieldValue.increment(-1),
+          'totalSpent': FieldValue.increment(-finalAmount),
+          if (owed > 0) 'outstandingBalance': FieldValue.increment(-owed),
+          if (wasLatest) ...{
+            'lastVisitAt': otherVisits.isEmpty ? FieldValue.delete() : Timestamp.fromDate(otherVisits.first),
+            'reminderDueOn': FieldValue.delete(),
+          },
+        }));
+      }
+      for (final c in commissionSnaps) {
+        final record = FSCommissionRecord.fromFirestore(c);
+        if (record.status == 'PENDING') {
+          tx.update(c.reference, {'status': kBillCancelled});
+        } else if (record.status == 'PAID' && record.amount != 0) {
+          final ref = db.collection('commissionRecords').doc();
+          tx.set(
+            ref,
+            FSCommissionRecord(
+              id: ref.id,
+              employeeId: record.employeeId,
+              billId: billId,
+              billItemId: record.billItemId,
+              amount: -record.amount,
+              status: 'PENDING',
+            ).toFirestore(isCreate: true),
+          );
+        }
+      }
+      // Dues taken on a bill reach the day doc at once, settled or not.
+      if (daySnap.exists && (settled || payments.isNotEmpty)) {
+        final method = b['paymentMethod'] as String? ?? 'CASH';
+        final collected = <String, double>{
+          if (settled && _isTillMethod(method)) method: _round2(amountPaid - credit),
+        };
+        for (final p in payments) {
+          if (_isTillMethod(p.method)) collected[p.method] = (collected[p.method] ?? 0) + p.amount;
+        }
+        tx.set(
+          dayRef,
+          {
+            if (settled) ...nestRollupFields(rollup(monthly: false), takeBack),
+            'outstanding': FieldValue.increment(settled ? -owed : paidLater),
+            for (final e in collected.entries) 'collected_${e.key}': takeBack(e.value),
+            if (settled && !otherVisits.any((d) => DateTime(d.year, d.month, d.day) == dayStart))
+              'customerIds': FieldValue.arrayRemove([customerId]),
+          },
+          SetOptions(merge: true),
+        );
+      }
+      if (settled && monthSnap.exists && (!inPre || monthSnap.data()?['pre'] != null)) {
+        final fields = nestRollupFields(rollup(monthly: true), takeBack);
+        tx.set(monthRef, inPre ? {'pre': fields} : fields, SetOptions(merge: true));
+        _stampPastMonth(tx, at);
+      }
+      if (settled) {
+        for (final snap in targetSnaps) {
+          final t = FSSalesTarget.fromFirestore(snap);
+          if (!snap.exists) continue;
+          final saved = b['movedTargets'] as Map?;
+          // Bills from before movedTargets: worked out, for targets still
+          // running.
+          if (saved == null && t.status != 'ACTIVE') continue;
+          if (t.startDate != null && t.startDate!.isAfter(at)) continue;
+          if (t.endDate != null && t.endDate!.isBefore(dayStart)) continue;
+          var moved = _double(saved?[t.id]);
+          for (final i in items) {
+            if (saved != null) break;
+            if (i.employeeId != t.employeeId || _targetTypeFor(i.type) != t.type) continue;
+            moved += i.type == 'SERVICE' ? i.unitPrice * i.quantity - i.discountAmount : i.quantity;
+          }
+          if (moved == 0) continue;
+          final progress = _round2(math.max(0, t.progressValue - moved));
+          tx.update(snap.reference, {
+            'progressValue': progress,
+            if (t.status == 'ACHIEVED' && progress < t.targetValue) 'status': 'ACTIVE',
+          });
+        }
+      }
+      return (firstVisit: firstVisit, reminderReturn: reminderReturn);
+    });
+  }
+
+  /// Reports keeps finished months on each device; this tells every device
+  /// that one of them changed (see insights_provider.dart).
+  void _stampPastMonth(Transaction tx, DateTime at) {
+    if (monthKey(at) == monthKey(DateTime.now())) return;
+    tx.set(
+      db.collection('monthlyStats').doc('_meta'),
+      {'changedAt': FieldValue.serverTimestamp()},
+      SetOptions(merge: true),
+    );
   }
 
   // --- Packages ---
@@ -1354,8 +1634,24 @@ class SalonFirestore {
     }
     final fresh = await q.limit(billsPageSize).get(const GetOptions(source: Source.server));
 
+    // A bill only ever changes by being cancelled, and a corrected one is
+    // dated like the bill it replaces: neither is in the delta above, so
+    // both carry changedAt. A change is never older than its bill.
+    var changed = const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+    final oldest = cached.isEmpty ? null : _timestampOf(cached.last, 'createdAt');
+    if (oldest != null) {
+      try {
+        changed = (await _billsIn(branchId)
+                .where('changedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(oldest))
+                .get(const GetOptions(source: Source.server)))
+            .docs;
+      } catch (e) {
+        debugPrint('[Stylux] could not check for changed bills: $e');
+      }
+    }
+
     return _mergeNewestFirst(
-      fresh.docs,
+      [...fresh.docs, ...changed],
       cached,
       FSBill.fromFirestore,
       (b) => b.id,
@@ -1450,7 +1746,7 @@ class SalonFirestore {
       final from = GetOptions(source: source);
       final bills = (await q.get(from)).docs.map((d) => FSBill.fromFirestore(d));
       return Future.wait([
-        for (final b in bills.where((b) => b.finalAmount - b.amountPaid > 0.009))
+        for (final b in bills.where((b) => !b.cancelled && b.finalAmount - b.amountPaid > 0.009))
           () async {
             final ref = db.collection('bills').doc(b.id);
             final (items, payments) = await (
@@ -1595,6 +1891,7 @@ class SalonFirestore {
       final billDoc = await tx.get(billRef);
       if (!billDoc.exists) throw Exception('Bill not found');
       final bill = FSBill.fromFirestore(billDoc);
+      if (bill.cancelled) throw Exception('This bill was cancelled');
 
       // Sum what's already been settled so an over-payment is rejected here
       // rather than quietly pushing the customer's balance negative.
@@ -2183,7 +2480,7 @@ class SalonFirestore {
         .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(queryStart))
         .get();
 
-    final windowBills = snap.docs.map((d) => FSBill.fromFirestore(d)).toList();
+    final windowBills = snap.docs.map((d) => FSBill.fromFirestore(d)).where((b) => !b.cancelled).toList();
     final monthBills = windowBills.where((b) => b.createdAt != null && !b.createdAt!.isBefore(monthStart)).toList();
     final todayBills = windowBills.where((b) => b.createdAt != null && !b.createdAt!.isBefore(todayStart)).toList();
     final weekBills = windowBills.where((b) => b.createdAt != null && !b.createdAt!.isBefore(weekStart)).toList();
@@ -2309,6 +2606,12 @@ class SalonFirestore {
         .map((snap) => snap.docs.map(FSBill.fromFirestore).toList());
   }
 
+  /// Bills cancelled or corrected on any device from now on, live.
+  Stream<List<FSBill>> watchBillsChangedSince(DateTime from, {String? branchId}) => _billsIn(branchId)
+      .where('changedAt', isGreaterThan: Timestamp.fromDate(from))
+      .snapshots()
+      .map((snap) => snap.docs.map(FSBill.fromFirestore).toList());
+
   /// Appointments from [from] on, live: a booking made at the front desk
   /// shows on the owner's phone straight away. A range and an order on the
   /// same field need no composite index.
@@ -2346,6 +2649,17 @@ class SalonFirestore {
   Future<void> saveAppointment(Appointment a) => a.id.isEmpty
       ? db.collection('appointments').add(a.toMap())
       : db.collection('appointments').doc(a.id).set(a.toMap());
+
+  /// Bookings saved before the owner's had a branch: the front desk can only
+  /// see and change her own branch's. Owner only, from loadAppData.
+  Future<void> placeBranchlessAppointments(String branchId) async {
+    final snap = await db.collection('appointments').where('branchId', isEqualTo: '').limit(200).get();
+    await Future.wait([for (final d in snap.docs) d.reference.update({'branchId': branchId})]);
+  }
+
+  /// An id for someone on the team who has no login (it's the login's id for
+  /// everyone else).
+  String newEmployeeId() => db.collection('employees').doc().id;
 
   /// Today's rollup document, as a live stream.
   ///
@@ -2520,11 +2834,11 @@ class SalonFirestore {
     return {for (final d in snap.docs) d.id: d.data()};
   }
 
-  /// Whether Reports' one-time history backfill has run (one read).
-  Future<bool> monthlyBackfillDone() async {
-    final snap = await db.collection('monthlyStats').doc('_meta').get();
-    return snap.exists && snap.data()?['backfilledAt'] != null;
-  }
+  /// `backfilledAt`: Reports' one-time history backfill has run.
+  /// `changedAt`: a finished month last changed (a bill cancelled or
+  /// corrected). One read.
+  Future<Map<String, dynamic>> monthlyMeta() async =>
+      (await db.collection('monthlyStats').doc('_meta').get()).data() ?? const {};
 
   /// Day rollups from [from] on (the last-30-days chart): at most ~30 reads.
   Future<Map<String, Map<String, dynamic>>> listDailyStatsSince(DateTime from) async {
@@ -2543,7 +2857,11 @@ class SalonFirestore {
         .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
         .where('createdAt', isLessThan: Timestamp.fromDate(to))
         .get();
-    final bills = billsSnap.docs.map(FSBill.fromFirestore).toList();
+    // Corrected bills are in the live figures already, whatever their date.
+    final bills = billsSnap.docs
+        .map(FSBill.fromFirestore)
+        .where((b) => !b.cancelled && b.replacesId == null)
+        .toList();
     final byBill = <String, List<FSBillItem>>{};
     try {
       final itemsSnap = await db
@@ -2587,7 +2905,7 @@ class SalonFirestore {
     batch.set(db.collection('monthlyStats').doc('_meta'), {
       'backfilledAt': FieldValue.serverTimestamp(),
       'cutoff': Timestamp.fromDate(cutoff),
-    });
+    }, SetOptions(merge: true));
     await batch.commit();
   }
 

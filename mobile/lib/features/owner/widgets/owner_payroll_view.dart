@@ -6,6 +6,7 @@ import '../../../data/models.dart';
 import '../../../data/salary_provider.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
+import '../../../widgets/branch_button.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../auth/auth_provider.dart';
@@ -21,6 +22,9 @@ String _rupees(double amount) {
   final grouped = rest.replaceAllMapped(RegExp(r'\B(?=(\d{2})+(?!\d))'), (m) => ',');
   return '₹$grouped,$last3';
 }
+
+/// The branch Payroll is showing; null = all. Forgotten when it closes.
+final _payrollBranch = StateProvider.autoDispose<String?>((_) => null);
 
 /// Payroll across the whole team, as a section of Team Settings.
 ///
@@ -61,8 +65,10 @@ class OwnerPayrollView extends ConsumerWidget {
         // The owner isn't on payroll - they showed up as a ₹0 slip "still
         // to make" every month.
         final ownerId = ref.read(authControllerProvider).userId;
-        final staff = state.employees.where((e) => e.id != ownerId).toList();
-        if (staff.isEmpty) {
+        final everyone = state.employees.where((e) => e.id != ownerId).toList();
+        final branchId = ref.watch(_payrollBranch);
+        final staff = everyone.where((e) => e.worksAt(branchId)).toList();
+        if (everyone.isEmpty) {
           return const Center(
             child: Padding(
               padding: EdgeInsets.all(32.0),
@@ -98,6 +104,12 @@ class OwnerPayrollView extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
+            BranchFilter(
+              value: branchId,
+              title: 'Show payroll for',
+              pill: true,
+              onChanged: (id) => ref.read(_payrollBranch.notifier).state = id,
+            ),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -143,7 +155,7 @@ class OwnerPayrollView extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             for (final row in rows) ...[
-              _buildStaffRow(context, row),
+              _buildStaffRow(context, row, showBranch: state.branches.length > 1),
               const SizedBox(height: 9),
             ],
           ],
@@ -180,7 +192,7 @@ class OwnerPayrollView extends ConsumerWidget {
     );
   }
 
-  Widget _buildStaffRow(BuildContext context, _PayrollRow row) {
+  Widget _buildStaffRow(BuildContext context, _PayrollRow row, {required bool showBranch}) {
     final total = row.employee.baseSalary + row.commission;
 
     // Tapping opens the person's page, which is where their slip is made -
@@ -216,7 +228,7 @@ class OwnerPayrollView extends ConsumerWidget {
                 Text(
                   [
                     row.employee.roleTitle.isEmpty ? 'Staff' : row.employee.roleTitle,
-                    if (row.employee.branchName != null) row.employee.branchName!,
+                    if (showBranch && row.employee.branchName != null) row.employee.branchName!,
                   ].join(' · '),
                   style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
                 ),

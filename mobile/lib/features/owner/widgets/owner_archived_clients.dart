@@ -77,12 +77,10 @@ class RetentionCardState extends ConsumerState<RetentionCard> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
-        icon: PhosphorIconsRegular.eraser,
         title: 'Erase $_who?',
         actions: AppDialogActions(
           submitLabel: 'Erase',
           submitColor: AppTheme.accentRed,
-          onCancel: () => Navigator.pop(ctx, false),
           onSubmit: () => Navigator.pop(ctx, true),
         ),
         child: const Text(
@@ -205,11 +203,9 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
-        icon: PhosphorIconsRegular.arrowCounterClockwise,
         title: 'Restore ${cust.name}?',
         actions: AppDialogActions(
           submitLabel: 'Restore',
-          onCancel: () => Navigator.pop(ctx, false),
           onSubmit: () => Navigator.pop(ctx, true),
         ),
         child: const Text(
@@ -243,14 +239,10 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
-        icon: PhosphorIconsRegular.trash,
-        iconColor: AppTheme.accentRed,
-        iconBackground: const Color(0xFFFEE2E2),
         title: finishing ? 'Finish erasing?' : 'Erase ${cust.name}\'s details?',
         actions: AppDialogActions(
           submitLabel: finishing ? 'Finish' : 'Erase',
           submitColor: AppTheme.accentRed,
-          onCancel: () => Navigator.pop(ctx, false),
           onSubmit: () => Navigator.pop(ctx, true),
         ),
         child: Text(

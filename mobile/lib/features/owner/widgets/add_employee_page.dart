@@ -70,11 +70,15 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     final phone = _phoneController.text.trim();
     final password = _passwordController.text;
 
-    if (name.isEmpty || email.isEmpty) {
-      _warn('Name and email are required.');
+    if (name.isEmpty) {
+      _warn('Enter their name.');
       return;
     }
-    if (password.length < 8) {
+    if (_receptionist && email.isEmpty) {
+      _warn('Enter the email they will sign in with.');
+      return;
+    }
+    if (_receptionist && password.length < 8) {
       _warn('Password must be at least 8 characters.');
       return;
     }
@@ -99,8 +103,9 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             baseSalary: widget.frontDesk ? null : salary,
             serviceCommissionPct: widget.frontDesk ? 0 : serviceComm,
             productCommissionPct: widget.frontDesk ? 0 : productComm,
-            email: email,
-            password: password,
+            // Typed, then switched to Stylist: not a login.
+            email: _receptionist ? email : '',
+            password: _receptionist ? password : '',
             branchId: _branchId,
             role: _receptionist ? 'RECEPTIONIST' : 'EMPLOYEE',
           );
@@ -109,7 +114,9 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Account created for $name. They can log in with the password you just set.',
+            _receptionist
+                ? 'Account created for $name. They can log in with the password you just set.'
+                : '$name added to the team.',
           ),
           backgroundColor: AppTheme.accentGreen,
         ),
@@ -161,43 +168,50 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       textCapitalization: TextCapitalization.words,
                     ),
                     const SizedBox(height: 14),
-                    _field(
-                      controller: _emailController,
-                      label: 'Email',
-                      hint: 'name@salon.com',
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    const SizedBox(height: 14),
-                    _field(
-                      controller: _passwordController,
-                      label: 'Password',
-                      hint: 'At least 8 characters',
-                      obscure: _obscurePassword,
-                      suffix: IconButton(
-                        icon: Icon(
-                          _obscurePassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
-                          size: 18,
-                          color: AppTheme.slateLight,
-                        ),
-                        tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                      ),
-                      helper: password.isEmpty
-                          ? null
-                          : _requirement(
-                              met: longEnough,
-                              text: longEnough
-                                  ? 'Long enough'
-                                  : '${8 - password.length} more character${8 - password.length == 1 ? '' : 's'} needed',
-                            ),
-                    ),
-                    const SizedBox(height: 14),
-                    _phoneField(),
                     if (!widget.frontDesk) ...[
-                      const SizedBox(height: 14),
                       _rolePicker(),
                       const SizedBox(height: 14),
-                      _branchDropdown(),
+                    ],
+                    // Only the front desk signs in.
+                    if (_receptionist) ...[
+                      _field(
+                        controller: _emailController,
+                        label: 'Email',
+                        hint: 'name@salon.com',
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                      const SizedBox(height: 14),
+                      _field(
+                        controller: _passwordController,
+                        label: 'Password',
+                        hint: 'At least 8 characters',
+                        obscure: _obscurePassword,
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscurePassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye,
+                            size: 18,
+                            color: AppTheme.slateLight,
+                          ),
+                          tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        ),
+                        helper: password.isEmpty
+                            ? null
+                            : _requirement(
+                                met: longEnough,
+                                text: longEnough
+                                    ? 'Long enough'
+                                    : '${8 - password.length} more character${8 - password.length == 1 ? '' : 's'} needed',
+                              ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    _phoneField(),
+                    if (!widget.frontDesk) ...[
+                      if (widget.assignableBranches.length > 1) ...[
+                        const SizedBox(height: 14),
+                        _branchDropdown(),
+                      ],
                       const SizedBox(height: 14),
                       _field(
                         controller: _salaryController,
@@ -235,8 +249,10 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
               const SizedBox(height: 14),
               Text(
                 widget.frontDesk
-                    ? 'They join your branch. The owner sets their salary and commission.'
-                    : 'Receptionists bill and book for their branch only',
+                    ? 'The owner sets their salary and commission.'
+                    : _receptionist
+                        ? 'They sign in to bill and book clients.'
+                        : 'Stylists don\'t sign in. Mark their attendance in Team > Attendance.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),

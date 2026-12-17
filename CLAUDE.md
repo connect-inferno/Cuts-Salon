@@ -196,8 +196,19 @@ header has a button for each that shows it full screen for a client.
   settled front-desk bill write identical figures. Commission uses the
   stylist's rate at settling time. Until the owner opens the app, Home is
   short those bills and staff don't see that commission.
+- **The owner can be picked at the desk** (billing's Done by, bookings)
+  at every branch, listed last in billing: `EmployeeProfile.worksAt` - use
+  it, never `e.branchId == branch`, as an owner's record often has no
+  branch. A booking must always carry a branch (hers are the only ones she
+  can see); ones saved without are moved to the main branch by the owner's
+  app (`placeBranchlessAppointments`).
+- **Stylists have no login** (since 2026-12-17): no email or password, the
+  `employees` id is a generated one, no Firebase Auth account. The owner marks
+  their attendance in Team > Attendance. Only a receptionist gets a login.
+  Stylists added before keep theirs, and everything staff-side still works
+  for them.
 - **She adds stylists to her branch** (Menu > Team > Add stylist): name,
-  email, password, optional phone - never a receptionist, never pay (rules check
+  optional phone - never a receptionist, never pay (rules check
   the exact fields). No `employeePay` doc = pay not set
   (`EmployeeProfile.payMissing`, owner's app only): the owner's bell asks for
   it, Team shows "Pay not set", `createBill` refuses the owner a bill with
@@ -267,8 +278,9 @@ fills in ~10 days, so anything summed from them under-reports.
 - **The service menu has two sides and categories.** A service may carry
   `audience` (`GENTS` / `LADIES`; absent = both, which is what older services
   read as). `lib/data/service_menu.dart` holds the printed menu's category
-  list (`kServiceMenu`, order = Billing's order), the Add/Edit form's choices
-  and `groupServices`. A salon's own categories come after the menu's. New
+  list (`kServiceMenu`, order = Billing's order) and `groupServices`. The
+  Add/Edit form's category is typed, with chips only for categories the
+  salon already uses (`categorySuggestions`), never the printed list. A salon's own categories come after the menu's. New
   Bill stays one short screen: "Add services" opens `ServicePickerPage`
   (`service_picker_page.dart`), with All / Gents / Ladies, search, categories
   down the left (Popular first, from the loaded bills) and that
@@ -287,11 +299,15 @@ fills in ~10 days, so anything summed from them under-reports.
   audience, because the menu repeats names ("Regular", "Lotus", "O3+"), so a
   bill line and Reports use `billLineName`: "Regular (Clean Up)" when a name
   is shared. `audience` needs no rules change (services are owner-write).
-- **Variable prices:** a service with `priceVaries` has no fixed price: New
-  Bill asks for it when ticked, offering `priceOptions` (the usual prices,
-  optional) or any typed amount, and sends it as the line's `unitPrice`.
-  `price` is then the lowest it can be, or 0 for "on consultation".
-  `createBill` needs no override reason for these; it refuses a zero price.
+- **Several prices for one service** ("Different prices, e.g. by hair
+  length" in the service form): `priceVaries` with `priceOptions` (lowest
+  first) and `priceNames` in the same order ("Shoulder length"). New Bill
+  lists them to tap, or any amount can be typed; it goes in as the line's
+  `unitPrice`, and the bill line reads "Hair Colour - Shoulder length"
+  (`billLineName(price:)`, worked out from the price, so two names at one
+  price show neither). `price` is the lowest, or 0 for "on consultation"
+  (older services with no prices listed: every bill asks). `createBill`
+  needs no override reason for these; it refuses a zero price.
 - **Custom rate for one bill:** the pencil on every New Bill line sets
   this client's price for this bill only (`_customRates`); the menu price
   is untouched. It goes in as the line's `unitPrice` with
@@ -426,6 +442,32 @@ fills in ~10 days, so anything summed from them under-reports.
   only if it adds up to the balance). Never put those in `bills` - screens
   read its length and oldest date to tell if it covers the month. Bill
   history's search and Unpaid filter still see only the loaded 300.
+- **Cancel and edit a bill** (owner only, always with a reason; buttons in
+  the bill pop-up, `_OwnerBillActions`). Bills are never deleted or rewritten:
+  - *Cancel* (`SalonFirestore.cancelBill`) marks the bill `status: CANCELLED`
+    with `cancelReason` / `cancelledBy(Name)` / `cancelledAt`, keeps its
+    number, and in one transaction takes back everything it added: stock,
+    client totals and dues, package credit, pending commission, sales
+    targets (`movedTargets` on the bill says how far), and the day/month
+    figures. Commission already paid becomes a minus PENDING record the next
+    salary slip takes off. Handing the money back is the owner's job.
+  - *Edit* = New Bill prefilled on its own page (`OwnerBillingTab(editing:)`);
+    saving cancels the old bill, then creates a corrected one with the next
+    invoice number, `replacesId` / `replacesInvoice` / `editReason`, **dated
+    like the old bill** so its day's takings stay right.
+  - Cancelled bills live in `AppData.cancelledBills`, never in `bills`. Use
+    `loadedBillCount` (not `bills.length`) to ask "is every bill loaded?".
+    Anything new that reads bills from Firestore must skip `b.cancelled`.
+  - Other devices learn of both through `changedAt` (read on load, watched
+    live; needs the `bills (branchId, changedAt)` index). A change in a
+    finished month stamps `monthlyStats/_meta.changedAt`, which makes every
+    device re-read Reports' past months once.
+  - **A new effect added to `createBill` / `_writeBillEffects` must also be
+    reversed in `cancelBill`.**
+  - Rules and the index are on `test-salon-ee06a` only (2026-12-17, 273
+    rules tests passed first). Additive: run
+    `scripts/deploy-salons.sh rules` before merging, or the owner's app
+    can't cancel bills or finish front-desk bills.
 - **Split / later payment** (New Bill, the third payment choice; stored
   method `PENDING` when nothing is paid): "Cash" and "UPI" boxes for what
   is paid now, the rest owed. Saved as the bigger part on the bill itself
@@ -458,6 +500,25 @@ fills in ~10 days, so anything summed from them under-reports.
   `data/models.dart` ("Cash", "Pay later", "Rent", "Other").
 
 ## UI conventions (owner and employee apps)
+
+- **One branch (or none) = no branch anywhere:** no name, no choice, no
+  "All branches". With 2+, pages offer `BranchFilter`
+  (`widgets/branch_button.dart`), which hides itself otherwise.
+- **Pull down to refresh** is on every page: `PullToRefresh` wraps each tab
+  and, in `router.dart`, every pushed page. Don't add another
+  `RefreshIndicator`; a new on-demand provider goes in its invalidate list.
+- **Every pop-up is `AppDialog`** (`lib/widgets/app_dialog.dart`, opened with
+  `showDialog`): navy title bar with an X, white body, at the bottom on a
+  phone and centred on a laptop. No `showModalBottomSheet` / `AlertDialog`.
+  Forms end in one full-width button; a risky action (`submitColor` red) or
+  one with a `cancelLabel` gets a second beside it. Long lists pass
+  `fills: true` and scroll themselves. It carries its own Scaffold so a
+  snackbar shows above it, and its own box style - a plain `TextField`
+  inside needs only a label. It makes its own room for the keyboard.
+- **iPhone keyboard:** Safari pushes the page up on top of Flutter's own
+  `viewInsets`; a script in `web/index.html` puts it back.
+- **The menu stays open behind a page opened from it**, so back returns to
+  it. Switching tabs closes it (`_switchToTab`).
 
 - **Look:** calm premium salon: deep navy brand on clean near-white
   neutral greys (`bgSurface`, `bgSubtle` / `bgMuted` either side, near-black

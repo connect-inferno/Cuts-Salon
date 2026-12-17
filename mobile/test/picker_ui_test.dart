@@ -46,7 +46,7 @@ void main() {
           body: StatefulBuilder(
             builder: (context, setState) => AppSelectField<String?>(
               key: const Key('mgrField'),
-              label: 'Branch Manager',
+              label: 'Branch manager',
               sheetTitle: 'Branch manager',
               icon: PhosphorIconsRegular.userGear,
               value: selected,
@@ -69,7 +69,7 @@ void main() {
     // Dismissing with close does not trigger onChanged.
     await tester.tap(find.byKey(const Key('mgrField')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(PhosphorIconsRegular.x));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(calls, 0);
     expect(selected, 'e1');

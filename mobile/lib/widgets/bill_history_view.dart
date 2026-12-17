@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'app_dialog.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/app_data.dart';
+import '../data/app_data_provider.dart';
 import '../data/models.dart';
+import '../features/auth/auth_provider.dart';
+import '../features/owner/widgets/owner_billing_inventory_expenses_tab.dart' show OwnerBillingTab;
 import '../theme.dart';
 import 'app_sub_page.dart';
 import 'ds.dart';
@@ -122,7 +127,8 @@ class _BillHistoryViewState extends State<BillHistoryView> {
   /// Every bill this view is allowed to show, before search and filters.
   List<Bill> get _scopedBills {
     final branch = widget.branchId;
-    final bills = branch == null ? widget.state.bills : widget.state.bills.where((b) => b.branchId == branch).toList();
+    final all = [...widget.state.bills, ...widget.state.cancelledBills];
+    final bills = branch == null ? all : all.where((b) => b.branchId == branch).toList();
     final id = widget.onlyEmployeeId;
     if (id == null) return bills;
     return bills
@@ -150,10 +156,13 @@ class _BillHistoryViewState extends State<BillHistoryView> {
           if (!_isToday(bill.createdAt)) return false;
           break;
         case 'Unpaid':
-          if (bill.isFullyPaid) return false;
+          if (bill.isCancelled || bill.isFullyPaid) return false;
           break;
         case 'Paid':
-          if (!bill.isFullyPaid) return false;
+          if (bill.isCancelled || !bill.isFullyPaid) return false;
+          break;
+        case 'Cancelled':
+          if (!bill.isCancelled) return false;
           break;
       }
       if (q.isEmpty) return true;
@@ -174,7 +183,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
     final isMobile = MediaQuery.of(context).size.width < 768;
 
     final scoped = _scopedBills;
-    final todayBills = scoped.where((b) => _isToday(b.createdAt)).toList();
+    final todayBills = scoped.where((b) => !b.isCancelled && _isToday(b.createdAt)).toList();
 
     // Payment-method breakdown from today's bills only.
     // Collected amounts rather than billed totals, each under the method it
@@ -352,7 +361,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final f in const ['All', 'Today', 'Unpaid', 'Paid'])
+                for (final f in ['All', 'Today', 'Unpaid', 'Paid', if (_scopedBills.any((b) => b.isCancelled)) 'Cancelled'])
                   Padding(
                     padding: const EdgeInsets.only(right: 8.0),
                     child: _filterChip(f),
@@ -377,10 +386,13 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         count = scoped.where((b) => _isToday(b.createdAt)).length;
         break;
       case 'Unpaid':
-        count = scoped.where((b) => !b.isFullyPaid).length;
+        count = scoped.where((b) => !b.isCancelled && !b.isFullyPaid).length;
         break;
       case 'Paid':
-        count = scoped.where((b) => b.isFullyPaid).length;
+        count = scoped.where((b) => !b.isCancelled && b.isFullyPaid).length;
+        break;
+      case 'Cancelled':
+        count = scoped.where((b) => b.isCancelled).length;
         break;
     }
 
@@ -505,7 +517,9 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         : '${w.hour % 12 == 0 ? 12 : w.hour % 12}:${w.minute.toString().padLeft(2, '0')} ${w.hour < 12 ? 'AM' : 'PM'}';
     final items = bill.items.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
     // The pill says how it was paid; an unpaid balance reads amber.
-    final pill = paid
+    final pill = bill.isCancelled
+        ? const DsPill('Cancelled')
+        : paid
         ? DsPill(paymentMethodLabel(bill.paymentMethod))
         : DsPill(bill.amountPaid > 0 ? '${_rupees(bill.amountDue)} due' : 'Pay later', color: AppTheme.accentAmber);
 
@@ -547,7 +561,12 @@ class _BillHistoryViewState extends State<BillHistoryView> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(_rupees(bill.finalAmount),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3)),
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: bill.isCancelled ? AppTheme.textMuted : AppTheme.slateDark,
+                        decoration: bill.isCancelled ? TextDecoration.lineThrough : null,
+                        letterSpacing: -0.3)),
                 const SizedBox(height: 4),
                 pill,
               ],
@@ -561,9 +580,9 @@ class _BillHistoryViewState extends State<BillHistoryView> {
 
 /// The itemised receipt for one bill.
 ///
-/// Read-only on purpose: bills are immutable once written (see the
-/// corresponding rule in firestore.rules), so this shows what was charged
-/// rather than offering an edit that the rules would reject anyway.
+/// A bill's figures never change once written (see the corresponding rule in
+/// firestore.rules). The owner can cancel it, or correct it - which cancels
+/// it and makes a new bill - and must say why; nobody else sees the buttons.
 /// Collecting an outstanding balance is a *payment*: an unpaid bill gets a
 /// "Collect" button that opens Dues, where it is recorded (or, for staff,
 /// sent to the owner to confirm - [requestOnly]).
@@ -573,13 +592,8 @@ Future<void> showBillDetailSheet(
   required AppData state,
   bool requestOnly = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
     builder: (ctx) {
       final customerMatch = state.customers.where((c) => c.id == bill.customerId);
       final customerName = bill.customerName?.isNotEmpty == true
@@ -595,59 +609,19 @@ Future<void> showBillDetailSheet(
       // Erased clients have no number left, and walk-ins never had one.
       final whatsapp = customerMatch.isEmpty ? null : whatsappNumber(customerMatch.first.phone);
 
-      return SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.borderSubtle,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                // Invoice on top, then who and when, as the design has it.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${bill.taxAmount > 0 ? 'Tax Invoice' : 'Bill'} ${bill.invoiceNumber}',
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.3),
-                          ),
-                          if (bill.taxAmount > 0 || (state.settings?.salonName ?? '').isNotEmpty || _branchOf(state, bill) != null)
-                            Text(
-                              [
+      return AppDialog(
+        title: '${bill.taxAmount > 0 ? 'Tax Invoice' : 'Bill'} ${bill.invoiceNumber}',
+        subtitle: [
                                 if ((state.settings?.salonName ?? '').isNotEmpty) state.settings!.salonName,
                                 if (_branchOf(state, bill) != null) _branchOf(state, bill)!,
                                 if (bill.taxAmount > 0 && (state.settings?.gstin ?? '').isNotEmpty) 'GSTIN ${state.settings!.gstin}',
                                 if (bill.taxAmount > 0) 'SAC $kSalonServiceSac',
                               ].join(' · '),
-                              style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
-                            ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.pop(ctx),
-                      icon: const Icon(PhosphorIconsBold.x, size: 16, color: AppTheme.slateMedium),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
+        fills: true,
+        child: Padding(padding: const EdgeInsets.all(20), child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -678,6 +652,7 @@ Future<void> showBillDetailSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (bill.isCancelled || bill.replacesInvoice != null) _billNote(bill),
                         for (final item in bill.items) _billItemRow(item, state),
                         const SizedBox(height: 4),
                         Container(
@@ -697,7 +672,9 @@ Future<void> showBillDetailSheet(
                               _totalRow('Total', _rupees(bill.finalAmount), emphasise: true),
                               const SizedBox(height: 2),
                               Text(
-                                bill.isFullyPaid
+                                bill.isCancelled
+                                    ? 'Cancelled, so it counts towards nothing'
+                                    : bill.isFullyPaid
                                     ? 'Paid by ${_paidBy(bill)}'
                                     : bill.amountPaid > 0
                                         ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} still owed'
@@ -705,17 +682,19 @@ Future<void> showBillDetailSheet(
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
-                                  color: bill.isFullyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
+                                  color: bill.isCancelled
+                                      ? AppTheme.textMuted
+                                      : bill.isFullyPaid ? AppTheme.accentGreen : AppTheme.accentAmber,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (whatsapp != null) ...[
+                        if (whatsapp != null && !bill.isCancelled) ...[
                           const SizedBox(height: 10),
                           SizedBox(
                             width: double.infinity,
-                            height: 46,
+                            height: 50,
                             child: OutlinedButton.icon(
                               key: const Key('billSendWhatsApp'),
                               onPressed: () {
@@ -734,7 +713,7 @@ Future<void> showBillDetailSheet(
                             ),
                           ),
                         ],
-                        if (!bill.isFullyPaid) ...[
+                        if (!bill.isCancelled && !bill.isFullyPaid) ...[
                           const SizedBox(height: 10),
                           SizedBox(
                             width: double.infinity,
@@ -754,17 +733,132 @@ Future<void> showBillDetailSheet(
                             ),
                           ),
                         ],
+                        if (!bill.isCancelled && !requestOnly)
+                          _OwnerBillActions(bill: bill, canEdit: customerMatch.isNotEmpty, page: context),
                       ],
                     ),
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
+            )),
       );
     },
   );
+}
+
+/// Why this bill was cancelled, or which cancelled bill it corrects.
+Widget _billNote(Bill bill) {
+  final on = bill.cancelledAt;
+  final by = bill.cancelledByName ?? '';
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
+    child: Text(
+      [
+        if (bill.isCancelled)
+          'Cancelled${on == null ? '' : ' on ${on.day} ${_kMonths[on.month - 1]}'}${by.isEmpty ? '' : ' by $by'}: '
+              '${bill.cancelReason ?? ''}',
+        if (bill.replacesInvoice != null) 'Corrects ${bill.replacesInvoice}: ${bill.editReason ?? ''}',
+      ].join('\n'),
+      style: const TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateDark),
+    ),
+  );
+}
+
+/// Edit and Cancel, on the owner's app only (firestore.rules refuse anyone
+/// else). Both ask for a reason first. [page] is the screen under the
+/// pop-up, which is still there once this has closed.
+class _OwnerBillActions extends ConsumerWidget {
+  final Bill bill;
+  final bool canEdit;
+  final BuildContext page;
+
+  const _OwnerBillActions({required this.bill, required this.canEdit, required this.page});
+
+  Future<void> _edit(BuildContext context) async {
+    final reason = await askReason(
+      context,
+      title: 'Edit ${bill.invoiceNumber}',
+      subtitle: 'The bill opens for you to change. The old one is kept as cancelled.',
+      hint: 'e.g. Wrong service added',
+      submitLabel: 'Open the bill',
+    );
+    if (reason == null || !context.mounted) return;
+    Navigator.pop(context);
+    if (!page.mounted) return;
+    openAppSubPage(
+      page,
+      title: 'Edit ${bill.invoiceNumber}',
+      child: OwnerBillingTab(editing: bill, editReason: reason),
+    );
+  }
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final back = {...bill.collectedByMethod}..remove(kPackageMethod);
+    final reason = await askReason(
+      context,
+      title: 'Cancel ${bill.invoiceNumber}?',
+      subtitle: [
+        'This cannot be undone. Sales, stock, commission and dues go back to before this bill.',
+        if (back.isNotEmpty)
+          'Give the client back ${[for (final e in back.entries) '${_rupees(e.value)} (${paymentMethodLabel(e.key)})'].join(' + ')} yourself.',
+      ].join(' '),
+      hint: 'e.g. Billed twice by mistake',
+      submitLabel: 'Cancel bill',
+      submitColor: AppTheme.accentRed,
+    );
+    if (reason == null || !context.mounted) return;
+    final notifier = ref.read(appDataProvider.notifier);
+    final messenger = ScaffoldMessenger.of(page);
+    Navigator.pop(context);
+    messenger.showSnackBar(SnackBar(content: Text('Cancelling ${bill.invoiceNumber}...')));
+    String said;
+    try {
+      await notifier.cancelBill(bill.id, reason);
+      said = '${bill.invoiceNumber} cancelled';
+    } catch (e) {
+      said = e.toString().replaceFirst('Exception: ', '');
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(said)));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(authControllerProvider).isOwner) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          if (canEdit)
+            Expanded(
+              child: SizedBox(
+                height: 46,
+                child: TextButton.icon(
+                  onPressed: () => _edit(context),
+                  icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 16),
+                  label: const Text('Edit bill'),
+                ),
+              ),
+            ),
+          Expanded(
+            child: SizedBox(
+              height: 46,
+              child: TextButton.icon(
+                onPressed: () => _cancel(context, ref),
+                style: TextButton.styleFrom(foregroundColor: AppTheme.accentRed),
+                icon: const Icon(PhosphorIconsRegular.prohibit, size: 16),
+                label: const Text('Cancel bill'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 String _itemName(BillItem item, AppData state) =>

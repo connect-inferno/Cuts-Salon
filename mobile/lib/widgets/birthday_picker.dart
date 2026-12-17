@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_dialog.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/birthday.dart';
@@ -170,55 +171,9 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     required T? selected,
     required List<({T value, String label})> items,
   }) {
-    return showModalBottomSheet<T>(
+    return showDialog<T>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(color: const Color(0xFFE4E4E7), borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                        const SizedBox(height: 2),
-                        Text(subtitle, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
-                      ],
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.pop(ctx),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(color: Color(0xFFF4F4F5), shape: BoxShape.circle),
-                      child: const Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateMedium),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              GridView.builder(
+      builder: (ctx) => AppDialog(title: title, subtitle: subtitle, child: GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -254,11 +209,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
                     ),
                   );
                 },
-              ),
-            ],
-          ),
-        ),
-      ),
+              )),
     );
   }
 }

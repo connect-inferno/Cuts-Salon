@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_dialog.dart';
 
 import '../../support/help_page.dart';
 import '../../appointments/appointments_page.dart' show UpcomingAppointmentsCard;
@@ -14,6 +15,7 @@ import '../../../theme.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
+import 'owner_billing_inventory_expenses_tab.dart' show showAddExpenseDialog;
 import 'owner_qr_codes.dart';
 import '../../../firebase/salon_qr.dart' show QrKind;
 import '../../../widgets/app_sub_page.dart';
@@ -268,14 +270,12 @@ class OwnerDashboardTab extends ConsumerWidget {
   }
 
   void _chooseQr(BuildContext context) {
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
+      builder: (ctx) => AppDialog(
+        title: 'Show a QR code',
+        fills: true,
+        child: SingleChildScrollView(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final kind in QrKind.values)
@@ -290,8 +290,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                   },
                 ),
             ],
-          ),
-        ),
+          )),
       ),
     );
   }
@@ -317,7 +316,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     final day = [
       _buildTodaySummary(context, ref, dashboard, state),
       const SizedBox(height: 12),
-      _buildQuickActions(),
+      _buildQuickActions(context, ref),
       const SizedBox(height: 18),
       InstallAppCard(salonName: state.settings?.salonName ?? '', role: 'Owner'),
       ..._buildSetupChecklist(state),
@@ -376,31 +375,37 @@ class OwnerDashboardTab extends ConsumerWidget {
     return name.isEmpty ? part : '$part, $name';
   }
 
-  /// The two jobs this page is opened for, under the takings card.
-  Widget _buildQuickActions() {
-    return Row(
-      children: [
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: onOpenBilling,
-              icon: const Icon(PhosphorIconsBold.plus, size: 16),
-              label: const Text('New bill'),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
+  /// The jobs this page is opened for, under the takings card.
+  Widget _buildQuickActions(BuildContext context, WidgetRef ref) {
+    Widget small(IconData icon, String label, VoidCallback onPressed) => Expanded(
           child: SizedBox(
             height: 48,
             child: OutlinedButton.icon(
-              onPressed: onOpenAttendance,
+              onPressed: onPressed,
               style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
-              icon: const Icon(PhosphorIconsRegular.userCheck, size: 17),
-              label: const Text('Attendance'),
+              icon: Icon(icon, size: 17),
+              label: Text(label),
             ),
           ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 48,
+          child: ElevatedButton.icon(
+            onPressed: onOpenBilling,
+            icon: const Icon(PhosphorIconsBold.plus, size: 16),
+            label: const Text('New bill'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            small(PhosphorIconsRegular.wallet, 'Expense', () => showAddExpenseDialog(context, ref)),
+            const SizedBox(width: 10),
+            small(PhosphorIconsRegular.userCheck, 'Attendance', onOpenAttendance),
+          ],
         ),
       ],
     );
@@ -891,42 +896,13 @@ class OwnerDashboardTab extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text(
-            'Daily revenue target',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Color(0xFF0A0A0A)),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'What the salon aims to take in a day. Leave it empty to go '
-                'back to showing the running daily average instead.',
-                style: TextStyle(fontSize: 12.5, color: Color(0xFF71717A), height: 1.4),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Target (₹)',
-                  prefixIcon: Icon(PhosphorIconsRegular.target, size: 19),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
+        builder: (ctx, setDialogState) => AppDialog(
+          title: 'Daily revenue target',
+          subtitle: 'What the salon aims to take in a day',
+          actions: AppDialogActions(
+            submitLabel: 'Save target',
+            submitting: saving,
+            onSubmit: () async {
                       final raw = controller.text.trim();
                       // Empty clears the target; anything else has to be a
                       // number, so a typo cannot silently write 0 and make
@@ -961,15 +937,17 @@ class OwnerDashboardTab extends ConsumerWidget {
                         }
                       }
                     },
-              child: saving
-                  ? const SizedBox(
-                      height: 16,
-                      width: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Save'),
+          ),
+          child: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Target (₹)',
+              helperText: 'Leave it empty to show your daily average instead.',
+              helperMaxLines: 2,
             ),
-          ],
+          ),
         ),
       ),
     );

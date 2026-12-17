@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_dialog.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../theme.dart';
 
@@ -36,13 +37,8 @@ Future<T?> showSearchablePicker<T>({
   /// (the staff picker), where faces beat scrolling.
   bool grid = false,
 }) {
-  return showModalBottomSheet<T>(
+  return showDialog<T>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) => _SearchablePickerSheet<T>(
       title: title,
       items: items,
@@ -238,42 +234,14 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
       borderSide: const BorderSide(color: AppTheme.borderSubtle),
     );
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height * (widget.grid ? 0.5 : 0.86),
-          child: Column(
+    return AppDialog(
+      title: widget.title,
+      fills: true,
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * (widget.grid ? 0.5 : 0.8),
+        child: Column(
             children: [
-              Container(
-                margin: const EdgeInsets.only(top: 10),
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                    ),
-                    Material(
-                      color: const Color(0xFFF1F2F4),
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.pop(context),
-                        child: const SizedBox(
-                          width: 34,
-                          height: 34,
-                          child: Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateDark),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 16),
               if (!widget.grid)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
@@ -356,7 +324,6 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
               ),
             ],
           ),
-        ),
       ),
     );
   }

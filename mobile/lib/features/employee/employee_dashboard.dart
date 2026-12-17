@@ -1,5 +1,6 @@
 import '../owner/widgets/staff_advances_page.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/app_dialog.dart';
 
 import '../support/help_page.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -158,7 +159,10 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     _switchToTab(EmployeeTab.work);
   }
 
+  final _menu = GlobalKey<SpatialDrawerShellState>();
+
   void _switchToTab(EmployeeTab tab) {
+    _menu.currentState?.close();
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
   }
@@ -269,8 +273,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
       if (isModal) onClose?.call();
     }
 
+    // The menu stays open behind every page opened from it.
     void go(String title, String subtitle, Widget Function(AppData live) page) {
-      closeMenu();
       openAppSubPage(
         context,
         title: title,
@@ -340,7 +344,6 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                 icon: PhosphorIconsRegular.ticket,
                 label: 'Packages',
                 onTap: () {
-                  closeMenu();
                   openAppSubPage(
                     context,
                     title: 'Packages',
@@ -352,7 +355,6 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                 icon: PhosphorIconsRegular.usersThree,
                 label: 'Team',
                 onTap: () {
-                  closeMenu();
                   openAppSubPage(context, title: 'Team', child: const DeskTeamPage());
                 },
               ),
@@ -463,6 +465,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   Widget _buildScaffold(BuildContext context, EmployeeProfile empProfile, AppData state) {
     final isMobile = MediaQuery.of(context).size.width < _kMobileBreakpoint;
     return SpatialDrawerShell(
+      key: _menu,
       enabled: isMobile,
       drawerBuilder: (ctx, anim, closeMenu) => _buildDrawer(
         ctx,
@@ -1335,46 +1338,27 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
   }
 
   void _showFullHistory(BuildContext context, List<AttendanceRecord> history) {
-    showModalBottomSheet(
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.8,
-        maxChildSize: 0.95,
-        minChildSize: 0.5,
-        expand: false,
-        builder: (context, scrollCtrl) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppTheme.borderSubtle, borderRadius: BorderRadius.circular(2))),
-              ),
-              const SizedBox(height: 16),
-              const Text('Attendance history', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-              const SizedBox(height: 12),
-              Expanded(
-                // Read live rather than from the list handed in, so "Load
-                // older days" at the bottom grows this sheet.
-                child: Consumer(
+      builder: (ctx) => AppDialog(
+        title: 'Attendance history',
+        fills: true,
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.75,
+          // Read live rather than from the list handed in, so
+          // "Load older days" at the bottom grows this list.
+          child: Consumer(
                   builder: (context, ref, _) {
                     final live = ref.watch(appDataProvider).valueOrNull?.attendance ?? history;
                     final all = [...live]..sort(compareAttendanceNewestFirst);
                     return ListView.separated(
-                      controller: scrollCtrl,
-                      padding: const EdgeInsets.only(bottom: 24),
-                      itemCount: all.length + 1,
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                                            itemCount: all.length + 1,
                       separatorBuilder: (_, __) => const Divider(color: AppTheme.bgMuted, height: 16),
                       itemBuilder: (_, idx) => idx == all.length ? const LoadOlderAttendance() : _historyRow(all[idx]),
                     );
                   },
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

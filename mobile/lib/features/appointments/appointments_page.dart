@@ -18,6 +18,7 @@ import '../../widgets/add_customer_page.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/app_page_header.dart';
 import '../../widgets/app_sub_page.dart';
+import '../../widgets/branch_button.dart';
 import '../../widgets/ds.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/searchable_picker.dart';
@@ -94,11 +95,13 @@ class AppointmentsPage extends ConsumerStatefulWidget {
 
 class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
   DateTime _day = dayOf(DateTime.now());
+  // null = all branches (the owner's filter).
+  String? _branchId;
 
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(appointmentsProvider);
-    final all = _visible(ref);
+    final all = _visible(ref).where((a) => _branchId == null || a.branchId == _branchId).toList();
     final upcoming = upcomingAppointments(all, DateTime.now()).length;
     final dayList = appointmentsOn(all, _day);
 
@@ -126,6 +129,9 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
           AppPageHeader(
             title: 'Appointments',
             subtitle: upcoming == 0 ? 'Nothing coming up' : '$upcoming coming up',
+            trailing: ref.watch(authControllerProvider).isOwner
+                ? BranchFilter(value: _branchId, title: 'Show bookings at', onChanged: (id) => setState(() => _branchId = id))
+                : null,
             actions: [
               if (widget.onOpenNotifications != null)
                 AppPageAction(
@@ -544,11 +550,8 @@ class AppointmentRow extends ConsumerWidget {
 /// The booking's details and what can be done with it: start the bill, edit,
 /// mark done, or cancel (asks first).
 void showAppointmentSheet(BuildContext context, Appointment a, {required void Function(Appointment) onStartBill}) {
-  showModalBottomSheet<void>(
+  showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (sheet) => Consumer(builder: (sheet, ref, _) {
       final s = ref.watch(appDataProvider).valueOrNull;
       // Live copy, so marking it done updates the sheet in place.
@@ -588,32 +591,15 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
             ),
           );
 
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  DsAvatar(client?.name ?? 'Client', size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(client?.name ?? 'Client',
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                        if ((client?.phone ?? '').isNotEmpty)
-                          Text(client!.phone, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
-                      ],
-                    ),
-                  ),
-                  if (live.isBooked && client != null && whatsappNumberOk(client.phone))
-                    IconButton(
+      return AppDialog(
+        title: client?.name ?? 'Client',
+        subtitle: live.isBooked
+            ? client?.phone
+            : '${live.status == kAppointmentCancelled ? 'Cancelled' : 'Done'}${(client?.phone ?? '').isEmpty ? '' : ' · ${client!.phone}'}',
+        trailing: live.isBooked && client != null && whatsappNumberOk(client.phone)
+            ? IconButton(
                       tooltip: 'Send booking on WhatsApp',
-                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: AppTheme.primaryBlue),
+                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: Colors.white),
                       onPressed: () => sendWhatsApp(
                         ScaffoldMessenger.of(sheet),
                         client.phone,
@@ -625,15 +611,11 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
                           salon: s?.settings?.salonName,
                         ),
                       ),
-                    ),
-                  if (!live.isBooked)
-                    DsPill(
-                      live.status == kAppointmentCancelled ? 'Cancelled' : 'Done',
-                      color: live.status == kAppointmentCancelled ? AppTheme.textMuted : AppTheme.accentGreen,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 18),
+                    )
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
               line(PhosphorIconsRegular.calendarBlank,
                   '${appointmentDay(live.startAt, DateTime.now())}, ${appointmentTime(live.startAt)}'),
               line(PhosphorIconsRegular.scissors,
@@ -693,8 +675,7 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
                   style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
                   child: const Text('Book it again'),
                 ),
-            ],
-          ),
+          ],
         ),
       );
     }),
@@ -707,9 +688,6 @@ void _confirmCancel(BuildContext context, Future<void> Function() cancel, String
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
-        icon: PhosphorIconsRegular.calendarX,
-        iconColor: AppTheme.accentRed,
-        iconBackground: AppTheme.accentRedBg,
         title: 'Cancel this booking?',
         subtitle: "$name's appointment stays in the book, marked cancelled.",
         child: const Text(
@@ -721,7 +699,6 @@ void _confirmCancel(BuildContext context, Future<void> Function() cancel, String
           submitLabel: 'Cancel booking',
           submitColor: AppTheme.accentRed,
           submitting: submitting,
-          onCancel: () => Navigator.pop(ctx),
           onSubmit: () async {
             setDialogState(() => submitting = true);
             Navigator.pop(ctx);
@@ -737,41 +714,12 @@ void _confirmCancel(BuildContext context, Future<void> Function() cancel, String
 
 /// Opens the booking form: new (on [day]) or [editing] an existing booking.
 Future<void> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) =>
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheet) => FractionallySizedBox(
-        heightFactor: 0.92,
-        child: Column(
-          children: [
-            Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(top: 8),
-              decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(editing == null ? 'Book appointment' : 'Edit appointment',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.4)),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(sheet),
-                    icon: const Icon(PhosphorIconsBold.x, size: 18, color: AppTheme.slateMedium),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: _AppointmentForm(day: day, editing: editing)),
-          ],
-        ),
+      builder: (_) => AppDialog(
+        title: editing == null ? 'Book appointment' : 'Edit appointment',
+        fills: true,
+        child: _AppointmentForm(day: day, editing: editing),
       ),
     );
 
@@ -794,6 +742,8 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
   /// A service someone other than the main stylist does.
   late final Map<String, String> _serviceStaff = {...?widget.editing?.serviceStaff};
   final Map<String, double> _prices = {};
+  /// Where the owner will do it (2+ branches; anyone else's is their own).
+  late String? _ownerBranch = (widget.editing?.branchId ?? '').isEmpty ? null : widget.editing!.branchId;
   late final _notes = TextEditingController(text: widget.editing?.notes ?? '');
   String? _audience;
   bool _saving = false;
@@ -815,14 +765,18 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
   List<EmployeeProfile> _staff(AppData s) {
     final auth = ref.read(authControllerProvider);
     return s.employees
-        .where((e) => e.active && !e.isReceptionist && (!auth.isReceptionist || e.branchId == auth.branchId))
+        .where((e) => e.active && !e.isReceptionist && e.worksAt(auth.isReceptionist ? auth.branchId : null))
         .toList();
   }
 
   String _branchId(AppData s) {
     final auth = ref.read(authControllerProvider);
     if (auth.isReceptionist) return auth.branchId ?? '';
-    return s.employeeById(_employeeId)?.branchId ?? widget.editing?.branchId ?? '';
+    final staff = s.employeeById(_employeeId);
+    if (staff != null && staff.role != 'OWNER' && staff.branchId.isNotEmpty) return staff.branchId;
+    // The owner has no branch of their own. A booking saved without one was
+    // invisible to the front desk.
+    return _ownerBranch ?? mainBranchId([for (final b in s.branches) (id: b.id, name: b.name)]) ?? '';
   }
 
   /// Names for the picked services, from the menu - or the booking's own
@@ -1003,10 +957,11 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
     final onSlot = slots.any((t) => t == _time);
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
+        Flexible(
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1056,8 +1011,16 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                         ),
                     ],
                   ),
-                if (notOffered) _warn("Not all of these are offered at ${staff.name}'s branch"),
+                if (notOffered) _warn('Not all of these are offered at this branch'),
                 _label('Stylist'),
+                if (staff?.role == 'OWNER' && ref.watch(authControllerProvider).isOwner)
+                  BranchFilter(
+                    value: branch,
+                    title: 'Which branch?',
+                    allowAll: false,
+                    pill: true,
+                    onChanged: (id) => setState(() => _ownerBranch = id),
+                  ),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -1149,7 +1112,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: SizedBox(
             height: 50,
             width: double.infinity,

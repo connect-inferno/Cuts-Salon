@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/app_data_provider.dart';
 import '../../../data/money.dart';
 import '../../../theme.dart';
 import '../../../widgets/ds.dart';
@@ -73,10 +75,13 @@ class InsightCard extends StatelessWidget {
                     Text(title, style: _titleStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 2),
                     Text(subtitle, style: _subStyle),
-                    if (scopeNote != null) ...[
-                      const SizedBox(height: 6),
-                      DsPill(scopeNote!),
-                    ],
+                    if (scopeNote != null)
+                      // With one branch, "All branches" says nothing.
+                      Consumer(
+                        builder: (_, ref, _) => (ref.watch(appDataProvider).valueOrNull?.branches.length ?? 0) < 2
+                            ? const SizedBox.shrink()
+                            : Padding(padding: const EdgeInsets.only(top: 6), child: DsPill(scopeNote!)),
+                      ),
                   ],
                 ),
               ),

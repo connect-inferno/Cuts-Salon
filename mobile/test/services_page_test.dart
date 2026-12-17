@@ -116,7 +116,7 @@ void main() {
     await _pump(tester, _data());
     await tester.tap(find.text('Mens Cut'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Service'), findsOneWidget);
+    expect(find.text('Edit service'), findsOneWidget);
   });
 
   testWidgets('the Services page shows no products or stock', (tester) async {

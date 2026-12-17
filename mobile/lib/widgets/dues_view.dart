@@ -115,9 +115,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
     final q = _searchController.text.trim().toLowerCase();
     final dues = q.isEmpty ? allDues : allDues.where((d) => customerMatchesQuery(d.customer, q)).toList();
 
-    return RefreshIndicator(
-      onRefresh: () => ref.read(appDataProvider.notifier).refresh(),
-      child: SingleChildScrollView(
+    return SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, 12, 16, 32 + MediaQuery.paddingOf(context).bottom),
         child: Column(
@@ -181,8 +179,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                 ),
           ],
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildEmptyState() {
@@ -349,11 +346,8 @@ class _DuesViewState extends ConsumerState<DuesView> {
   }
 
   void _showCollectSheet(BuildContext context, WidgetRef ref, Bill bill, {required bool requestOnly}) {
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => _CollectDueSheet(
         bill: bill,
         requestOnly: requestOnly,
@@ -507,63 +501,19 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
         : null;
     final fieldError = overDueError ?? _submitError;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom),
-      child: SingleChildScrollView(
-        child: Column(
+    return AppDialog(
+      title: '${widget.requestOnly ? 'Request' : 'Collect'} ${_rupees(displayAmount)}',
+      subtitle: '${bill.customerName ?? 'Client'} · ${bill.invoiceNumber}'
+          '${displayAmount > 0 && remainingAfter > 0.009 ? ' · ${_rupees(remainingAfter)} left after' : ''}',
+      actions: AppDialogActions(
+        submitLabel: widget.requestOnly ? 'Send request' : 'Confirm',
+        submitting: _submitting,
+        onSubmit: overDueError != null ? null : _submit,
+      ),
+      child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(color: const Color(0xFFE4E4E7), borderRadius: BorderRadius.circular(2)),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        onTap: _submitting ? null : () => _selectMode('custom'),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Text(
-                          '${widget.requestOnly ? 'Request' : 'Collect'} ${_rupees(displayAmount)}',
-                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(
-                          style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
-                          children: [
-                            TextSpan(text: '${bill.customerName ?? 'Client'} · ${bill.invoiceNumber}'),
-                            if (displayAmount > 0 && remainingAfter > 0.009)
-                              TextSpan(
-                                text: ' · ${_rupees(remainingAfter)} left after',
-                                style: const TextStyle(color: Color(0xFFC26D1F), fontWeight: FontWeight.w600),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: _submitting ? null : () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                  icon: const Icon(PhosphorIconsRegular.x, size: 18, color: AppTheme.slateLight),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
             Container(
               height: 52,
               padding: const EdgeInsets.all(4),
@@ -605,7 +555,6 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
                 onChanged: (_) => setState(() => _submitError = null),
                 decoration: appDialogFieldDecoration(
                   label: 'Amount to ${widget.requestOnly ? 'request' : 'collect'}',
-                  icon: PhosphorIconsRegular.currencyInr,
                 ).copyWith(errorText: fieldError),
               ),
             ],
@@ -617,7 +566,6 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
                 controller: _noteController,
                 decoration: appDialogFieldDecoration(
                   label: 'Note for the owner (optional)',
-                  icon: PhosphorIconsRegular.note,
                 ),
               ),
             ],
@@ -654,28 +602,17 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
             if (_submitError != null && _amountMode != 'custom') ...[
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   _submitError!,
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.accentRed),
                 ),
               ),
             ],
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _submitting || overDueError != null ? null : _submit,
-                child: _submitting
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : Text(widget.requestOnly ? 'Send request' : 'Confirm'),
-              ),
-            ),
           ],
         ),
-      ),
     );
   }
 }

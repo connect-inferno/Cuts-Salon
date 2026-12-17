@@ -55,10 +55,10 @@ class SpatialDrawerShell extends StatefulWidget {
   });
 
   @override
-  State<SpatialDrawerShell> createState() => _SpatialDrawerShellState();
+  State<SpatialDrawerShell> createState() => SpatialDrawerShellState();
 }
 
-class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTickerProviderStateMixin {
+class SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTickerProviderStateMixin {
   late final AnimationController _drawerCtrl;
   // Keeps the tabs' state (an open bill, scroll) when the menu wraps them.
   final _bodyKey = GlobalKey();
@@ -95,7 +95,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
     }
   }
 
-  void _close() {
+  void close() {
     if (MediaQuery.disableAnimationsOf(context)) {
       _drawerCtrl.value = 0.0;
     } else {
@@ -132,7 +132,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
         return PopScope(
           canPop: !isOpen,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && isOpen) _close();
+            if (!didPop && isOpen) close();
           },
           child: Container(
             color: const Color(0xFF0B111B),
@@ -146,7 +146,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: _close,
+                      onTap: close,
                       child: Container(
                         color: Colors.black.withValues(alpha: 0.42 * t),
                       ),
@@ -169,7 +169,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                               child: GestureDetector(
                                 onHorizontalDragEnd: (details) {
                                   if ((details.primaryVelocity ?? 0) > 250) {
-                                    _close();
+                                    close();
                                   }
                                 },
                                 child: FractionalTranslation(
@@ -187,7 +187,7 @@ class _SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTick
                                       ),
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(26),
-                                        child: widget.drawerBuilder(context, _drawerCtrl, _close),
+                                        child: widget.drawerBuilder(context, _drawerCtrl, close),
                                       ),
                                   ),
                                 ),
@@ -315,7 +315,6 @@ class AppDrawer extends StatelessWidget {
                     icon: PhosphorIconsRegular.lifebuoy,
                     label: 'Help & support',
                     onTap: () {
-                      onClose?.call();
                       openAppSubPage(
                         context,
                         title: 'Help & support',

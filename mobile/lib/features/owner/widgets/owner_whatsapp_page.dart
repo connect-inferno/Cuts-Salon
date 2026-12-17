@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/app_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -967,13 +968,14 @@ void _snack(BuildContext context, String text, {bool failed = false}) {
 Future<bool> _confirmOff(BuildContext context, String title, String body) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep on')),
-        ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn off')),
-      ],
+    builder: (ctx) => AppDialog(
+      title: title,
+      actions: AppDialogActions(
+        cancelLabel: 'Keep on',
+        submitLabel: 'Turn off',
+        onSubmit: () => Navigator.pop(ctx, true),
+      ),
+      child: Text(body, style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4)),
     ),
   );
   return ok ?? false;

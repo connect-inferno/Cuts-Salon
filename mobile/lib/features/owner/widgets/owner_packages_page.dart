@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/client_package.dart';
@@ -244,8 +243,7 @@ class OwnerPackagesPage extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.ticket,
-          title: existing == null ? 'Add Package' : 'Edit Package',
+          title: existing == null ? 'Add package' : 'Edit package',
           subtitle: 'Packages already sold keep the terms they were sold on.',
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -253,19 +251,19 @@ class OwnerPackagesPage extends ConsumerWidget {
               TextField(
                 controller: pay,
                 keyboardType: TextInputType.number,
-                decoration: appDialogFieldDecoration(label: 'Client pays (₹) *', icon: PhosphorIconsRegular.currencyInr),
+                decoration: appDialogFieldDecoration(label: 'Client pays (₹) *',),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: worth,
                 keyboardType: TextInputType.number,
-                decoration: appDialogFieldDecoration(label: 'Services worth (₹) *', icon: PhosphorIconsRegular.gift),
+                decoration: appDialogFieldDecoration(label: 'Services worth (₹) *',),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: months,
                 keyboardType: TextInputType.number,
-                decoration: appDialogFieldDecoration(label: 'Valid for (months) *', icon: PhosphorIconsRegular.calendarBlank),
+                decoration: appDialogFieldDecoration(label: 'Valid for (months) *',),
               ),
               if (existing != null)
                 Align(
@@ -280,7 +278,6 @@ class OwnerPackagesPage extends ConsumerWidget {
           actions: AppDialogActions(
             submitLabel: 'Save',
             submitting: saving,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () {
               final plan = PackagePlan(
                 pay: double.tryParse(pay.text.trim()) ?? 0,
@@ -338,8 +335,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
-        icon: PhosphorIconsRegular.ticket,
-        title: 'Sell Package',
+        title: 'Sell package',
         subtitle: 'The credit is for this client only.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -362,7 +358,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
               borderRadius: BorderRadius.circular(12),
               child: InputDecorator(
                 isEmpty: client == null,
-                decoration: appDialogFieldDecoration(label: 'Client *', icon: PhosphorIconsRegular.user),
+                decoration: appDialogFieldDecoration(label: 'Client *',),
                 child: Text(client?.name ?? '', style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
               ),
             ),
@@ -398,7 +394,6 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
         actions: AppDialogActions(
           submitLabel: 'Sell for ${formatInr(plan.pay)}',
           submitting: selling,
-          onCancel: () => Navigator.pop(ctx),
           onSubmit: () async {
             final buyer = client;
             if (buyer == null) {

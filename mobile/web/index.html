@@ -102,6 +102,22 @@
       e.preventDefault();
       window.__installPrompt = e;
     });
+
+    // iPhone: opening the keyboard also pushes the whole page up, on top of
+    // the room Flutter already makes for it, so the box being typed in went
+    // off the top of the screen. The page itself never scrolls (Flutter does
+    // its own), so put it straight back. Left alone while zoomed in.
+    (function () {
+      var view = window.visualViewport;
+      if (!view) return;
+      function putBack() {
+        if (view.scale > 1.01) return;
+        if (window.scrollY > 0 || view.offsetTop > 0) window.scrollTo(0, 0);
+      }
+      window.addEventListener('scroll', putBack);
+      view.addEventListener('scroll', putBack);
+      view.addEventListener('resize', putBack);
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

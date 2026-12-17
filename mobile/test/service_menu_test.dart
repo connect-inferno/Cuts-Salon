@@ -41,27 +41,22 @@ void main() {
     });
   });
 
-  group('category choices', () {
-    test('each side only offers its own part of the menu', () {
-      final gents = serviceCategoryChoices(kAudienceGents, const []);
-      final ladies = serviceCategoryChoices(kAudienceLadies, const []);
-      expect(gents, contains('Shaving'));
-      expect(gents, isNot(contains('Threading')));
-      expect(ladies, contains('Threading'));
-      expect(ladies, isNot(contains('Shaving')));
-      expect(gents, contains('Facial'));
-      expect(ladies, contains('Facial'));
+  group('category suggestions', () {
+    final mine = [
+      _svc('1', 'Spa', category: 'Hair'),
+      _svc('2', 'Gel', category: 'Nail Art'),
+      _svc('3', 'Cut', category: 'Hair'),
+      _svc('4', 'Old', category: ' '),
+    ];
+
+    test('only the salon\'s own, most used first', () {
+      expect(categorySuggestions('', mine), ['Hair', 'Nail Art']);
+      expect(categorySuggestions('', const []), isEmpty);
     });
 
-    test('both shows the whole menu', () {
-      expect(serviceCategoryChoices(null, const []).length, kServiceMenu.length);
-    });
-
-    test('a salon\'s own categories come after the menu, without repeats', () {
-      final choices = serviceCategoryChoices(kAudienceGents, const ['Nail Art', 'clean up', ' ']);
-      expect(choices.last, 'Nail Art');
-      expect(choices.where((c) => c.toLowerCase() == 'clean up').length, 1);
-      expect(choices, isNot(contains(' ')));
+    test('typing narrows them, and a finished name needs no chip', () {
+      expect(categorySuggestions('nail', mine), ['Nail Art']);
+      expect(categorySuggestions('hair', mine), isEmpty);
     });
   });
 
@@ -115,9 +110,27 @@ void main() {
       expect(servicePriceLabel(varying()), 'On consultation');
     });
 
-    test('typed prices are sorted and cleaned up', () {
-      expect(parsePriceOptions('3400, 2900 / 3900, 2900, abc, 0'), [2900, 3400, 3900]);
-      expect(parsePriceOptions('  '), isEmpty);
+    test('typed prices keep their names, lowest first, blank lines dropped', () {
+      final rows = parsePriceRows([('Waist length', '3,000'), ('', ''), (' Shoulder length ', '2000')])!;
+      expect(rows.names, ['Shoulder length', 'Waist length']);
+      expect(rows.prices, [2000, 3000]);
+      expect(parsePriceRows([('Short', '')]), isNull);
+      expect(parsePriceRows([('Short', 'abc')]), isNull);
+    });
+
+    test('the bill line says which price it was, only when that is certain', () {
+      final colour = SalonService(
+        id: 'h',
+        name: 'Hair Colour',
+        price: 2000,
+        categoryId: 'c',
+        priceVaries: true,
+        priceOptions: const [2000, 3000, 3000],
+        priceNames: const ['Short', 'Long', 'Curly'],
+      );
+      expect(billLineName(colour, [colour], price: 2000), 'Hair Colour - Short');
+      expect(billLineName(colour, [colour], price: 3000), 'Hair Colour');
+      expect(billLineName(colour, [colour], price: 2500), 'Hair Colour');
     });
   });
 
@@ -127,12 +140,6 @@ void main() {
     test('every category is one the menu knows', () {
       final known = {for (final c in kServiceMenu) c.name};
       expect(menu.services.map((s) => s.category).toSet().difference(known), isEmpty);
-    });
-
-    test('every category is offered on the side its services are for', () {
-      for (final s in menu.services) {
-        expect(serviceCategoryChoices(s.audience, const []), contains(s.category), reason: s.name);
-      }
     });
 
     test('no service appears twice for the same clients', () {

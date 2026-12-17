@@ -47,9 +47,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
     final pending = requests.where((r) => r.status == 'PENDING').toList();
     final decided = requests.where((r) => r.status != 'PENDING').toList();
 
-    return RefreshIndicator(
-      onRefresh: () => ref.read(paymentRequestsProvider.notifier).refresh(),
-      child: SingleChildScrollView(
+    return SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         // Rows that are handled fold away instead of vanishing.
@@ -80,8 +78,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
           ],
         ),
         ),
-      ),
-    );
+      );
   }
 
   static Widget _listCard(String title, List<Widget> children) => DsCard(

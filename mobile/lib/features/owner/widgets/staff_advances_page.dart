@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -45,7 +46,6 @@ class DeskTeamPage extends ConsumerWidget {
               key: const Key('deskAddStylist'),
               onPressed: () => openAppSubPage(context,
                   title: 'Add stylist',
-                  subtitle: branch.name,
                   child: AddEmployeePage(assignableBranches: [branch], frontDesk: true)),
               icon: const Icon(Icons.add_rounded, size: 20),
               label: const Text('Add stylist'),
@@ -60,7 +60,7 @@ class DeskTeamPage extends ConsumerWidget {
               if (staff.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('No stylists on your branch yet.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                  child: Text('No stylists yet.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ),
               for (final (i, e) in staff.indexed)
                 InkWell(
@@ -202,11 +202,8 @@ class StaffAdvancesCard extends ConsumerWidget {
   }
 }
 
-Future<void> showGiveAdvance(BuildContext context, EmployeeProfile employee) => showModalBottomSheet(
+Future<void> showGiveAdvance(BuildContext context, EmployeeProfile employee) => showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => _AdvanceForm(taker: employee),
     );
 
@@ -276,14 +273,18 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
         .toList();
     _giverId ??= givers.any((g) => g.id == auth.userId) ? auth.userId : givers.firstOrNull?.id;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+    return AppDialog(
+      title: 'Give advance',
+      actions: AppDialogActions(
+        key: const Key('saveAdvance'),
+        submitLabel: 'Save advance',
+        submitting: _saving,
+        onSubmit: () => _save(givers),
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Give advance', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-          const SizedBox(height: 16),
           AppSelectField<String>(
             key: const Key('advanceTaker'),
             label: 'Who took it',
@@ -327,7 +328,7 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-            decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+            decoration: const InputDecoration(labelText: 'Amount (₹)'),
           ),
           const SizedBox(height: 12),
           Row(children: [
@@ -348,15 +349,6 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
             textCapitalization: TextCapitalization.sentences,
             inputFormatters: kCapitalFirst,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 48,
-            child: ElevatedButton(
-              key: const Key('saveAdvance'),
-              onPressed: _saving ? null : () => _save(givers),
-              child: Text(_saving ? 'Saving...' : 'Save advance'),
-            ),
           ),
         ],
       ),

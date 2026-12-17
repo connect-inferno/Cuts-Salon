@@ -70,7 +70,12 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
     // Finished months come from the device's cache when this device last
     // read them after they ended (monthCachePlan). Day totals are always
     // read fresh: a due cleared later changes its bill's day.
-    final prefsKey = 'stylux.reportsSettled.${_salonId ?? ''}';
+    // A bill cancelled or corrected in a finished month changes the key, so
+    // every device reads its months afresh once.
+    final meta = await fs.monthlyMeta();
+    final changed = meta['changedAt'];
+    final prefsKey = 'stylux.reportsSettled.${_salonId ?? ''}'
+        '${changed is Timestamp ? '.${changed.millisecondsSinceEpoch}' : ''}';
     SharedPreferences? prefs;
     try {
       prefs = await SharedPreferences.getInstance();
@@ -84,10 +89,9 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
     final results = await Future.wait([
       fs.listMonthlyStats(from, cachedThrough: plan.cachedThrough, mustHave: plan.mustHave),
       fs.listDailyStatsSince(dayFrom),
-      fs.monthlyBackfillDone(),
     ]);
-    final monthDocs = results[0] as Map<String, Map<String, dynamic>>;
-    final dayDocs = results[1] as Map<String, Map<String, dynamic>>;
+    final monthDocs = results[0];
+    final dayDocs = results[1];
 
     // Every month before this one is now known as of after it ended.
     final settledThrough = monthKey(DateTime(now.year, now.month - 1, 1));
@@ -107,7 +111,7 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
       months: {for (final e in monthDocs.entries) e.key: RollupStats.fromDoc(e.value)},
       days: {for (final e in dayDocs.entries) e.key: RollupStats.fromDoc(e.value)},
       liveSince: liveSince,
-      backfillDone: results[2] as bool,
+      backfillDone: meta['backfilledAt'] != null,
     );
   }
 

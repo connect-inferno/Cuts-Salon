@@ -37,22 +37,20 @@ class OwnerBranchTab extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.storefront,
-          title: 'Add New Branch',
+          title: 'Add branch',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *',)),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address',)),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
             ],
           ),
           actions: AppDialogActions(
-            submitLabel: 'Add Branch',
+            submitLabel: 'Add branch',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               final name = nameController.text.trim();
               if (name.isEmpty) {
@@ -99,19 +97,18 @@ class OwnerBranchTab extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
-          icon: PhosphorIconsRegular.pencilSimple,
           title: 'Edit ${branch.name}',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch Name *', icon: PhosphorIconsRegular.storefront)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *',)),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address', icon: PhosphorIconsRegular.mapPin)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address',)),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone Number', icon: PhosphorIconsRegular.phone)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
               const SizedBox(height: 12),
               AppSelectField<String?>(
-                label: 'Branch Manager',
+                label: 'Branch manager',
                 sheetTitle: 'Branch manager',
                 sheetSubtitle: branch.name,
                 icon: PhosphorIconsRegular.userGear,
@@ -148,9 +145,8 @@ class OwnerBranchTab extends StatelessWidget {
             ],
           ),
           actions: AppDialogActions(
-            submitLabel: 'Save Changes',
+            submitLabel: 'Save changes',
             submitting: submitting,
-            onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               final name = nameController.text.trim();
               if (name.isEmpty) {

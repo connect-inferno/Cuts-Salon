@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_dialog.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../theme.dart';
@@ -22,7 +23,7 @@ class AppChoiceOption<T> {
   });
 }
 
-/// Opens a clean rounded modal bottom sheet for single-choice selection.
+/// Opens a pop-up list to pick one choice from.
 ///
 /// Returns a record wrapping the chosen value so nullable `T` choices (e.g.
 /// `null` for "Unassigned") remain distinguishable from dismissing the sheet.
@@ -33,78 +34,14 @@ Future<({T value})?> showAppChoiceSheet<T>({
   required List<AppChoiceOption<T>> options,
   T? selected,
 }) {
-  return showModalBottomSheet<({T value})>(
+  return showDialog<({T value})>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.72),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE4E4E7),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.slateDark,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        if (subtitle != null && subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => Navigator.pop(ctx),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF4F4F5),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateMedium),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Flexible(
-                child: SingleChildScrollView(
+    builder: (ctx) => AppDialog(
+      title: title,
+      subtitle: subtitle,
+      fills: true,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -119,11 +56,6 @@ Future<({T value})?> showAppChoiceSheet<T>({
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
     ),
   );
 }
@@ -244,13 +176,16 @@ class AppSelectField<T> extends StatelessWidget {
     final match = options.where((o) => o.value == value).firstOrNull;
     final activeIcon = match?.icon ?? icon;
     final activeIconColor = match?.iconColor ?? AppTheme.slateLight;
-    final bg = fillColor ?? (showLabelAbove ? Colors.white : AppTheme.bgSubtle);
+    // The same fill and edge as the text boxes around it, so a form in a
+    // pop-up (AppDialog) reads as one set of boxes.
+    final boxes = Theme.of(context).inputDecorationTheme;
+    final bg = fillColor ?? (showLabelAbove ? Colors.white : boxes.fillColor);
 
     final control = Material(
       color: bg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.borderSubtle),
+        side: boxes.enabledBorder?.borderSide ?? BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -289,7 +224,7 @@ class AppSelectField<T> extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: AppTheme.slateLight,
                           height: 1.1,

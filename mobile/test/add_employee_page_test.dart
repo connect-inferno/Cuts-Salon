@@ -48,15 +48,12 @@ Future<void> _pump(
 
 Future<void> _fillRequired(
   WidgetTester tester, {
-  String password = 'longenough1',
   String? salary = '15000',
 }) async {
   await tester.enterText(find.byType(TextField).at(0), 'Jamie Davis');
-  await tester.enterText(find.byType(TextField).at(1), 'jamie@salon.com');
-  await tester.enterText(find.byType(TextField).at(2), password);
-  await tester.enterText(find.byType(TextField).at(3), '9876543210');
+  await tester.enterText(find.byType(TextField).at(1), '9876543210');
   if (salary != null) {
-    await tester.enterText(find.byType(TextField).at(4), salary);
+    await tester.enterText(find.byType(TextField).at(2), salary);
   }
   await tester.pump();
 }
@@ -73,31 +70,35 @@ void main() {
     }
   });
 
-  testWidgets('shows all expected form fields including password', (tester) async {
+  testWidgets('a stylist has no email or password; a receptionist does', (tester) async {
     await _pump(tester);
 
     expect(find.text('Name'), findsOneWidget);
-    expect(find.text('Email'), findsOneWidget);
-    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Email'), findsNothing);
+    expect(find.text('Password'), findsNothing);
     expect(find.text('Phone (optional)'), findsOneWidget);
     expect(find.text('+91'), findsOneWidget);
     expect(find.text('Job'), findsOneWidget);
     expect(find.text('Stylist'), findsOneWidget);
     expect(find.text('Receptionist'), findsOneWidget);
-    expect(find.text('Branch'), findsOneWidget);
+    expect(find.text('Branch'), findsNothing); // one branch: nothing to choose
     expect(find.text('Base salary'), findsOneWidget);
-    expect(find.text('Receptionists bill and book for their branch only'), findsOneWidget);
     expect(find.widgetWithText(ElevatedButton, 'Add to team'), findsOneWidget);
+
+    await tester.tap(find.text('Receptionist'));
+    await tester.pump();
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
   });
 
-  testWidgets('the front desk fills in only name, email, password and phone', (tester) async {
+  testWidgets('the front desk fills in only name and phone', (tester) async {
     await _pump(tester, frontDesk: true);
 
-    expect(find.byType(TextField), findsNWidgets(4));
+    expect(find.byType(TextField), findsNWidgets(2));
     for (final label in ['Job', 'Branch', 'Base salary', 'Service commission %', 'Product commission %']) {
       expect(find.text(label), findsNothing);
     }
-    expect(find.text('They join your branch. The owner sets their salary and commission.'), findsOneWidget);
+    expect(find.text('The owner sets their salary and commission.'), findsOneWidget);
   });
 
   group('validation', () {
@@ -108,12 +109,16 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.pump();
 
-      expect(find.text('Name and email are required.'), findsOneWidget);
+      expect(find.text('Enter their name.'), findsOneWidget);
     });
 
     testWidgets('a short password is rejected', (tester) async {
       await _pump(tester);
-      await _fillRequired(tester, password: 'short');
+      await tester.tap(find.text('Receptionist'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).at(0), 'Jamie Davis');
+      await tester.enterText(find.byType(TextField).at(1), 'jamie@salon.com');
+      await tester.enterText(find.byType(TextField).at(2), 'short');
 
       await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
@@ -125,7 +130,7 @@ void main() {
     testWidgets('a blank phone is accepted', (tester) async {
       await _pump(tester);
       await _fillRequired(tester, salary: null);
-      await tester.enterText(find.byType(TextField).at(3), '');
+      await tester.enterText(find.byType(TextField).at(1), '');
 
       await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Add to team'));
       await tester.tap(find.widgetWithText(ElevatedButton, 'Add to team'));
@@ -151,6 +156,8 @@ void main() {
 
     testWidgets('the password rule reports progress as you type', (tester) async {
       await _pump(tester);
+      await tester.tap(find.text('Receptionist'));
+      await tester.pump();
 
       await tester.enterText(find.byType(TextField).at(2), 'abc');
       await tester.pump();
@@ -168,6 +175,8 @@ void main() {
 
   testWidgets('the password can be revealed and hidden', (tester) async {
     await _pump(tester);
+    await tester.tap(find.text('Receptionist'));
+    await tester.pump();
 
     TextField passwordField() => tester.widget<TextField>(find.byType(TextField).at(2));
 
@@ -185,8 +194,9 @@ void main() {
   testWidgets('choosing Receptionist resets commission rates to 0', (tester) async {
     await _pump(tester);
 
-    TextField svcField() => tester.widget<TextField>(find.byType(TextField).at(5));
-    TextField prodField() => tester.widget<TextField>(find.byType(TextField).at(6));
+    // The last two fields, whichever job is picked.
+    TextField svcField() => tester.widgetList<TextField>(find.byType(TextField)).toList().reversed.elementAt(1);
+    TextField prodField() => tester.widgetList<TextField>(find.byType(TextField)).last;
 
     expect(svcField().controller?.text, '10');
     expect(prodField().controller?.text, '5');
@@ -206,9 +216,10 @@ void main() {
   });
 
   group('branch', () {
-    testWidgets('a single branch is preselected', (tester) async {
+    testWidgets('a single branch is not asked about', (tester) async {
       await _pump(tester);
-      expect(find.text('Vishram bagh'), findsOneWidget);
+      expect(find.byKey(const Key('addEmployeeBranch')), findsNothing);
+      expect(find.text('Vishram bagh'), findsNothing);
     });
 
     testWidgets('several branches are offered and switchable', (tester) async {

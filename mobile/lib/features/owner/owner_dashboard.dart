@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_dialog.dart';
 import 'widgets/needs_attention.dart';
 import '../appointments/appointments_page.dart';
 import '../../data/appointment.dart';
@@ -22,7 +23,6 @@ import '../../widgets/dues_view.dart';
 import '../../widgets/app_page_switcher.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
-import '../../widgets/searchable_picker.dart';
 import '../../data/models.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/pull_to_refresh.dart';
@@ -71,7 +71,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   // null = the whole salon; set from _showBranchSelector.
   String? _selectedBranchId;
 
+  final _menu = GlobalKey<SpatialDrawerShellState>();
+
   void _switchToTab(OwnerTab tab) {
+    // A page opened from the menu can end on a tab (Reports > New bill).
+    _menu.currentState?.close();
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
   }
@@ -104,7 +108,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             showAddServiceDialog(
               context,
               ref,
-              data?.categories ?? const <ServiceCategory>[],
               branch:
                   data?.branches.where((b) => b.id == branch.value).firstOrNull,
             );
@@ -123,37 +126,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     ValueNotifier<String?> branch,
     String title, {
     bool allowAll = true,
-  }) => Consumer(
-    builder: (context, ref, _) {
-      final branches =
-          ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
-      if (branches.length < 2) return const SizedBox.shrink();
-      return ValueListenableBuilder<String?>(
-        valueListenable: branch,
-        builder:
-            (context, id, _) => BranchButton(
-              label:
-                  branches.where((b) => b.id == id).firstOrNull?.name ??
-                  'All branches',
-              tooltip: title,
-              onTap: () async {
-                const all = '';
-                final names = {for (final b in branches) b.id: b.name};
-                final picked = await showSearchablePicker<String>(
-                  context: context,
-                  title: title,
-                  items: [if (allowAll) all, ...names.keys],
-                  labelOf: (id) => names[id] ?? 'All branches',
-                  selected: id ?? (allowAll ? all : null),
-                  searchHint: 'Search branches',
-                );
-                if (picked != null) {
-                  branch.value = names.containsKey(picked) ? picked : null;
-                }
-              },
-            ),
-      );
-    },
+  }) => ValueListenableBuilder<String?>(
+    valueListenable: branch,
+    builder: (_, id, _) => BranchFilter(
+      value: id,
+      title: title,
+      allowAll: allowAll,
+      onChanged: (id) => branch.value = id,
+    ),
   );
 
   /// Products - retail stock - with "Add product" in its header. Opened from
@@ -169,6 +149,20 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     openAppSubPage(
       context,
       title: 'Products',
+      actions: [
+        AppPageAction(
+          icon: PhosphorIconsBold.plus,
+          label: 'Add',
+          tooltip: 'Add a product',
+          onTap: () => showAddProductDialog(
+            context,
+            ref,
+            branch: branches.length < 2
+                ? null
+                : branches.where((b) => b.id == branch.value).firstOrNull,
+          ),
+        ),
+      ],
       trailing: _branchPicker(branch, 'Show the products of', allowAll: false),
       child: OwnerInventoryTab(products: true, branch: branch),
     );
@@ -201,7 +195,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       Widget page, {
       List<AppPageAction> actions = const [],
     }) {
-      closeMenu();
       openAppSubPage(
         context,
         title: title,
@@ -217,15 +210,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       onClose: onClose,
       title: salonName,
       subtitle: switch (appData?.branches.length ?? 0) {
-        0 => null,
-        1 => appData!.branches.first.name,
+        0 || 1 => null,
         final n => '$n branches',
       },
       userName: ownerName ?? 'Owner',
       userRole: 'Owner',
       avatarInitials: _ownerInitials(ownerName),
       onProfileTap: () {
-        closeMenu();
+        // The menu stays open behind every page opened from it.
         _showProfileMenu(context, salonName);
       },
       // No log out here: it's at the bottom of My Profile.
@@ -302,26 +294,19 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             AppDrawerItem(
               icon: PhosphorIconsRegular.scissors,
               label: 'Services',
-              onTap: () {
-                closeMenu();
-                _openServices(context);
-              },
+              onTap: () => _openServices(context),
             ),
             // Low stock is a products job, so its count sits here.
             AppDrawerItem(
               icon: PhosphorIconsRegular.package,
               label: 'Products',
               badgeCount: lowStockCount,
-              onTap: () {
-                closeMenu();
-                _openProducts(context);
-              },
+              onTap: () => _openProducts(context),
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.ticket,
               label: 'Packages',
               onTap: () {
-                closeMenu();
                 openAppSubPage(
                   context,
                   title: 'Packages',
@@ -477,13 +462,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           ),
         );
 
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) {
         final rows = <Widget>[
           if (branches.isEmpty)
@@ -521,50 +501,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           ],
         ];
 
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.72),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(color: AppTheme.borderStrong, borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Select branch',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
-                        ),
-                      ),
-                      Material(
-                        color: const Color(0xFFF1F2F4),
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => Navigator.pop(ctx),
-                          child: const SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Icon(PhosphorIconsRegular.x, size: 16, color: AppTheme.slateDark),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 14),
+        return AppDialog(
+          title: 'Select branch',
+          fills: true,
+          child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -575,10 +516,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
         );
       },
     );
@@ -675,6 +612,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     final branches = appData?.branches ?? [];
 
     return SpatialDrawerShell(
+      key: _menu,
       enabled: isMobile,
       drawerBuilder: (ctx, anim, closeMenu) => _buildDrawer(
         ctx,
