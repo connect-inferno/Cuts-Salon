@@ -7,10 +7,12 @@ import '../data/client_search.dart';
 import '../data/models.dart';
 import '../data/payment_requests_provider.dart';
 import '../data/text_case.dart';
+import '../data/whatsapp_messages.dart';
 import '../theme.dart';
 import 'app_dialog.dart';
 import 'async_state_views.dart';
 import 'ds.dart';
+import 'whatsapp_send.dart';
 
 String _rupees(double amount) {
   final whole = amount.round().toString();
@@ -261,6 +263,20 @@ class _DuesViewState extends ConsumerState<DuesView> {
                       ],
                     ),
                   ),
+                  if (!widget.requestOnly && whatsappNumberOk(due.customer.phone))
+                    IconButton(
+                      tooltip: 'Remind on WhatsApp',
+                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 20, color: AppTheme.primaryBlue),
+                      onPressed: () => sendWhatsApp(
+                        ScaffoldMessenger.of(context),
+                        due.customer.phone,
+                        dueReminderText(
+                          name: due.customer.name,
+                          amount: due.total,
+                          salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName,
+                        ),
+                      ),
+                    ),
                   Text(
                     _rupees(due.total),
                     style: const TextStyle(

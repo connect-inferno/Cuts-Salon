@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../features/support/help_page.dart';
 import '../theme.dart';
+import 'app_sub_page.dart';
 
 /// One destination in the drawer.
 class AppDrawerItem {
@@ -307,6 +309,20 @@ class AppDrawer extends StatelessWidget {
                     ),
                     for (final item in sections[i].items) buildAnimatedItem(item),
                   ],
+                  // Every role's menu ends with Help, so nobody is stuck.
+                  const SizedBox(height: 14),
+                  buildAnimatedItem(AppDrawerItem(
+                    icon: PhosphorIconsRegular.lifebuoy,
+                    label: 'Help & support',
+                    onTap: () {
+                      onClose?.call();
+                      openAppSubPage(
+                        context,
+                        title: 'Help & support',
+                        child: HelpSupportPage(salonName: title, role: userRole),
+                      );
+                    },
+                  )),
                 ],
               ),
             ),

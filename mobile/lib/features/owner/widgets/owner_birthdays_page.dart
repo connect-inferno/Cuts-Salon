@@ -5,10 +5,11 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/birthday.dart';
 import '../../../data/models.dart';
+import '../../../data/whatsapp_messages.dart';
 import '../../../theme.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
-import '../../../widgets/open_link.dart';
+import '../../../widgets/whatsapp_send.dart';
 import 'owner_customers_employees_tab.dart' show showClientBirthdayDialog;
 
 /// Clients' birthdays, opened from the Birthdays button on Clients.
@@ -255,7 +256,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
             const SizedBox(width: 10),
             if (days == 0)
               ElevatedButton(
-                onPressed: () => _sendWish(context, cust),
+                onPressed: () => _sendWish(context, ref, cust),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryBlue,
                   foregroundColor: Colors.white,
@@ -288,18 +289,9 @@ class OwnerBirthdaysPage extends ConsumerWidget {
     );
   }
 
-  void _sendWish(BuildContext context, Customer cust) {
-    final number = whatsappNumber(cust.phone);
-    final first = cust.name.trim().split(' ').first;
-    final text = Uri.encodeComponent('Happy birthday, $first! Wishing you a wonderful year ahead.');
-    if (number == null || !openLink('https://wa.me/$number?text=$text')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${cust.phone} does not look like a WhatsApp number.'),
-          backgroundColor: AppTheme.accentRed,
-          behavior: SnackBarBehavior.floating,
-        ),
+  void _sendWish(BuildContext context, WidgetRef ref, Customer cust) => sendWhatsApp(
+        ScaffoldMessenger.of(context),
+        cust.phone,
+        birthdayText(name: cust.name, salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName),
       );
-    }
-  }
 }

@@ -112,3 +112,8 @@ Future<void> recordStaffAdvance(
     note: note.trim(),
   ));
 }
+
+/// One person's advances from [start] on (the earnings message's period).
+double advancesSince(List<StaffAdvance> all, String employeeId, DateTime start) => all
+    .where((a) => a.employeeId == employeeId && (a.createdAt == null || !a.createdAt!.isBefore(start)))
+    .fold<double>(0, (t, a) => t + a.amount);

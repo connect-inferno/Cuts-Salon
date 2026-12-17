@@ -31,6 +31,7 @@ void main() {
     expect(find.text('AS'), findsOneWidget); // the salon's monogram
     expect(find.text('Amit Lad'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+    expect(find.text('Help & support'), findsOneWidget); // on every role's menu
 
     await tester.tap(find.byKey(const Key('drawerProfile')));
     expect(profile, isTrue);

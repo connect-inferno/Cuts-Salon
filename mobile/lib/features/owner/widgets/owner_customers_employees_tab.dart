@@ -36,6 +36,7 @@ import 'owner_packages_page.dart';
 import '../../../widgets/ds.dart';
 import 'owner_payroll_view.dart';
 import 'staff_advances_page.dart' show StaffAdvancesCard;
+import '../../employee/stylist_work_view.dart' show StylistWorkRow;
 import 'client_retention_report.dart' show RecencyBand, RecencyBandInfo, recencyBandFor;
 import '../../../data/money.dart';
 import '../../../data/client_data_export.dart';
@@ -2531,6 +2532,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       _buildPayCard(context, ref, state, emp),
       const SizedBox(height: 14),
       if (emp.role == 'EMPLOYEE') ...[
+        StylistWorkRow(employee: emp, state: state, owner: true),
+        const SizedBox(height: 14),
         StaffAdvancesCard(employee: emp),
         const SizedBox(height: 14),
       ],

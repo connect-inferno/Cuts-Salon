@@ -71,7 +71,8 @@ jobs:
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ runner.os }}
-      - run: npm install -g firebase-tools
+      # Pinned: the newest one can need a newer Java (16 wants 25) and fail every PR.
+      - run: npm install -g firebase-tools@14.27.0
       - run: npm ci
       # A demo project on the local emulator - never a real salon.
       - run: npm test

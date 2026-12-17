@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../support/help_page.dart';
 import '../../appointments/appointments_page.dart' show UpcomingAppointmentsCard;
 import '../../../data/appointment.dart' show Appointment;
 
@@ -317,6 +319,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       const SizedBox(height: 12),
       _buildQuickActions(),
       const SizedBox(height: 18),
+      InstallAppCard(salonName: state.settings?.salonName ?? '', role: 'Owner'),
       ..._buildSetupChecklist(state),
     ];
     final people = [

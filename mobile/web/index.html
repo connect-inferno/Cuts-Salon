@@ -94,6 +94,15 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Android Chrome offers "install this app" once, early: keep the offer so
+    // Help & support's "Add to home screen" button can show it later
+    // (lib/widgets/install_app_web.dart).
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__installPrompt = e;
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

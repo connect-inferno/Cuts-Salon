@@ -11,12 +11,13 @@ import '../../data/app_data.dart';
 import '../../data/attendance_labels.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/whatsapp_messages.dart';
 import '../../firebase/firestore_models.dart' show FSAttendanceRecord;
 import '../../firebase/salon_auth.dart';
 import '../../firebase/salon_firestore.dart';
 import '../../theme.dart';
 import '../../widgets/ds.dart';
-import '../../widgets/open_link.dart';
+import '../../widgets/whatsapp_send.dart';
 import '../auth/auth_provider.dart';
 import '../owner/widgets/owner_birthdays_page.dart' show OwnerBirthdaysPage;
 
@@ -185,18 +186,8 @@ class FrontDeskToday extends ConsumerWidget {
 
   /// A wish typed and sent from the desk's own WhatsApp - separate from the
   /// automatic ones, which need the client's consent and the salon's switch.
-  void _wish(BuildContext context, Customer c, String? salon) {
-    final number = whatsappNumber(c.phone);
-    final first = c.name.trim().split(' ').first;
-    final from = (salon ?? '').trim().isEmpty ? '' : ' from all of us at ${salon!.trim()}';
-    final text = Uri.encodeComponent('Happy birthday, $first! Wishing you a wonderful year ahead$from.');
-    if (number == null || !openLink('https://wa.me/$number?text=$text')) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('${c.phone} does not look like a WhatsApp number.'),
-        backgroundColor: AppTheme.accentRed,
-      ));
-    }
-  }
+  void _wish(BuildContext context, Customer c, String? salon) =>
+      sendWhatsApp(ScaffoldMessenger.of(context), c.phone, birthdayText(name: c.name, salon: salon));
 }
 
 /// The branch's stylists: on shift, left, or not in yet - so a walk-in can

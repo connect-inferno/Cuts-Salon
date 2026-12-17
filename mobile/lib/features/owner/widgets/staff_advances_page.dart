@@ -14,6 +14,7 @@ import '../../../widgets/app_select_field.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
+import '../../employee/stylist_work_view.dart';
 import 'add_employee_page.dart';
 
 const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -129,6 +130,11 @@ class _DeskStaffPage extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 16),
+          Consumer(builder: (context, ref, _) {
+            final state = ref.watch(appDataProvider).valueOrNull;
+            return state == null ? const SizedBox.shrink() : StylistWorkRow(employee: employee, state: state, owner: false);
+          }),
+          const SizedBox(height: 14),
           StaffAdvancesCard(employee: employee),
         ],
       ),

@@ -493,6 +493,29 @@ fills in ~10 days, so anything summed from them under-reports.
   `endDrawer` so it slides from the right; on phones the drawer omits the
   four bottom-bar tabs. Tabs change only from the bar (the PageView does
   not swipe). Billing opens on New Bill.
+- **Help & support** (`features/support/help_page.dart`) is the last item of
+  every role's menu (added inside `AppDrawer`, not per dashboard): WhatsApp /
+  email to `support_contact.dart` with a ready message (salon name and role
+  only - never client data), quick answers, legal links, and "Add Stylux to
+  your home screen" (`widgets/install_app*.dart`: hidden when already
+  installed and in the Android app; iPhone gets the Share > Add to Home Screen
+  steps; Android Chrome gets a real install button from the
+  `beforeinstallprompt` offer that `web/index.html` keeps). Keep its quick
+  answers true when the screens they name change.
+- **Manual WhatsApp (no Meta account):** one-tap wa.me messages from the
+  salon's own phone. Bills (Bill Generated, bill sheet), birthdays (Clients >
+  Birthdays, front desk Home), follow-ups (Reports > Clients), dues (each Dues
+  row) and bookings (booking sheet, and the "Booked" snackbar's WhatsApp
+  action). New ones: texts in `data/whatsapp_messages.dart` (tested), opened
+  with `sendWhatsApp` (`widgets/whatsapp_send.dart`), shown only when
+  `whatsappNumberOk`. Nothing is logged, so two people can send the same one.
+- **Stylist work view** (`features/employee/stylist_work_view.dart`,
+  `StylistWorkView`): today / this week / this month - services, products,
+  billed, commission and clients, from the loaded bills (says when they
+  don't reach back far enough). The stylist's own My work tab, the front
+  desk's stylist page ("Work", no commission) and the owner's stylist page
+  ("Work and earnings", with "Send ... figures on WhatsApp" -
+  `earningsText`, advances via `advancesSince`) all use it.
 - **No fake buttons:** Call / WhatsApp use real links via
   `widgets/open_link.dart` (web implementation; stub elsewhere). Never ship
   a button that only shows a "Calling..." snackbar.
@@ -664,6 +687,8 @@ fallback loop now tries every one of them, so keep each salon's people in
 `emailDirectory` (see below) to keep sign-in on the fast path.
 
 
+**Steps 1 (the database), 2, 4 and the `.env` half of 6 are one command:** `node scripts/new-salon.mjs <projectId>` (`--dry-run` looks only; tests: `node --test scripts/new-salon.test.mjs`). Create the project and enable Email/Password first. It asks for the Project ID again because it replaces that project's rules, refuses a database outside Mumbai, and writes the code entry last, so a failed run can be repeated. Printable version: `plans/onboard-new-salon-checklist.md`. By hand:
+
 1. Create a new Firebase project (Console or `firebase projects:create`), enable Firestore + Email/Password Auth.
 2. Deploy `mobile/firestore.rules` and `mobile/firestore.indexes.json` to it: `firebase deploy --only firestore:rules,firestore:indexes --project <newSalonId>`.
 3. Create the owner's Firebase Auth account and a matching `employees/{uid}` document (role `OWNER`) plus a `settings/main` document. The operator dashboard's **Add Salon** does all three (plus steps 5 and 6) via `operator-dashboard/src/utils/provisionSalon.js`, relying on the one-time `isBootstrappingOwner()` rule in `firestore.rules` — run it right after step 2, and don't hand-create `settings/main` first or the bootstrap is refused. Manual fallback: do it in the Console, see `firestore_models.dart` for the shapes.
@@ -687,6 +712,7 @@ A second, unrelated collection in the same directory project (see above): `salon
 - Reuses the login directory project (`salon-saas-87b6a`, above) — don't stand up a separate project just for this.
 - `mobile/firebase-directory.rules` already locks `salons/{salonId}` to `allow read, write: if false;` (Console/Admin SDK only) — there's no client code path that touches it, so it never needs to be more open than that, unlike `emailDirectory` which the app does read.
 - Suggested doc shape per salon (add by hand in the Console, no fixed schema is enforced): `salonName` (string), `ownerName` (string), `ownerEmail` (string), `firebaseConfig` (map — the same fields as the `FirebaseOptions` you put in `salon_directory.dart`: `apiKey`, `appId`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`), `createdAt` (timestamp).
+- **Yearly maintenance** (the operator dashboard): a salon doc may also carry `ownerPhone`, `yearlyFee` (₹), `paidUntil` ("YYYY-MM-DD") and `payments` [{on, amount, method, note}]. Status (Active / Due in 30 days / Overdue / Not set), the money cards and the late-first order come from `operator-dashboard/src/utils/renewal.js` (`npm test` there); Record payment adds to `payments` and moves `paidUntil` on a year from the old date. Due/overdue rows with an `ownerPhone` get a wa.me renewal reminder (`reminderText`). There is no Delete: "Mark as stopped" sets `stopped` / `stoppedOn` (out of the totals, listed last, Restart undoes it). The salon app never reads any of it.
 - Explicitly does **not** store passwords, employee lists, or any salon business data — those stay inside each salon's own isolated project, same as always. This registry is metadata about tenants, not a login mechanism; storing real credentials here would undo the whole point of one-Firebase-project-per-salon (a single leak here would then expose every salon at once instead of one).
 
 ## Android app
