@@ -109,6 +109,24 @@ const List<SalonFirebaseConfig> salonFirebaseConfigs = [
       storageBucket: 'lavish-look-23bda.firebasestorage.app',
     ),
   ),
+  SalonFirebaseConfig(
+    salonId: 'newme-salon',
+    options: FirebaseOptions(
+      apiKey: 'AIzaSyB4Stt-4EvDxP7H0qBhtDyC6eCvOHQXg8o',
+      authDomain: 'newme-salon.firebaseapp.com',
+      projectId: 'newme-salon',
+      storageBucket: 'newme-salon.firebasestorage.app',
+      messagingSenderId: '495412006931',
+      appId: '1:495412006931:web:041f2dc5b3447857552fe6',
+    ),
+    androidOptions: FirebaseOptions(
+      apiKey: 'AIzaSyBHTg8TU7NG3DP_oQcnppebQpv-C7H43rA',
+      appId: '1:495412006931:android:7f0973390bc40b3c552fe6',
+      messagingSenderId: '495412006931',
+      projectId: 'newme-salon',
+      storageBucket: 'newme-salon.firebasestorage.app',
+    ),
+  ),
 ];
 
 SalonFirebaseConfig? configForSalonId(String salonId) {

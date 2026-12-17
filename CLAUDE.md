@@ -682,8 +682,8 @@ indexes. Bill items and payments are still readable by any active staff.
 
 ## Onboarding a new salon
 
-**Current status: four provisioned projects - `cuts-salon`, `instyle-salon`
-(onboarded 2026-10-05), `lavish-look-23bda` (project set up 2026-12-17) and `test-salon-ee06a` (a test salon added 2026-10-14
+**Current status: five provisioned projects - `cuts-salon`, `instyle-salon`
+(onboarded 2026-10-05), `lavish-look-23bda` (project set up 2026-12-17), `newme-salon` (project set up 2026-12-17) and `test-salon-ee06a` (a test salon added 2026-10-14
 for trying the WhatsApp Business API).** Consequences: every per-project
 deploy (rules, indexes) has to be run against ALL of them, and it is easy to ship a
 change that silently works only on the salon you happened to test. The login
