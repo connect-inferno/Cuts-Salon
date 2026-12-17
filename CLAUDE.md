@@ -687,6 +687,8 @@ fallback loop now tries every one of them, so keep each salon's people in
 `emailDirectory` (see below) to keep sign-in on the fast path.
 
 
+**Steps 1 (the database), 2, 4 and the `.env` half of 6 are one command:** `node scripts/new-salon.mjs <projectId>` (`--dry-run` looks only; tests: `node --test scripts/new-salon.test.mjs`). Create the project and enable Email/Password first. It asks for the Project ID again because it replaces that project's rules, refuses a database outside Mumbai, and writes the code entry last, so a failed run can be repeated. Printable version: `plans/onboard-new-salon-checklist.md`. By hand:
+
 1. Create a new Firebase project (Console or `firebase projects:create`), enable Firestore + Email/Password Auth.
 2. Deploy `mobile/firestore.rules` and `mobile/firestore.indexes.json` to it: `firebase deploy --only firestore:rules,firestore:indexes --project <newSalonId>`.
 3. Create the owner's Firebase Auth account and a matching `employees/{uid}` document (role `OWNER`) plus a `settings/main` document. The operator dashboard's **Add Salon** does all three (plus steps 5 and 6) via `operator-dashboard/src/utils/provisionSalon.js`, relying on the one-time `isBootstrappingOwner()` rule in `firestore.rules` — run it right after step 2, and don't hand-create `settings/main` first or the bootstrap is refused. Manual fallback: do it in the Console, see `firestore_models.dart` for the shapes.
