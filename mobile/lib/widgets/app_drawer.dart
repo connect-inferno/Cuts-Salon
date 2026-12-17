@@ -113,7 +113,10 @@ class SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTicke
 
     // Built once per real change, not every animation frame: rebuilding every
     // tab 60 times a second is what made the menu lag on phones.
-    final body = KeyedSubtree(key: _bodyKey, child: widget.bodyBuilder(context, 0.0, _open));
+    final body = RepaintBoundary(
+      child: KeyedSubtree(key: _bodyKey, child: widget.bodyBuilder(context, 0.0, _open)),
+    );
+    final drawer = RepaintBoundary(child: widget.drawerBuilder(context, _drawerCtrl, close));
 
     return AnimatedBuilder(
       animation: _drawerCtrl,
@@ -187,7 +190,7 @@ class SpatialDrawerShellState extends State<SpatialDrawerShell> with SingleTicke
                                       ),
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(26),
-                                        child: widget.drawerBuilder(context, _drawerCtrl, close),
+                                        child: drawer,
                                       ),
                                   ),
                                 ),

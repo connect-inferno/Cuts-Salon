@@ -5,6 +5,7 @@ import '../appointments/appointments_page.dart';
 import '../../data/appointment.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../router.dart' show pushAppRoute;
 import '../../theme.dart';
 import '../../data/branch_menu.dart';
 import '../../data/app_data_provider.dart';
@@ -53,9 +54,7 @@ String _ownerInitials(String? name) {
 /// these four is either a section of one of their settings screens (tax and
 /// pricing under Billing, attendance under Team) or a destination in the
 /// drawer, which is where the once-a-month work lives.
-// Team is opened from the menu; its page stays last so the first four line
-// up with the bottom bar's slots.
-enum OwnerTab { dashboard, billing, clients, appointments, team }
+enum OwnerTab { dashboard, billing, clients, appointments }
 
 class OwnerDashboard extends ConsumerStatefulWidget {
   const OwnerDashboard({super.key});
@@ -273,11 +272,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             AppDrawerItem(
               icon: PhosphorIconsRegular.identificationBadge,
               label: 'Team',
-              selected: _activeTab == OwnerTab.team,
-              onTap: () {
-                closeMenu();
-                _switchToTab(OwnerTab.team);
-              },
+              onTap: () => _openTeam(context),
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.chartLineUp,
@@ -357,8 +352,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   }) {
     return LiquidNavBar(
       drawerProgress: drawerProgress,
-      // Team has no slot of its own (it's in the menu), so nothing lights up.
-      selectedIndex: _activeTab == OwnerTab.team ? null : _activeTab.index,
+      selectedIndex: _activeTab.index,
       items: [
         LiquidNavItem(
           icon: PhosphorIconsRegular.house,
@@ -581,7 +575,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         header: NeedsAttentionCard(
           onOpen:
               (kind) => switch (kind) {
-                AttentionKind.payNotSet => _switchToTab(OwnerTab.team),
+                AttentionKind.payNotSet => _openTeam(context),
                 AttentionKind.dues => _openDues(context),
                 AttentionKind.lowStock => _openProducts(context),
                 AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
@@ -590,6 +584,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       ),
     );
   }
+
+  /// Team slides in over the menu like every other menu page.
+  void _openTeam(BuildContext context) => pushAppRoute(
+    context,
+    const Scaffold(
+      backgroundColor: AppTheme.bgSurface,
+      body: OwnerEmployeesTab(),
+    ),
+  );
 
   void _openDues(BuildContext context) => openAppSubPage(
     context,
@@ -679,7 +682,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         onOpenClients: () => _switchToTab(OwnerTab.clients),
         onOpenServices: () => _openServices(context),
         onOpenProducts: () => _openProducts(context),
-        onOpenTeam: () => _switchToTab(OwnerTab.team),
+        onOpenTeam: () => _openTeam(context),
         onOpenDues: () => _openDues(context),
         onOpenReports:
             () => openAppSubPage(
@@ -723,10 +726,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           final d? => bellCount(d),
           null => 0,
         },
-      ),
-      OwnerEmployeesTab(
-        key: const ValueKey('team'),
-        onOpenNotifications: () => _openNotifications(context),
       ),
     ];
   }

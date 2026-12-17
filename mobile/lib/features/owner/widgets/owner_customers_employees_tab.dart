@@ -15,6 +15,7 @@ import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_search.dart';
 import '../../../data/vip.dart';
 import '../../../widgets/app_page_header.dart';
+import '../../../widgets/app_page_route.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/dues_view.dart';
@@ -1636,9 +1637,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 // --- EMPLOYEES TAB ---
 
 class OwnerEmployeesTab extends StatefulWidget {
-  final VoidCallback? onOpenNotifications;
-
-  const OwnerEmployeesTab({super.key, this.onOpenNotifications});
+  const OwnerEmployeesTab({super.key});
 
   @override
   State<OwnerEmployeesTab> createState() => _OwnerEmployeesTabState();
@@ -1867,8 +1866,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           builder: (context, ref, child) {
             final asyncData = ref.watch(appDataProvider);
             return asyncData.when(
-              loading: () => const AppLoadingView(shape: SkeletonShape.list),
-              error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
+              // With the header, so there is always a way back.
+              loading: () => const AppSubPage(title: 'Team', child: AppLoadingView(shape: SkeletonShape.list)),
+              error: (err, st) => AppSubPage(
+                title: 'Team',
+                child: AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
+              ),
               data: (state) {
                 final team = state.employees.where((e) => e.active).toList();
                 // Late arrivals are in too - same count as the "In today" chip.
@@ -1881,24 +1884,15 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     children: [
                       AppPageHeader(
                         title: 'Team',
+                        leading: AppPageLeading.back,
                         subtitle:
                             '${team.length} staff · $present in today',
                         actions: [
-                          // Add, then the bell - Attendance and Payroll were
-                          // behind a "Team settings" gear; they're buttons on
-                          // the page now (see _buildBody), and discount
-                          // requests are in the bell's inbox.
                           AppPageAction(
                             icon: PhosphorIconsBold.plus,
                             label: 'Add',
                             tooltip: 'Add staff',
                             onTap: () => _openAddEmployee(context, state.branches),
-                          ),
-                          AppPageAction(
-                            icon: PhosphorIconsRegular.bell,
-                            tooltip: 'Notifications',
-                            badgeCount: bellCount(state),
-                            onTap: () => widget.onOpenNotifications?.call(),
                           ),
                         ],
                       ),
@@ -3823,7 +3817,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   // button here - two stacked navy buttons competed.
                   child: OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AttendanceQrPage()),
+                      AppSlidePageRoute(page: const AttendanceQrPage()),
                     ),
                     icon: const Icon(PhosphorIconsRegular.qrCode, size: 18),
                     label: const Text('Show attendance QR for staff'),

@@ -78,6 +78,11 @@ void main() {
     expect(find.textContaining('1 in today'), findsOneWidget);
   });
 
+  testWidgets('opens as a menu page, with a way back', (tester) async {
+    await _pump(tester);
+    expect(find.byTooltip('Back'), findsOneWidget);
+  });
+
   testWidgets('no chip that would say 0, and no search for two people', (tester) async {
     await _pump(tester);
     expect(find.text('Reception'), findsNothing);
