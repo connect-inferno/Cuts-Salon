@@ -1,0 +1,158 @@
+{
+  "services": [
+    {"category": "Haircuts", "name": "Hair Cut (Wash + Blow Dry)", "audience": "LADIES", "price": 700},
+    {"category": "Haircuts", "name": "Kids Hair Cut (Below 8 Years)", "audience": "LADIES", "price": 500},
+
+    {"category": "Hair Styling", "name": "Hair Wash + Blast Dry", "audience": "LADIES", "price": 500},
+    {"category": "Hair Styling", "name": "Hair Wash + Blow Dry", "audience": "LADIES", "price": 600},
+    {"category": "Hair Styling", "name": "Ironing", "audience": "LADIES", "price": 700},
+    {"category": "Hair Styling", "name": "Curling Tong", "audience": "LADIES", "price": 800, "priceVaries": true},
+
+    {"category": "Oil Massage", "name": "Coconut Oil Massage with Wash", "audience": "LADIES", "price": 650},
+    {"category": "Oil Massage", "name": "Menthol Oil Massage with Wash", "audience": "LADIES", "price": 650},
+
+    {"category": "Hair Spa", "name": "Moisturising Hair Spa", "audience": "LADIES", "price": 1000, "priceVaries": true, "priceOptions": [1000, 1200, 1500]},
+    {"category": "Hair Spa", "name": "Repair Hair Spa", "audience": "LADIES", "price": 1000, "priceVaries": true, "priceOptions": [1000, 1200, 1500]},
+    {"category": "Hair Spa", "name": "Nourishing Hair Spa", "audience": "LADIES", "price": 1000, "priceVaries": true, "priceOptions": [1000, 1200, 1500]},
+    {"category": "Hair Spa", "name": "Scalp Treatment with Hair Spa", "audience": "LADIES", "price": 1200, "priceVaries": true, "priceOptions": [1200, 1500, 1800]},
+    {"category": "Hair Spa", "name": "Krone Plex Treatment", "audience": "LADIES", "price": 1400, "priceVaries": true, "priceOptions": [1400, 1600, 2000]},
+
+    {"category": "Hair Colour", "name": "Touch Up (L'Oreal)", "audience": "LADIES", "price": 1000},
+    {"category": "Hair Colour", "name": "Touch Up (Ammonia Free)", "audience": "LADIES", "price": 1200},
+
+    {"category": "Fashion Colour", "name": "Global - Shoulder Length", "audience": "LADIES", "price": 2000},
+    {"category": "Fashion Colour", "name": "Global - Shoulder to Mid", "audience": "LADIES", "price": 4000},
+    {"category": "Fashion Colour", "name": "Global - Long Length", "audience": "LADIES", "price": 6000},
+
+    {"category": "Highlights", "name": "Highlights (Any Length)", "audience": "LADIES", "price": 3000},
+    {"category": "Highlights", "name": "Global + Highlights (Any Length)", "audience": "LADIES", "price": 5000},
+
+    {"category": "Advance Techniques", "name": "Balayage", "audience": "LADIES", "price": 6000},
+    {"category": "Advance Techniques", "name": "Ombre", "audience": "LADIES", "price": 6000},
+    {"category": "Advance Techniques", "name": "Sombre", "audience": "LADIES", "price": 6000},
+
+    {"category": "Smoothing, Straightening, Rebonding", "name": "Shoulder Length", "audience": "LADIES", "price": 3000},
+    {"category": "Smoothing, Straightening, Rebonding", "name": "Shoulder to Mid", "audience": "LADIES", "price": 5000},
+    {"category": "Smoothing, Straightening, Rebonding", "name": "Long Length", "audience": "LADIES", "price": 8000},
+
+    {"category": "Botox, Keratin, Nanoplastia", "name": "Shoulder Length", "audience": "LADIES", "price": 4000},
+    {"category": "Botox, Keratin, Nanoplastia", "name": "Shoulder to Mid", "audience": "LADIES", "price": 6000},
+    {"category": "Botox, Keratin, Nanoplastia", "name": "Long Length", "audience": "LADIES", "price": 9000},
+
+    {"category": "Krone Plex Treatment", "name": "Shoulder Length", "audience": "LADIES", "price": 1000},
+    {"category": "Krone Plex Treatment", "name": "Shoulder to Mid", "audience": "LADIES", "price": 6000},
+    {"category": "Krone Plex Treatment", "name": "Long Length", "audience": "LADIES", "price": 9000},
+
+    {"category": "Makeup", "name": "Sider Makeup + Saree Draping + Hairstyle", "audience": "LADIES", "price": 2300},
+    {"category": "Makeup", "name": "Sider Makeup HD (Styling)", "audience": "LADIES", "price": 4000},
+    {"category": "Makeup", "name": "Bridal Makeup HD + Styling", "audience": "LADIES", "price": 8000},
+    {"category": "Makeup", "name": "Bridal HD Makeup + Heavy Styling", "audience": "LADIES", "price": 10000},
+    {"category": "Makeup", "name": "Kid Makeup", "audience": "LADIES", "price": 1500},
+
+    {"category": "Threading", "name": "Eyebrow", "audience": "LADIES", "price": 50},
+    {"category": "Threading", "name": "Upper Lip", "audience": "LADIES", "price": 30},
+    {"category": "Threading", "name": "Forehead", "audience": "LADIES", "price": 30},
+    {"category": "Threading", "name": "Chin", "audience": "LADIES", "price": 30},
+    {"category": "Threading", "name": "Lower Lip", "audience": "LADIES", "price": 30},
+    {"category": "Threading", "name": "Side Locks", "audience": "LADIES", "price": 60},
+    {"category": "Threading", "name": "Jawline", "audience": "LADIES", "price": 60},
+    {"category": "Threading", "name": "Neck", "audience": "LADIES", "price": 60},
+    {"category": "Threading", "name": "Full Face", "audience": "LADIES", "price": 350},
+
+    {"category": "Manicure", "name": "Classic Manicure", "audience": "LADIES", "price": 350},
+    {"category": "Manicure", "name": "Premium Manicure", "audience": "LADIES", "price": 600},
+    {"category": "Manicure", "name": "Luxury Manicure", "audience": "LADIES", "price": 800},
+
+    {"category": "Pedicure", "name": "Classic Pedicure", "audience": "LADIES", "price": 450},
+    {"category": "Pedicure", "name": "Premium Pedicure", "audience": "LADIES", "price": 700},
+    {"category": "Pedicure", "name": "Luxury Pedicure", "audience": "LADIES", "price": 1000},
+
+    {"category": "Bleach", "name": "Oxy Bleach Face & Neck", "audience": "LADIES", "price": 400},
+    {"category": "Bleach", "name": "Blouse Line", "audience": "LADIES", "price": 450},
+    {"category": "Bleach", "name": "Half Back", "audience": "LADIES", "price": 450},
+    {"category": "Bleach", "name": "Full Hands", "audience": "LADIES", "price": 800},
+    {"category": "Bleach", "name": "Full Legs", "audience": "LADIES", "price": 800},
+    {"category": "Bleach", "name": "Full Body", "audience": "LADIES", "price": 2000},
+
+    {"category": "D-Tan", "name": "O3+ Face & Neck", "audience": "LADIES", "price": 500},
+    {"category": "D-Tan", "name": "Blouse Line", "audience": "LADIES", "price": 550},
+    {"category": "D-Tan", "name": "Half Back", "audience": "LADIES", "price": 550},
+    {"category": "D-Tan", "name": "Full Hands", "audience": "LADIES", "price": 900},
+    {"category": "D-Tan", "name": "Full Legs", "audience": "LADIES", "price": 900},
+    {"category": "D-Tan", "name": "Full Body", "audience": "LADIES", "price": 2400},
+
+    {"category": "Clean Up", "name": "Classic Clean-Up", "audience": "LADIES", "price": 800},
+    {"category": "Clean Up", "name": "D-Tan Clean-Up", "audience": "LADIES", "price": 900},
+    {"category": "Clean Up", "name": "Fairness Clean-Up", "audience": "LADIES", "price": 1000},
+    {"category": "Clean Up", "name": "O3+ Clean-Up Brightening", "audience": "LADIES", "price": 1200},
+
+    {"category": "Facial", "name": "Herbal Facial (All Skin Types)", "audience": "LADIES", "price": 1000},
+    {"category": "Facial", "name": "D-Tan Facial", "audience": "LADIES", "price": 1200},
+    {"category": "Facial", "name": "Brightening Advance Facial", "audience": "LADIES", "price": 1400},
+    {"category": "Facial", "name": "Anti-Aging Facial", "audience": "LADIES", "price": 1600},
+    {"category": "Facial", "name": "O3+ Professional Facial", "audience": "LADIES", "price": 2000},
+    {"category": "Facial", "name": "Bridal Facial", "audience": "LADIES", "price": 2500},
+
+    {"category": "Waxing - Classic", "name": "Full Hands", "audience": "LADIES", "price": 450},
+    {"category": "Waxing - Classic", "name": "Underarms", "audience": "LADIES", "price": 100},
+    {"category": "Waxing - Classic", "name": "Half Legs", "audience": "LADIES", "price": 450},
+    {"category": "Waxing - Classic", "name": "Full Legs", "audience": "LADIES", "price": 700},
+    {"category": "Waxing - Classic", "name": "Full Hands + Full Legs + Underarms", "audience": "LADIES", "price": 1100},
+    {"category": "Waxing - Classic", "name": "Full Body", "audience": "LADIES", "price": 1700},
+
+    {"category": "Waxing - Premium Rica", "name": "Full Hands", "audience": "LADIES", "price": 550},
+    {"category": "Waxing - Premium Rica", "name": "Underarms", "audience": "LADIES", "price": 150},
+    {"category": "Waxing - Premium Rica", "name": "Half Legs", "audience": "LADIES", "price": 550},
+    {"category": "Waxing - Premium Rica", "name": "Full Legs", "audience": "LADIES", "price": 800},
+    {"category": "Waxing - Premium Rica", "name": "Full Hands + Full Legs + Underarms", "audience": "LADIES", "price": 1400},
+    {"category": "Waxing - Premium Rica", "name": "Full Body", "audience": "LADIES", "price": 2500},
+    {"category": "Waxing - Premium Rica", "name": "Bikini Wax", "audience": "LADIES", "price": 1800},
+
+    {"category": "Facial Hair Removal Wax", "name": "Upper Lip", "audience": "LADIES", "price": 100},
+    {"category": "Facial Hair Removal Wax", "name": "Full Face", "audience": "LADIES", "price": 500},
+
+    {"category": "Haircuts", "name": "Male Haircut", "audience": "GENTS", "price": 250},
+    {"category": "Haircuts", "name": "Kids Haircut (Below 10 Years)", "audience": "GENTS", "price": 200},
+    {"category": "Haircuts", "name": "Hair Wash Style", "audience": "GENTS", "price": 100},
+
+    {"category": "Beard Styling", "name": "Beard Style", "audience": "GENTS", "price": 150},
+    {"category": "Beard Styling", "name": "Beard Trimming", "audience": "GENTS", "price": 100},
+    {"category": "Beard Styling", "name": "Clean Shaving", "audience": "GENTS", "price": 150},
+
+    {"category": "Oil Massage", "name": "Head Massage", "audience": "GENTS", "price": 250},
+    {"category": "Oil Massage", "name": "Steam / Wash (with Head Massage)", "audience": "GENTS", "price": 50},
+
+    {"category": "Hair Spa", "name": "Hair Spa Classic", "audience": "GENTS", "price": 600},
+    {"category": "Hair Spa", "name": "Hair Spa Treatments", "audience": "GENTS", "price": 800},
+
+    {"category": "Hair Colour", "name": "Hair Colour Basic", "audience": "GENTS", "price": 400},
+    {"category": "Hair Colour", "name": "Hair Colour Professional", "audience": "GENTS", "price": 600, "priceVaries": true, "priceOptions": [600, 800]},
+    {"category": "Hair Colour", "name": "Highlights and Fashion Colour", "audience": "GENTS", "price": 600, "priceVaries": true, "priceOptions": [600, 1500]},
+    {"category": "Hair Colour", "name": "Beard & Moustache", "audience": "GENTS", "price": 200},
+
+    {"category": "Hair Treatment", "name": "Smoothing & Straightening", "audience": "GENTS", "price": 1600, "priceVaries": true},
+    {"category": "Hair Treatment", "name": "Botox", "audience": "GENTS", "price": 2000, "priceVaries": true},
+    {"category": "Hair Treatment", "name": "Keratin", "audience": "GENTS", "price": 2000, "priceVaries": true},
+    {"category": "Hair Treatment", "name": "Shine Treatment", "audience": "GENTS", "price": 2000, "priceVaries": true},
+
+    {"category": "Skin Care", "name": "D-Tan Pack", "audience": "GENTS", "price": 500},
+    {"category": "Skin Care", "name": "D-Tan Cleanup", "audience": "GENTS", "price": 800},
+    {"category": "Skin Care", "name": "D-Tan Facial", "audience": "GENTS", "price": 1200},
+    {"category": "Skin Care", "name": "Bleach Face & Neck", "audience": "GENTS", "price": 400},
+    {"category": "Skin Care", "name": "Classic Clean-Up", "audience": "GENTS", "price": 800},
+    {"category": "Skin Care", "name": "Skin Whitening", "audience": "GENTS", "price": 1200},
+
+    {"category": "Facial", "name": "Classic Facial", "audience": "GENTS", "price": 1000},
+    {"category": "Facial", "name": "Skin Whitening", "audience": "GENTS", "price": 1500},
+    {"category": "Facial", "name": "Bridal Facial", "audience": "GENTS", "price": 2200},
+    {"category": "Facial", "name": "Hydra Facial", "audience": "GENTS", "price": 3000},
+
+    {"category": "Waxing - Classic", "name": "Full Face", "audience": "GENTS", "price": 500},
+    {"category": "Waxing - Classic", "name": "Full Hand", "audience": "GENTS", "price": 400},
+    {"category": "Waxing - Classic", "name": "Half Legs", "audience": "GENTS", "price": 500},
+    {"category": "Waxing - Classic", "name": "Chest & Back", "audience": "GENTS", "price": 1200},
+
+    {"category": "Threading", "name": "Eyebrow", "audience": "GENTS", "price": 50},
+    {"category": "Threading", "name": "Full Face", "audience": "GENTS", "price": 200}
+  ]
+}
