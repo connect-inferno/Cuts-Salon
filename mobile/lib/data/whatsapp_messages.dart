@@ -14,6 +14,15 @@ String dueReminderText({required String name, required num amount, String? salon
     'Hi ${_first(name)}, a gentle reminder that ${formatInr(amount)} is still due${_at(salon)}. '
     'You can pay by cash or UPI on your next visit. Thank you!';
 
+/// To a client whose booked time has passed without them.
+String lateBookingText({required String name, required DateTime startAt, required DateTime now, String? salon}) {
+  final day = appointmentDay(startAt, now);
+  final when = day.contains(' ') ? day : day.toLowerCase();
+  final ask = day == 'Today' ? 'Are you on your way, or' : 'Sorry we missed you.';
+  return 'Hi ${_first(name)}, your appointment${_at(salon)} was $when at ${appointmentTime(startAt)}. '
+      '$ask ${day == 'Today' ? 'shall' : 'Shall'} we find you another time?';
+}
+
 /// Confirms (or reminds about) a booking: day, time and services.
 String bookingText({
   required String name,

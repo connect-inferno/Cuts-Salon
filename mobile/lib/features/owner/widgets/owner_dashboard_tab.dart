@@ -3,9 +3,9 @@ import '../../../widgets/app_dialog.dart';
 
 import '../../support/help_page.dart';
 import '../../appointments/appointments_page.dart' show UpcomingAppointmentsCard;
+import '../../../data/insights.dart';
 import '../../../data/appointment.dart' show Appointment;
 
-import 'needs_attention.dart' show bellCount;
 import '../../../widgets/liquid_nav_bar.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +15,7 @@ import '../../../theme.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
+import 'needs_attention.dart';
 import 'owner_billing_inventory_expenses_tab.dart' show showAddExpenseDialog;
 import 'owner_qr_codes.dart';
 import '../../../firebase/salon_qr.dart' show QrKind;
@@ -54,7 +55,8 @@ class OwnerDashboardTab extends ConsumerWidget {
   final VoidCallback? onOpenProducts;
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenDues;
-  final VoidCallback? onSelectBranch;
+  /// Given the pill, so the list can open under it.
+  final ValueChanged<BuildContext>? onSelectBranch;
   final VoidCallback? onOpenAppointments;
   final void Function(Appointment)? onStartBill;
   // Which branch the header pill is pointed at; null means the whole salon.
@@ -205,7 +207,7 @@ class OwnerDashboardTab extends ConsumerWidget {
           final wide = constraints.maxWidth >= 960;
           return Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: wide ? 1160 : 720),
+              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth)),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 14, wide ? 24 : 16, 4),
                 child: Column(
@@ -305,6 +307,10 @@ class OwnerDashboardTab extends ConsumerWidget {
     return salon.isEmpty ? date : '$salon · $date';
   }
 
+  static const _threeColumns = 1240.0;
+
+  static double _pageWidth(double room) => room >= _threeColumns ? 1680 : (room >= 960 ? 1160 : 720);
+
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     final dashboard = _scopedSummary(state);
 
@@ -331,32 +337,57 @@ class OwnerDashboardTab extends ConsumerWidget {
         const SizedBox(height: 18),
       ],
       ..._buildStaffToday(state),
-      ..._buildRecentBills(state),
     ];
+    // Big screens only: what the bell says needs doing, and the week so far.
+    final attention = NeedsAttentionCard(
+      closesPage: false,
+      onOpen: (kind) => switch (kind) {
+        AttentionKind.payNotSet => onOpenTeam,
+        AttentionKind.dues => onOpenDues,
+        AttentionKind.lowStock => onOpenProducts,
+        AttentionKind.dueForVisit => onOpenClients,
+      }?.call(),
+    );
     Widget column(List<Widget> children) =>
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 960;
+        final three = constraints.maxWidth >= _threeColumns;
         return SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(bottom: 24.0 + LiquidNavBar.barInset),
           child: Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: wide ? 1160 : 720),
+              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth)),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 16, wide ? 24 : 16, 0),
                 child: wide
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(flex: 5, child: column(day)),
+                          Expanded(flex: 5, child: column([...day, _buildWeek(state)])),
                           const SizedBox(width: 24),
                           // Lined up with the takings card, under the greeting.
-                          Expanded(flex: 4, child: column(people)),
+                          Expanded(
+                            flex: 4,
+                            child: column([
+                              if (!three) attention,
+                              ...people,
+                              if (!three) ..._buildRecentBills(state),
+                            ]),
+                          ),
+                          if (three) ...[
+                            const SizedBox(width: 24),
+                            Expanded(
+                              flex: 4,
+                              // Its first row is the gap the other layouts need.
+                              child: column([attention, ..._buildRecentBills(state, count: 7).skip(1)]),
+                            ),
+                          ],
                         ],
                       )
-                    : column([...day, ...people]),
+                    : column([...day, ...people, ..._buildRecentBills(state)]),
               ),
             ),
           ),
@@ -540,8 +571,8 @@ class OwnerDashboardTab extends ConsumerWidget {
       color: Colors.white,
       shape: const StadiumBorder(side: BorderSide(color: AppTheme.borderSubtle)),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onSelectBranch,
+      child: Builder(builder: (pill) => InkWell(
+        onTap: onSelectBranch == null ? null : () => onSelectBranch!(pill),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           child: Row(
@@ -555,7 +586,7 @@ class OwnerDashboardTab extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 
@@ -695,9 +726,61 @@ class OwnerDashboardTab extends ConsumerWidget {
         child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg)),
       );
 
-  List<Widget> _buildRecentBills(AppData state) {
+  /// Big screens: the last seven days - takings, what sold most, who earned.
+  Widget _buildWeek(AppData state) {
+    final bills = selectedBranchId == null ? state.bills : state.bills.where((b) => b.branchId == selectedBranchId).toList();
+    final week = lastSevenDays(bills, DateTime.now());
+    if (week.bills == 0) return const SizedBox.shrink();
+    const heading = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
+    List<Widget> ranked(List<SoldLine> lines) => [
+          for (final line in lines.take(5)) ...[
+            DsValueRow(label: '${line.name} × ${line.count}', value: _formatCurrency(line.sales)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: lines.first.sales <= 0 ? 0 : (line.sales / lines.first.sales).clamp(0.0, 1.0),
+                minHeight: 5,
+                color: AppTheme.primaryBlue,
+                backgroundColor: AppTheme.bgMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ];
+    return DsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DsSectionTitle('Last ${week.days} days', actionLabel: 'Reports', onAction: onOpenReports),
+          const SizedBox(height: 4),
+          Text(
+            '${_formatCurrency(week.takings)} from ${week.bills} bill${week.bills == 1 ? '' : 's'}'
+            ' · ${_formatCurrency(week.takings / week.bills)} a bill',
+            style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
+          ),
+          const SizedBox(height: 14),
+          DsColumns(
+            minColumnWidth: 220,
+            gap: 24,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [const Text('Sold most', style: heading), ...ranked(week.sold)],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [const Text('Work done by', style: heading), ...ranked(week.team)],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildRecentBills(AppData state, {int count = 4}) {
     final bills = [...state.bills]..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
-    final recent = bills.take(4).toList();
+    final recent = bills.take(count).toList();
     if (recent.isEmpty) return const [];
     return [
       const SizedBox(height: 20),

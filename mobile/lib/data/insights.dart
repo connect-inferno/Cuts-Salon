@@ -701,3 +701,57 @@ List<MonthPnl> computePnl({
       }(),
   ];
 }
+
+/// [month]'s expenses by category, biggest first.
+List<MapEntry<String, double>> expensesByKind(List<Expense> expenses, DateTime month) {
+  final sums = <String, double>{};
+  for (final e in expenses) {
+    if (e.date?.year != month.year || e.date?.month != month.month) continue;
+    sums[e.category] = (sums[e.category] ?? 0) + e.amount;
+  }
+  return sums.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+}
+
+typedef SoldLine = ({String name, int count, double sales});
+
+/// The last seven days from the loaded [bills]: takings, and what and who
+/// brought them in. [days] is fewer than seven when a very busy salon's loaded
+/// bills ([loadedCap] of them) don't reach back that far.
+({int days, int bills, double takings, List<SoldLine> sold, List<SoldLine> team}) lastSevenDays(
+  List<Bill> bills,
+  DateTime now, {
+  int loadedCap = 300,
+}) {
+  DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
+  final dated = bills.where((b) => b.createdAt != null).toList();
+  var from = DateTime(now.year, now.month, now.day - 6);
+  if (dated.length >= loadedCap) {
+    final oldest = dayOf(dated.map((b) => b.createdAt!).reduce((a, b) => a.isBefore(b) ? a : b));
+    // The oldest loaded day is probably cut short, so start the day after.
+    if (!oldest.isBefore(from) && oldest.isBefore(dayOf(now))) from = DateTime(oldest.year, oldest.month, oldest.day + 1);
+  }
+  final recent = dated.where((b) => !b.createdAt!.isBefore(from)).toList();
+  List<SoldLine> rank(String? Function(BillItem) keyOf, String? Function(BillItem) nameOf) {
+    final totals = <String, SoldLine>{};
+    for (final i in recent.expand((b) => b.items)) {
+      final name = nameOf(i);
+      if (name == null || name.isEmpty) continue;
+      final so = totals[keyOf(i) ?? name];
+      totals[keyOf(i) ?? name] = (
+        name: so?.name ?? name,
+        count: (so?.count ?? 0) + i.quantity,
+        sales: _r2((so?.sales ?? 0) + i.unitPrice * i.quantity - i.discountAmount),
+      );
+    }
+    return totals.values.toList()..sort((a, b) => b.sales.compareTo(a.sales));
+  }
+
+  return (
+    days: (dayOf(now).difference(from).inHours / 24).round() + 1,
+    bills: recent.length,
+    takings: _r2(recent.fold(0, (sum, b) => sum + b.finalAmount)),
+    sold: rank((i) => i.serviceName ?? i.productName, (i) => i.serviceName ?? i.productName),
+    // By person, not by name: two people can share one.
+    team: rank((i) => i.employeeId, (i) => i.employeeName),
+  );
+}

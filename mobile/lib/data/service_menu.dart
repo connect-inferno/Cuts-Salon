@@ -25,54 +25,6 @@ String? audienceForGender(String? gender) => switch ((gender ?? '').toUpperCase(
 /// True when two services could be offered to the same client.
 bool audiencesOverlap(String? a, String? b) => a == null || b == null || a == b;
 
-class MenuCategory {
-  final String name;
-
-  const MenuCategory(this.name);
-}
-
-/// The categories of a salon's printed menu, hair first and body last, in the
-/// order Billing shows them. A salon can add its own on top of these.
-const List<MenuCategory> kServiceMenu = [
-  MenuCategory('Cut with Wash'),
-  MenuCategory('Basic Cut with Wash'),
-  MenuCategory('Advance Cut'),
-  MenuCategory('Kids'),
-  MenuCategory('Baby Cutting'),
-  MenuCategory('Wash + Hair Set'),
-  MenuCategory('Hair Wash'),
-  MenuCategory('Hair Styling'),
-  MenuCategory('Shaving'),
-  MenuCategory('Highlights'),
-  MenuCategory('Loreal Colour with Wash'),
-  MenuCategory('Matrix Colour with Wash'),
-  MenuCategory('Loreal Global Colour'),
-  MenuCategory('Matrix Global Colour'),
-  MenuCategory('Loreal Colour'),
-  MenuCategory('Matrix Colour'),
-  MenuCategory('Hair Spa'),
-  MenuCategory('Head Massage + Steam'),
-  MenuCategory('Head Massage'),
-  MenuCategory('Hair Treatment'),
-  MenuCategory('Medium Hair Treatment'),
-  MenuCategory('Long Hair Treatment'),
-  MenuCategory('Clean Up'),
-  MenuCategory('Hydra Clean Up'),
-  MenuCategory('Bleach'),
-  MenuCategory('D-Tan'),
-  MenuCategory('Face Massage'),
-  MenuCategory('Facial'),
-  MenuCategory('Hydra Facial'),
-  MenuCategory('Body Treatment'),
-  MenuCategory('Reflexology'),
-  MenuCategory('Manicure'),
-  MenuCategory('Pedicure'),
-  MenuCategory('Threading'),
-  MenuCategory('Regular Waxing'),
-  MenuCategory('Brazilian Wax (Stripless)'),
-  MenuCategory('Flavoured Waxing / Tan Remover'),
-];
-
 /// The category chips under the service form's Category box, matching what's
 /// [typed] so far: only the ones this salon uses, most used first.
 List<String> categorySuggestions(String typed, Iterable<SalonService> services, {int limit = 8}) {
@@ -97,25 +49,19 @@ class ServiceGroup {
 /// The heading for services with no category of their own.
 const String kUncategorised = 'Other';
 
-/// [services] under their categories: menu order first, then the salon's own
-/// categories by name, then anything with no category at all. By name inside
-/// each one, since Firestore hands them back in no useful order.
+/// [services] under the salon's own categories, A-Z, with anything that has
+/// no category last. By name inside each one, since Firestore hands them back
+/// in no useful order.
 List<ServiceGroup> groupServices(Iterable<SalonService> services) {
   final byName = <String, List<SalonService>>{};
   for (final s in services) {
     final name = (s.categoryName ?? '').trim();
     byName.putIfAbsent(name.isEmpty ? kUncategorised : name, () => []).add(s);
   }
-  final order = {for (final (i, c) in kServiceMenu.indexed) c.name.toLowerCase(): i};
-  int rank(String name) {
-    if (name == kUncategorised) return kServiceMenu.length + 1;
-    return order[name.toLowerCase()] ?? kServiceMenu.length;
-  }
-
   final names = byName.keys.toList()
     ..sort((a, b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.toLowerCase().compareTo(b.toLowerCase());
+      if (a == kUncategorised || b == kUncategorised) return a == b ? 0 : (a == kUncategorised ? 1 : -1);
+      return a.toLowerCase().compareTo(b.toLowerCase());
     });
   return [
     for (final name in names)

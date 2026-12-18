@@ -7,14 +7,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
+import 'package:mobile/router.dart' show openedPage;
 import 'package:mobile/data/appointment.dart';
 import 'package:mobile/data/client_package.dart';
 import 'package:mobile/data/models.dart';
+import 'package:mobile/data/offer.dart';
+import 'package:mobile/widgets/app_dialog.dart';
 import 'package:mobile/data/service_menu.dart';
+import 'package:mobile/features/appointments/appointments_page.dart';
 import 'package:mobile/features/owner/widgets/owner_billing_inventory_expenses_tab.dart';
+import 'package:mobile/widgets/branch_button.dart';
 
 SalonService _svc(String id, String name, String category, {String? audience, double price = 300}) => SalonService(
       id: id,
@@ -42,6 +48,7 @@ AppData _data({
   List<Bill> bills = const [],
   bool gst = false,
   List<EmployeeProfile> moreStaff = const [],
+  List<Offer> offers = const [],
 }) =>
     AppData(
       branches: branches ?? [_branch('b1', 'Main Branch'), _branch('b2', 'Camp')],
@@ -78,7 +85,9 @@ AppData _data({
       dashboard: null,
       settings: gst
           ? SalonSettings(salonName: 'S', gstEnabled: true, gstRate: 18, gstin: '27AAPFU0939F1ZV', lateAttendancePenalty: 0)
-          : null,
+          : offers.isEmpty
+              ? null
+              : SalonSettings(salonName: 'S', gstRate: 0, lateAttendancePenalty: 0, offers: offers),
     );
 
 class _Stub extends AppDataNotifier {
@@ -88,6 +97,7 @@ class _Stub extends AppDataNotifier {
   Bill? replaced;
   String? method;
   double? discount, credit;
+  String? reason;
 
   @override
   Future<AppData> build() async => _data;
@@ -110,6 +120,7 @@ class _Stub extends AppDataNotifier {
     method = paymentMethod;
     discount = discountAmount;
     credit = packageCredit;
+    reason = discountReason;
     throw Exception('stub: not saved');
   }
 }
@@ -149,7 +160,7 @@ Future<void> _pump(WidgetTester tester, AppData data,
               )),
             ),
             // pushAppRoute's stacked page.
-            GoRoute(path: '/page', builder: (_, state) => state.extra as Widget),
+            GoRoute(path: '/page', builder: (_, state) => openedPage(state.extra)!),
           ],
         ),
       ),
@@ -169,6 +180,199 @@ Future<void> _done(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a booking has Call and WhatsApp until it is done', (tester) async {
+    Future<void> row(double width, String status) => tester.pumpWidget(ProviderScope(
+          overrides: [appDataProvider.overrideWith(() => _Stub(_data()))],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  child: AppointmentRow(
+                    inCard: true,
+                    onStartBill: (_) {},
+                    appointment: Appointment(id: 'a', customerId: 'c1', employeeId: 'e1', branchId: 'b1', status: status,
+                        startAt: DateTime(2026, 12, 14, 10), serviceIds: const ['1'], serviceNames: const ['Mens Cut']),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ));
+    for (final width in [290.0, 540.0]) {
+      await row(width, kAppointmentBooked);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Call Priya'), findsOneWidget);
+      expect(find.byTooltip('WhatsApp Priya'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    await row(540, kAppointmentDone);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Call Priya'), findsNothing);
+  });
+
+  testWidgets('branches open under the button, on a laptop and a phone', (tester) async {
+    String? picked = 'b1';
+    for (final (size, choice, id) in [(const Size(1400, 900), 'Camp', 'b2'), (const Size(320, 640), 'All branches', null)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(builder: (context) => TextButton(
+            onPressed: () => pickBranch(
+              anchor: context,
+              title: 'Select branch',
+              branches: [_branch('b1', 'Main Branch'), _branch('b2', 'Camp')],
+              value: picked,
+              onChanged: (id) => picked = id,
+            ),
+            child: const Text('Open'),
+          )),
+        ),
+      ));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(tester.getTopLeft(find.text('Camp')).dy, greaterThan(tester.getBottomLeft(find.text('Open')).dy));
+      expect(find.byType(TextField), findsNothing); // three choices need no search
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(picked, id);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  group('on a laptop', () {
+    const laptop = Size(1100, 640);
+
+    testWidgets('the menu is on the page: one tap adds a service, another removes it', (tester) async {
+      await _pump(tester, _data(), size: laptop);
+      expect(find.text('Add services'), findsNothing);
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mens Cut'), findsNWidgets(2)); // the card and the bill
+      expect(find.text('Cash').hitTestable(), findsOneWidget); // payment stays in view
+      expect(find.byTooltip('Remove Mens Cut'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an offer takes its money off, and its name goes on the bill', (tester) async {
+      final data = _data(offers: const [Offer(id: 'o', name: 'Diwali', kind: OfferKind.amount, value: 50)]);
+      final stub = _Stub(data);
+      await _pump(tester, data, size: laptop, client: 'c1', stub: stub);
+      expect(find.text('Diwali'), findsNothing); // nothing on the bill yet
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('offer_o')));
+      await tester.tap(find.byKey(const Key('offer_o')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Create bill'));
+      await tester.tap(find.text('Create bill'));
+      await tester.pumpAndSettle();
+      expect(stub.discount, 50);
+      expect(stub.reason, 'Diwali');
+    });
+
+    testWidgets('a client with package credit is marked in Choose client', (tester) async {
+      await _pump(tester, _data(packages: [
+        ClientPackage(id: 'p', customerId: 'c1', paidAmount: 5000, creditValue: 6000, balance: 2600,
+            paymentMethod: 'UPI', expiresAt: DateTime.now().add(const Duration(days: 90))),
+      ]), size: laptop);
+      await tester.tap(find.text('Choose a client').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Package ₹2,600'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      // It drops down in place: under the card, over the bill column.
+      expect(find.byType(AppDialog), findsNothing);
+      expect(tester.getTopLeft(find.byType(TextField).last).dx, greaterThan(1100 - 400));
+      await tester.tap(find.text('Package ₹2,600').first);
+      await tester.pumpAndSettle();
+      expect(find.text('9876500001'), findsOneWidget); // picked, list closed
+    });
+
+    testWidgets('one click goes from the client list to Done by, and back', (tester) async {
+      await _pump(tester, _data(), size: const Size(1746, 900));
+      final search = find.widgetWithText(TextField, 'Name or last 4 digits');
+      await tester.tap(find.text('Client'));
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      await tester.tapAt(tester.getCenter(find.text('Done by')));
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(find.text('Who did the service?'), findsOneWidget);
+      await tester.tapAt(tester.getCenter(find.text('Client')));
+      await tester.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(find.text('Who did the service?'), findsNothing);
+      // Its own card just closes it.
+      await tester.tapAt(tester.getCenter(find.text('Client')));
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+    });
+
+    testWidgets('on a laptop products open beside the bill, up to the stock', (tester) async {
+      final gel = InventoryItem(id: 'p', sku: 's', name: 'Hair Gel', category: 'Styling',
+          price: 250, costPrice: 100, stockCount: 2, minAlertThreshold: 1);
+      await _pump(tester, _data(inventory: [gel]), size: laptop);
+      await tester.tap(find.byKey(const Key('addProducts')));
+      await tester.pumpAndSettle();
+      expect(find.text('Create bill'), findsOneWidget); // still on New Bill
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byKey(const Key('tile_p')));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<Text>(find.byKey(const Key('qty_p'))).data, '2');
+      // The same search box finds products too.
+      await tester.enterText(find.byType(TextField).first, 'gel');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tile_p')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the discount stays in view however long the bill is', (tester) async {
+      final many = [for (var i = 0; i < 12; i++) _svc('$i', 'Cut $i', 'Cut')];
+      await _pump(tester, _data(services: many), size: const Size(1746, 900),
+          appointment: Appointment(id: 'a', customerId: 'c1', employeeId: 'e1', branchId: 'b1',
+              startAt: DateTime(2026, 12, 18, 10), serviceIds: [for (final s in many) s.id],
+              serviceNames: [for (final s in many) s.name]));
+      expect(find.byKey(const Key('discountValue')).hitTestable(), findsOneWidget);
+      expect(find.text('Create bill').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('split or later fits a short screen', (tester) async {
+      await _pump(tester, _data(), size: laptop);
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Split or later'));
+      await tester.pumpAndSettle();
+      expect(find.text('Still owed').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('taking a line off the bill clears its card', (tester) async {
+      await _pump(tester, _data(), size: laptop);
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove Mens Cut'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(PhosphorIconsFill.checkCircle), findsNothing);
+    });
+
+    testWidgets('search finds a service in any category', (tester) async {
+      await _pump(tester, _data(), size: laptop);
+      await tester.enterText(find.byType(TextField).first, 'facial');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tile_3')), findsOneWidget);
+      expect(find.byKey(const Key('tile_1')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('the new bill', () {
     testWidgets('starts as a client and an Add services button, with no menu', (tester) async {
       await _pump(tester, _data());

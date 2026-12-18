@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme.dart';
+import 'desktop_menu.dart';
 
 /// Spatial push transition for pushed sub-pages (forms, details, settings).
 ///
@@ -36,6 +37,8 @@ class AppSlideTransitionPage<T> extends CustomTransitionPage<T> {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
+    // The side menu is on both pages: fading leaves it still, sliding wouldn't.
+    if (showsDesktopMenu(context)) return FadeTransition(opacity: animation, child: child);
 
     final inCurve = CurvedAnimation(
       parent: animation,

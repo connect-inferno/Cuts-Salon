@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'app_dialog.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -36,10 +38,19 @@ Future<T?> showSearchablePicker<T>({
   /// Big avatar tiles in a grid instead of rows - for short lists of people
   /// (the staff picker), where faces beat scrolling.
   bool grid = false,
+  /// What was tapped. The list drops down from it, in place, instead of
+  /// covering the page with a pop-up. On a phone only a short list does: one
+  /// you search needs the room the keyboard leaves.
+  BuildContext? anchor,
+  /// Where a click outside the dropdown landed, once it has closed - so the
+  /// card next to [anchor] can open on that same click.
+  ValueChanged<Offset>? onTapOutside,
 }) {
-  return showDialog<T>(
-    context: context,
-    builder: (ctx) => _SearchablePickerSheet<T>(
+  final screen = MediaQuery.sizeOf(context);
+  final inPlace = screen.width >= 900 || (!grid && _isShort(items, onCreate));
+  final box = inPlace ? anchor?.findRenderObject() as RenderBox? : null;
+  Widget sheet({bool dropdown = false}) => _SearchablePickerSheet<T>(
+      dropdown: dropdown,
       title: title,
       items: items,
       labelOf: labelOf,
@@ -54,9 +65,63 @@ Future<T?> showSearchablePicker<T>({
       allTitle: allTitle,
       trailingBuilder: trailingBuilder,
       grid: grid,
+    );
+  if (box == null) return showDialog<T>(context: context, builder: (_) => sheet());
+
+  final rect = box.localToGlobal(Offset.zero) & box.size;
+  final width = rect.width.clamp(280.0, 460.0).toDouble();
+  final left = rect.left.clamp(12.0, screen.width - width - 12).toDouble();
+  // Right under it, but never so low that there's no room for a list.
+  final top = (rect.bottom + 6).clamp(12.0, math.max(12.0, screen.height - 360)).toDouble();
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close $title',
+    barrierColor: Colors.transparent,
+    transitionDuration:
+        MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+    pageBuilder: (ctx, _, _) => Stack(
+      children: [
+        if (onTapOutside != null)
+          Positioned.fill(
+            child: GestureDetector(
+              excludeFromSemantics: true, // the barrier behind already says "Close"
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (tap) {
+                Navigator.of(ctx).pop();
+                onTapOutside(tap.globalPosition);
+              },
+            ),
+          ),
+        Positioned(
+          left: left,
+          top: top,
+          width: width,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: math.min(620, screen.height - top - 16)),
+            child: sheet(dropdown: true),
+          ),
+        ),
+      ],
     ),
+    transitionBuilder: (_, animation, _, child) {
+      final t = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      // Grows out of what was tapped.
+      final from = Alignment(
+        (rect.center.dx / screen.width * 2 - 1).clamp(-1.0, 1.0),
+        (top / screen.height * 2 - 1).clamp(-1.0, 1.0),
+      );
+      return FadeTransition(
+        // Solid early, so the page doesn't show through the list.
+        opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.35)),
+        child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(t), alignment: from, child: child),
+      );
+    },
   );
 }
+
+/// Few enough to see at once: no search box.
+bool _isShort(List<Object?> items, Object? onCreate) => items.length <= 8 && onCreate == null;
 
 class _SearchablePickerSheet<T> extends StatefulWidget {
   final String title;
@@ -73,6 +138,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
   final String allTitle;
   final Widget? Function(T item, bool isSelected)? trailingBuilder;
   final bool grid;
+  final bool dropdown;
 
   const _SearchablePickerSheet({
     required this.title,
@@ -89,6 +155,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
     this.allTitle = 'All clients',
     this.trailingBuilder,
     this.grid = false,
+    this.dropdown = false,
   });
 
   @override
@@ -234,15 +301,15 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
       borderSide: const BorderSide(color: AppTheme.borderSubtle),
     );
 
-    return AppDialog(
-      title: widget.title,
-      fills: true,
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * (widget.grid ? 0.5 : 0.8),
-        child: Column(
+    // A few choices need no search box and take only the height they need; a
+    // long list keeps its height while you type.
+    final short = widget.grid ? widget.dropdown : _isShort(widget.items, widget.onCreate);
+    final body = Column(
+            mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
             children: [
-              const SizedBox(height: 16),
-              if (!widget.grid)
+              SizedBox(height: short ? 8 : 16),
+              if (widget.dropdown && widget.grid) _buildSectionLabel(widget.title),
+              if (!widget.grid && !short)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
                   child: TextField(
@@ -272,7 +339,8 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                   child: _buildCreateAction(),
                 ),
               ],
-              Expanded(
+              Flexible(
+                fit: short ? FlexFit.loose : FlexFit.tight,
                 child: filtered.isEmpty
                     ? Center(
                         child: Text(
@@ -286,6 +354,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                       )
                     : widget.grid
                         ? GridView.count(
+                            shrinkWrap: short,
                             crossAxisCount: 3,
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                             mainAxisSpacing: 10,
@@ -315,7 +384,8 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                                 ],
                               )
                             : ListView.separated(
-                                padding: const EdgeInsets.only(bottom: 16),
+                                shrinkWrap: short,
+                                padding: EdgeInsets.only(bottom: short ? 8 : 16),
                                 itemCount: filtered.length,
                                 separatorBuilder: (_, __) =>
                                     const Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.borderSubtle),
@@ -323,8 +393,26 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                               ),
               ),
             ],
-          ),
-      ),
+          );
+    if (widget.dropdown) {
+      return Material(
+        color: Colors.white,
+        elevation: 12,
+        shadowColor: Colors.black38,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppTheme.borderSubtle),
+        ),
+        child: body,
+      );
+    }
+    return AppDialog(
+      title: widget.title,
+      fills: true,
+      child: short
+          ? body
+          : SizedBox(height: MediaQuery.sizeOf(context).height * (widget.grid ? 0.5 : 0.8), child: body),
     );
   }
 

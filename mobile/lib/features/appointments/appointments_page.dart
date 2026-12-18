@@ -48,6 +48,19 @@ String _servicesWithStaff(AppData? s, Appointment a) => a.serviceStaff.isEmpty
 String _allStaff(AppData? s, Appointment a) =>
     {a.employeeId, ...a.serviceIds.map(a.staffFor)}.map((id) => _staffName(s, id)).join(', ');
 
+/// Reminds the client of a booking, or asks after them once it's late.
+void _whatsAppBooking(ScaffoldMessengerState messenger, AppData? s, Customer client, Appointment a) {
+  final now = DateTime.now();
+  final salon = s?.settings?.salonName;
+  sendWhatsApp(
+    messenger,
+    client.phone,
+    isLate(a, now)
+        ? lateBookingText(name: client.name, startAt: a.startAt, now: now, salon: salon)
+        : bookingText(name: client.name, startAt: a.startAt, services: a.serviceNames, now: now, salon: salon),
+  );
+}
+
 String? _branchName(AppData s, String id) => s.branches.where((b) => b.id == id).firstOrNull?.name;
 
 /// "today" / "tomorrow" mid-sentence; a date stays as it is.
@@ -151,14 +164,26 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 80 + LiquidNavBar.barInset),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: wide ? 1080 : 560),
+                    constraints: BoxConstraints(maxWidth: wide ? 1440 : 560),
                     child: wide
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               SizedBox(width: 380, child: calendar),
                               const SizedBox(width: 24),
-                              Expanded(child: day),
+                              Expanded(flex: 3, child: day),
+                              // The calendar shows one day; this is what's next on any day.
+                              if (c.maxWidth >= 1200) ...[
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  flex: 2,
+                                  child: UpcomingAppointmentsCard(
+                                    onStartBill: widget.onStartBill,
+                                    branchId: _branchId,
+                                    count: 10,
+                                  ),
+                                ),
+                              ],
                             ],
                           )
                         : Column(
@@ -465,6 +490,11 @@ class AppointmentRow extends ConsumerWidget {
     final cancelled = a.status == kAppointmentCancelled;
     final dayLabel = showDay ? appointmentDay(a.startAt, DateTime.now()) : null;
     final showDayText = dayLabel != null && !(hideTodayLabel && dayLabel == 'Today');
+    final client = _client(s, a.customerId);
+    final reachable = a.isBooked && client != null && whatsappNumberOk(client.phone);
+    return LayoutBuilder(builder: (context, box) {
+    // On the smallest phones the name needs the room: open the booking to call.
+    final contact = reachable && box.maxWidth >= 270;
     return InkWell(
       onTap: () => showAppointmentSheet(context, a, onStartBill: onStartBill),
       hoverColor: AppTheme.primaryLight.withValues(alpha: 0.5),
@@ -532,9 +562,26 @@ class AppointmentRow extends ConsumerWidget {
                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
                 ),
               ),
-            ] else if (inCard) ...[
+            ] else if (inCard && !(contact && box.maxWidth < 340)) ...[
               const SizedBox(width: 8),
               const DsPill('Booked', color: AppTheme.slateMedium),
+            ],
+            if (contact) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Call ${client.name}',
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                padding: EdgeInsets.zero,
+                icon: const Icon(PhosphorIconsRegular.phone, size: 20, color: AppTheme.primaryBlue),
+                onPressed: () => callNumber(ScaffoldMessenger.of(context), client.phone),
+              ),
+              IconButton(
+                tooltip: 'WhatsApp ${client.name}',
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                padding: EdgeInsets.zero,
+                icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 20, color: AppTheme.primaryBlue),
+                onPressed: () => _whatsAppBooking(ScaffoldMessenger.of(context), s, client, a),
+              ),
             ],
             if (!inCard && showChevron) ...[
               const SizedBox(width: 4),
@@ -544,6 +591,7 @@ class AppointmentRow extends ConsumerWidget {
         ),
       ),
     );
+    });
   }
 }
 
@@ -597,21 +645,21 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
             ? client?.phone
             : '${live.status == kAppointmentCancelled ? 'Cancelled' : 'Done'}${(client?.phone ?? '').isEmpty ? '' : ' · ${client!.phone}'}',
         trailing: live.isBooked && client != null && whatsappNumberOk(client.phone)
-            ? IconButton(
-                      tooltip: 'Send booking on WhatsApp',
-                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: Colors.white),
-                      onPressed: () => sendWhatsApp(
-                        ScaffoldMessenger.of(sheet),
-                        client.phone,
-                        bookingText(
-                          name: client.name,
-                          startAt: live.startAt,
-                          services: live.serviceNames,
-                          now: DateTime.now(),
-                          salon: s?.settings?.salonName,
-                        ),
-                      ),
-                    )
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Call',
+                    icon: const Icon(PhosphorIconsRegular.phone, size: 22, color: Colors.white),
+                    onPressed: () => callNumber(ScaffoldMessenger.of(sheet), client.phone),
+                  ),
+                  IconButton(
+                    tooltip: 'Send booking on WhatsApp',
+                    icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: Colors.white),
+                    onPressed: () => _whatsAppBooking(ScaffoldMessenger.of(sheet), s, client, live),
+                  ),
+                ],
+              )
             : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1196,16 +1244,19 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
 /// The next few bookings, for Home (owner and front desk). [branchId] limits
 /// it to one branch, as the owner's Home can.
 class UpcomingAppointmentsCard extends ConsumerWidget {
-  final VoidCallback onOpenAll;
+  /// Null on the Appointments page itself.
+  final VoidCallback? onOpenAll;
   final void Function(Appointment) onStartBill;
   final String? branchId;
 
-  const UpcomingAppointmentsCard({super.key, required this.onOpenAll, required this.onStartBill, this.branchId});
+  final int count;
+
+  const UpcomingAppointmentsCard({super.key, this.onOpenAll, required this.onStartBill, this.branchId, this.count = 4});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final next = upcomingAppointments(_visible(ref), DateTime.now(), branchId: branchId);
-    final shown = next.take(4).toList();
+    final shown = next.take(count).toList();
     return DsCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -1226,7 +1277,7 @@ class UpcomingAppointmentsCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                InkWell(
+                if (onOpenAll != null) InkWell(
                   onTap: onOpenAll,
                   borderRadius: BorderRadius.circular(6),
                   child: const Padding(

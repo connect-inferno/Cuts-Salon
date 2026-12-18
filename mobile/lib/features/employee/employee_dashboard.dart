@@ -1,5 +1,6 @@
 import '../owner/widgets/staff_advances_page.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/desktop_menu.dart';
 import '../../widgets/app_dialog.dart';
 
 import '../support/help_page.dart';
@@ -161,7 +162,30 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
 
   final _menu = GlobalKey<SpatialDrawerShellState>();
 
+  late final DesktopMenu _sideMenu = (
+    minWidth: _kMobileBreakpoint,
+    build: (context, ref, label) {
+      final state = ref.watch(appDataProvider).valueOrNull;
+      final me = state?.employeeById(ref.watch(authControllerProvider).employeeProfileId ?? '');
+      if (state == null || me == null) return const SizedBox.shrink();
+      return _buildDrawer(context, me, state, isModal: false, openPage: label, overPage: true);
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    desktopMenu = _sideMenu;
+  }
+
+  @override
+  void dispose() {
+    if (desktopMenu == _sideMenu) desktopMenu = null;
+    super.dispose();
+  }
+
   void _switchToTab(EmployeeTab tab) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
@@ -264,10 +288,12 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     EmployeeProfile profile,
     AppData state, {
     required bool isModal,
+    String? openPage,
+    bool overPage = false,
     Animation<double>? entranceAnimation,
     VoidCallback? onClose,
   }) {
-    final salonName = state.settings?.salonName ?? ref.watch(authControllerProvider).salonName ?? 'Salon';
+    final salonName = state.settings?.salonName ?? ref.read(authControllerProvider).salonName ?? 'Salon';
 
     void closeMenu() {
       if (isModal) onClose?.call();
@@ -305,6 +331,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         closeMenu();
         ref.read(authControllerProvider.notifier).logout();
       },
+      openPage: openPage,
       sections: [
         if (!isModal)
         AppDrawerSection(
@@ -313,25 +340,25 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             AppDrawerItem(
               icon: PhosphorIconsRegular.house,
               label: 'Home',
-              selected: _activeTab == EmployeeTab.home,
+              selected: !overPage && _activeTab == EmployeeTab.home,
               onTap: () => jump(EmployeeTab.home),
             ),
             AppDrawerItem(
               icon: _desk ? PhosphorIconsRegular.receipt : PhosphorIconsRegular.scissors,
               label: _desk ? 'Billing' : 'My work',
-              selected: _activeTab == EmployeeTab.work,
+              selected: !overPage && _activeTab == EmployeeTab.work,
               onTap: () => jump(EmployeeTab.work),
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.usersThree,
               label: 'Clients',
-              selected: _activeTab == EmployeeTab.clients,
+              selected: !overPage && _activeTab == EmployeeTab.clients,
               onTap: () => jump(EmployeeTab.clients),
             ),
             AppDrawerItem(
               icon: _desk ? PhosphorIconsRegular.calendarDots : PhosphorIconsRegular.wallet,
               label: _desk ? 'Appointments' : 'Earnings',
-              selected: _activeTab == EmployeeTab.earnings,
+              selected: !overPage && _activeTab == EmployeeTab.earnings,
               onTap: () => jump(EmployeeTab.earnings),
             ),
           ],
@@ -342,11 +369,11 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             items: [
               AppDrawerItem(
                 icon: PhosphorIconsRegular.ticket,
-                label: 'Packages',
+                label: 'Packages & offers',
                 onTap: () {
                   openAppSubPage(
                     context,
-                    title: 'Packages',
+                    title: 'Packages & offers',
                     child: const OwnerPackagesPage(),
                   );
                 },

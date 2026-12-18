@@ -5,12 +5,15 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/client_package.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
+import '../../../data/offer.dart' show offerDayLabel;
+import '../../../data/text_case.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/searchable_picker.dart';
 import '../../auth/auth_provider.dart';
+import 'owner_offers.dart';
 
 String packageDate(DateTime d) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -22,9 +25,15 @@ String _shortPkgDate(DateTime d) {
   return '${d.day} ${months[d.month - 1]}';
 }
 
-String planLabel(PackagePlan p) => 'Pay ${formatInr(p.pay)}, get ${formatInr(p.worth)}';
+String _planAmounts(PackagePlan p) => 'Pay ${formatInr(p.pay)}, get ${formatInr(p.worth)}';
 
-String planValidity(PackagePlan p) => 'Valid for ${p.months} month${p.months == 1 ? '' : 's'}';
+/// Its name, or the amounts when the owner gave it none.
+String planLabel(PackagePlan p) => p.name.isEmpty ? _planAmounts(p) : p.name;
+
+String planDetail(PackagePlan p) => [
+      if (p.name.isNotEmpty) _planAmounts(p),
+      'Valid for ${p.months} month${p.months == 1 ? '' : 's'}',
+    ].join(' · ');
 
 void _snack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(
@@ -34,7 +43,8 @@ void _snack(BuildContext context, String message, {bool error = false}) {
 
 String _reason(Object e) => e.toString().replaceFirst('Exception: ', '');
 
-/// Menu > Packages: Plans on offer, Sell a package CTA, and Client balances.
+/// Menu > Packages & offers: the packages on sale and Sell, the offers, and
+/// who still has credit.
 class OwnerPackagesPage extends ConsumerWidget {
   const OwnerPackagesPage({super.key});
 
@@ -51,46 +61,48 @@ class OwnerPackagesPage extends ConsumerWidget {
     final plans = state.settings?.packagePlans ?? const <PackagePlan>[];
     final now = DateTime.now();
     final held = [...state.clientPackages]..sort((a, b) => a.expiresAt.compareTo(b.expiresAt));
+    final usable = [for (final p in held) if (p.isUsableAt(now)) p];
+    final finished = [for (final p in held.reversed) if (!p.isUsableAt(now)) p];
+    final credit = usable.fold(0.0, (t, p) => t + p.balance);
+    final holders = {for (final p in usable) p.customerId}.length;
+    final ending = usable.where((p) => p.expiresAt.difference(now).inDays <= 30).fold(0.0, (t, p) => t + p.balance);
     final clients = {for (final c in [...state.customers, ...state.archivedCustomers]) c.id: c.name};
     final owner = ref.watch(authControllerProvider).isOwner;
 
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width >= 1200 ? 1440 : 720),
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(16, 12, 16, 24 + MediaQuery.of(context).padding.bottom),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+          // Packages, offers, who still has credit - side by side when they fit.
+          child: DsColumns(gap: 22, children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               DsCard(
                 padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
                       child: Row(
                         children: [
                           const Expanded(
                             child: Text(
-                              'Plans on offer',
+                              'Packages',
                               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                             ),
                           ),
                           if (owner)
-                            GestureDetector(
-                              onTap: () => _showPlanDialog(context, ref, plans),
-                              child: const Text(
-                                '+ Add',
-                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
-                              ),
+                            TextButton(
+                              onPressed: () => _showPlanDialog(context, ref, plans),
+                              child: const Text('+ Add package'),
                             ),
                         ],
                       ),
                     ),
                     if (plans.isEmpty)
-                      const _Note('No packages yet. Tap + Add to offer prepaid credit.')
+                      const _Note('The client pays now and gets more to spend later, like pay ₹5,000 and get ₹6,000.')
                     else
                       for (var i = 0; i < plans.length; i++) ...[
                         if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
@@ -107,7 +119,9 @@ class OwnerPackagesPage extends ConsumerWidget {
                   child: const Text('Sell a package'),
                 ),
               ),
-              const SizedBox(height: 22),
+            ]),
+            OffersCard(state: state),
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 10),
                 child: Text(
@@ -115,42 +129,76 @@ class OwnerPackagesPage extends ConsumerWidget {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                 ),
               ),
+              if (usable.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    [
+                      '$holders client${holders == 1 ? '' : 's'} can still spend ${formatInr(credit)}',
+                      if (ending > 0) '${formatInr(ending)} ends within 30 days',
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium),
+                  ),
+                ),
               DsCard(
                 padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (held.isEmpty)
-                      const _Note('Packages you sell show here until the credit is used.')
-                    else
-                      for (var i = 0; i < held.length; i++) ...[
-                        if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
-                        _balanceRow(clients[held[i].customerId] ?? 'Unknown client', held[i], now),
-                      ],
+                    if (usable.isEmpty) const _Note('Packages you sell show here until the credit is used.'),
+                    for (final (i, p) in usable.indexed) ...[
+                      if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                      _balanceRow(clients[p.customerId] ?? 'Unknown client', p, now),
+                    ],
+                    if (finished.isNotEmpty)
+                      ExpansionTile(
+                        title: Text('Used up or expired (${finished.length})',
+                            style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
+                        shape: const Border(),
+                        children: [
+                          for (final p in finished) _balanceRow(clients[p.customerId] ?? 'Unknown client', p, now),
+                        ],
+                      ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ]),
+          ]),
         ),
       ),
     );
   }
 
   Widget _planRow(PackagePlan p, VoidCallback? onEdit) {
-    final months = '${p.months} month${p.months == 1 ? '' : 's'}';
+    const small = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+    final onSale = p.onSaleAt(DateTime.now());
     return InkWell(
       onTap: onEdit,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                'Pay ${formatInr(p.pay)} get ${formatInr(p.worth)} · $months',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: AppTheme.slateDark),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    planLabel(p),
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                  ),
+                  Text(planDetail(p), style: small),
+                  if (p.note.isNotEmpty) Text(p.note, style: small),
+                  if (p.until != null)
+                    Text(onSale ? 'On sale until ${offerDayLabel(p.until!)}' : 'Sale ended ${offerDayLabel(p.until!)}',
+                        style: small),
+                ],
               ),
             ),
+            if (p.worth > p.pay) ...[
+              const SizedBox(width: 8),
+              DsPill('${formatInr(p.worth - p.pay)} extra', color: AppTheme.primaryBlue),
+            ],
             if (onEdit != null) ...[
               const SizedBox(width: 12),
               const Text(
@@ -226,6 +274,9 @@ class OwnerPackagesPage extends ConsumerWidget {
     final pay = TextEditingController(text: existing?.pay.toStringAsFixed(0) ?? '');
     final worth = TextEditingController(text: existing?.worth.toStringAsFixed(0) ?? '');
     final months = TextEditingController(text: existing?.months.toString() ?? '');
+    final name = TextEditingController(text: existing?.name ?? '');
+    final note = TextEditingController(text: existing?.note ?? '');
+    var until = existing?.until;
     var saving = false;
 
     Future<void> save(BuildContext ctx, void Function(void Function()) setState, List<PackagePlan> next) async {
@@ -249,6 +300,15 @@ class OwnerPackagesPage extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
+                controller: name,
+                inputFormatters: kCapitalFirst,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 40,
+                decoration: appDialogFieldDecoration(label: 'Package name', hint: 'e.g. Diwali package')
+                    .copyWith(counterText: ''),
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 controller: pay,
                 keyboardType: TextInputType.number,
                 decoration: appDialogFieldDecoration(label: 'Client pays (₹) *',),
@@ -264,6 +324,22 @@ class OwnerPackagesPage extends ConsumerWidget {
                 controller: months,
                 keyboardType: TextInputType.number,
                 decoration: appDialogFieldDecoration(label: 'Valid for (months) *',),
+              ),
+              const SizedBox(height: 12),
+              DayField(
+                label: 'Sell it until',
+                empty: 'No end',
+                day: until,
+                onChanged: (d) => setDialogState(() => until = d),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: note,
+                inputFormatters: kCapitalFirst,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 120,
+                maxLines: 2,
+                decoration: appDialogFieldDecoration(label: 'Note', hint: 'e.g. Ask for it at the front desk'),
               ),
               if (existing != null)
                 Align(
@@ -283,6 +359,9 @@ class OwnerPackagesPage extends ConsumerWidget {
                 pay: double.tryParse(pay.text.trim()) ?? 0,
                 worth: double.tryParse(worth.text.trim()) ?? 0,
                 months: int.tryParse(months.text.trim()) ?? 0,
+                name: name.text.trim(),
+                note: note.text.trim(),
+                until: until,
               );
               final problem = plan.problem;
               if (problem != null) {
@@ -321,9 +400,10 @@ class _Note extends StatelessWidget {
 /// Sells a package, to [customer] or to a client picked here.
 void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? customer}) {
   final state = ref.read(appDataProvider).valueOrNull;
-  final plans = state?.settings?.packagePlans ?? const <PackagePlan>[];
+  final now = DateTime.now();
+  final plans = [...?state?.settings?.packagePlans.where((p) => p.onSaleAt(now))];
   if (state == null || plans.isEmpty) {
-    _snack(context, 'Add a package under Menu > Packages first.', error: true);
+    _snack(context, 'No package is on sale. Add one in Menu > Packages & offers.', error: true);
     return;
   }
   var client = customer;
@@ -368,7 +448,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _SelectRow(
                   title: planLabel(option),
-                  subtitle: planValidity(option),
+                  subtitle: planDetail(option),
                   selected: identical(option, plan),
                   onTap: () => setDialogState(() => plan = option),
                 ),
@@ -480,7 +560,7 @@ class ClientPackageStrip extends ConsumerWidget {
     if (state == null) return const SizedBox.shrink();
     final now = DateTime.now();
     final packages = usablePackages(state.clientPackages, customer.id, now);
-    final canSell = state.settings?.packagePlans.isNotEmpty ?? false;
+    final canSell = state.settings?.packagePlans.any((p) => p.onSaleAt(now)) ?? false;
     if (packages.isEmpty && !canSell) return const SizedBox.shrink();
     final credit = usableCredit(state.clientPackages, customer.id, now);
 

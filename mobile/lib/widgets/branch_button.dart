@@ -7,6 +7,32 @@ import '../data/models.dart';
 import '../theme.dart';
 import 'searchable_picker.dart';
 
+/// The list of branches, opened under [anchor]. Null = all branches.
+/// [detailOf] is the small line under each name.
+Future<void> pickBranch({
+  required BuildContext anchor,
+  required String title,
+  required List<Branch> branches,
+  required String? value,
+  required ValueChanged<String?> onChanged,
+  bool allowAll = true,
+  String Function(String? branchId)? detailOf,
+}) async {
+  const all = '';
+  final names = {for (final b in branches) b.id: b.name};
+  final picked = await showSearchablePicker<String>(
+    context: anchor,
+    anchor: anchor,
+    title: title,
+    items: [if (allowAll) all, ...names.keys],
+    labelOf: (id) => names[id] ?? 'All branches',
+    subtitleOf: detailOf == null ? null : (id) => detailOf(id == all ? null : id),
+    selected: value ?? (allowAll ? all : null),
+    searchHint: 'Search branches',
+  );
+  if (picked != null) onChanged(picked == all ? null : picked);
+}
+
 /// "Which branch?" for any page. Nothing at all in a salon with one branch
 /// (or none): there it is just the salon.
 class BranchFilter extends ConsumerWidget {
@@ -30,24 +56,19 @@ class BranchFilter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final branches = ref.watch(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
     if (branches.length < 2) return const SizedBox.shrink();
-    const all = '';
-    final names = {for (final b in branches) b.id: b.name};
-    final button = BranchButton(
-      label: names[value] ?? 'All branches',
+    final button = Builder(builder: (anchor) => BranchButton(
+      label: branches.where((b) => b.id == value).firstOrNull?.name ?? 'All branches',
       tooltip: title,
       pill: pill,
-      onTap: () async {
-        final picked = await showSearchablePicker<String>(
-          context: context,
-          title: title,
-          items: [if (allowAll) all, ...names.keys],
-          labelOf: (id) => names[id] ?? 'All branches',
-          selected: value ?? (allowAll ? all : null),
-          searchHint: 'Search branches',
-        );
-        if (picked != null) onChanged(names.containsKey(picked) ? picked : null);
-      },
-    );
+      onTap: () => pickBranch(
+        anchor: anchor,
+        title: title,
+        branches: branches,
+        value: value,
+        onChanged: onChanged,
+        allowAll: allowAll,
+      ),
+    ));
     // A pill stands on its own line in a page; a header button doesn't.
     return pill
         ? Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 12), child: button))
@@ -73,6 +94,8 @@ class BranchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Room for the whole name, so "... Branch 1" and "... Branch 2" differ.
+    final big = MediaQuery.sizeOf(context).width >= 900;
     if (pill) {
       return Tooltip(
         message: tooltip,
@@ -83,7 +106,7 @@ class BranchButton extends StatelessWidget {
             onTap: onTap,
             customBorder: const StadiumBorder(),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 150, minHeight: 34),
+              constraints: BoxConstraints(maxWidth: big ? 300 : 200, minHeight: big ? 44 : 34),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 11,
@@ -130,7 +153,7 @@ class BranchButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 150, minHeight: 44),
+          constraints: BoxConstraints(maxWidth: big ? 300 : 150, minHeight: 44),
           // Plain text and a caret, as the design has it - a boxed button
           // squeezed the page title in a phone's app bar.
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

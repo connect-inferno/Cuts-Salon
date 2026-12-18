@@ -223,7 +223,7 @@ Future<void> _scrollThrough(WidgetTester tester) async {
 }
 
 void main() {
-  for (final width in [360.0, 1180.0]) {
+  for (final width in [360.0, 1180.0, 1746.0]) {
     final wide = width >= 900;
     for (final empty in [false, true]) {
       testWidgets(
@@ -279,6 +279,15 @@ void main() {
     // 58,000 - 3,000 GST - 5,000 products - 15,000 rent - 6,000 commission.
     expect(find.text('₹29,000'), findsWidgets);
     expect(find.textContaining("Payroll hasn't been run"), findsOneWidget);
+  });
+
+  testWidgets('expenses says what was spent and on what', (tester) async {
+    await _pump(tester, 1746);
+    await _open(tester, ReportSection.expenses, wide: true);
+    expect(find.text('₹15,000'), findsWidgets);
+    expect(find.text('₹26 of every ₹100 taken went on these.'), findsOneWidget);
+    expect(find.text('None in ${reportMonthName(_lastMonth)}'), findsNWidgets(2));
+    expect(find.textContaining('Rent · 2 '), findsOneWidget);
   });
 
   testWidgets('team names the top earner and lists services by name', (

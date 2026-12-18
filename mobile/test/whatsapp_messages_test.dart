@@ -29,6 +29,14 @@ void main() {
         'for Haircut, Beard Trim. See you then!');
   });
 
+  test('a late client is asked after, not told they are booked', () {
+    final now = DateTime(2026, 12, 18, 18);
+    expect(lateBookingText(name: 'Sarthak Patil', startAt: DateTime(2026, 12, 18, 17), now: now, salon: 'Amits Salon'),
+        'Hi Sarthak, your appointment at Amits Salon was today at 5:00 PM. Are you on your way, or shall we find you another time?');
+    expect(lateBookingText(name: 'Sarthak', startAt: DateTime(2026, 12, 14, 17), now: now),
+        'Hi Sarthak, your appointment was Mon 14 Dec at 5:00 PM. Sorry we missed you. Shall we find you another time?');
+  });
+
   test('booking on a later day keeps the date', () {
     final t = bookingText(name: 'Ravi', startAt: DateTime(2026, 12, 20, 11), services: const [], now: DateTime(2026, 12, 13));
     expect(t, contains('booked for Sun 20 Dec at 11:00 AM. See you then!'));

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../data/client_package.dart' show PackagePlan;
+import '../data/offer.dart' show Offer;
 import '../data/models.dart' show kBillCancelled;
 
 // Firestore-native equivalents of mobile/lib/data/models.dart. No salonId
@@ -637,6 +638,7 @@ class FSBill {
   final String? replacesId;
   final String? replacesInvoice;
   final String? editReason;
+  final String? discountReason;
 
   FSBill({
     required this.id,
@@ -663,6 +665,7 @@ class FSBill {
     this.replacesId,
     this.replacesInvoice,
     this.editReason,
+    this.discountReason,
   });
 
   factory FSBill.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc, {List<FSBillItem> items = const []}) {
@@ -698,6 +701,7 @@ class FSBill {
       replacesId: d['replacesId'],
       replacesInvoice: d['replacesInvoice'],
       editReason: d['editReason'],
+      discountReason: d['discountReason'],
     );
   }
 
@@ -1115,6 +1119,7 @@ class FSSettings {
   /// months". On the settings doc because every screen already has it, so
   /// offering them costs no read.
   final List<PackagePlan> packagePlans;
+  final List<Offer> offers;
   /// See SalonSettings.vipSpendFrom. Absent = 0 = off.
   final double vipSpendFrom;
 
@@ -1136,6 +1141,7 @@ class FSSettings {
     this.paymentQrUrl,
     this.reviewQrUrl,
     this.packagePlans = const [],
+    this.offers = const [],
     this.vipSpendFrom = 0,
   });
 
@@ -1169,6 +1175,9 @@ class FSSettings {
       packagePlans: [
         for (final p in d['packagePlans'] as List? ?? const [])
           PackagePlan.fromMap(Map<String, dynamic>.from(p as Map)),
+      ],
+      offers: [
+        for (final o in d['offers'] as List? ?? const []) Offer.fromMap(Map<String, dynamic>.from(o as Map)),
       ],
       vipSpendFrom: _num(d['vipSpendFrom']),
     );

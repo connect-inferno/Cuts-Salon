@@ -229,8 +229,12 @@ class AppDrawer extends StatelessWidget {
   /// Optional close callback (falls back to `Navigator.of(context).pop()`).
   final VoidCallback? onClose;
 
+  /// The item whose page is open beside this menu (desktop), by its label.
+  final String? openPage;
+
   const AppDrawer({
     super.key,
+    this.openPage,
     required this.title,
     this.subtitle,
     required this.userName,
@@ -495,7 +499,7 @@ class AppDrawer extends StatelessWidget {
   }
 
   Widget _buildItem(AppDrawerItem item) {
-    final selected = item.selected;
+    final selected = item.selected || item.label == openPage;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(

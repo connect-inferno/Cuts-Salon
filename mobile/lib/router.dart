@@ -9,6 +9,7 @@ import 'features/owner/owner_dashboard.dart';
 import 'features/employee/employee_dashboard.dart';
 import 'features/splash/splash_screen.dart';
 import 'widgets/app_page_route.dart';
+import 'widgets/desktop_menu.dart';
 import 'widgets/pull_to_refresh.dart';
 
 /// The single route every stacked screen is pushed onto. One path rather
@@ -16,13 +17,35 @@ import 'widgets/pull_to_refresh.dart';
 /// customer id, a list of settings sections) that no URL reconstructs.
 const _kStackedPath = '/page';
 
+/// The pages opened so far, by the number kept in the browser's history. A
+/// widget itself can't be stored there, so going back to one found nothing.
+/// shortcut: kept until sign-out or reload, drop old ones if it ever gets big.
+final _openedPages = <int, Widget>{};
+
+/// The page a stacked route shows; null after a reload, when it is gone.
+Widget? openedPage(Object? id) => _openedPages[id];
+
 /// Pushes [page] over the current screen, with a browser history entry.
 ///
 /// Use this instead of Navigator.push for anything full-screen: the history
 /// entry is what makes the iOS back-swipe pop this page rather than unwind
 /// the whole app to the splash screen.
-Future<T?> pushAppRoute<T>(BuildContext context, Widget page) =>
-    GoRouter.of(context).push<T>(_kStackedPath, extra: page);
+///
+/// On a big screen the side menu stays beside the page; [menuLabel] is the menu
+/// item to light up there (a page opened from another page keeps that one's).
+Future<T?> pushAppRoute<T>(BuildContext context, Widget page, {String? menuLabel}) {
+  final router = GoRouter.of(context);
+  final beside = PageBesideMenu(
+    label: menuLabelOf(context) ?? menuLabel,
+    // Pull down to refresh on every page, under its header.
+    child: PullToRefresh(edgeOffset: 72, child: page),
+  );
+  final id = _openedPages.length;
+  _openedPages[id] = beside;
+  return inOpenPageMenu(context)
+      ? router.pushReplacement<T>(_kStackedPath, extra: id)
+      : router.push<T>(_kStackedPath, extra: id);
+}
 
 class RouterListenable extends ChangeNotifier {
   final Ref _ref;
@@ -65,6 +88,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final isLoggingIn = state.matchedLocation == '/login';
 
       if (!isLoggedIn) {
+        _openedPages.clear(); // the next person must not go back into these
         return isLoggingIn ? null : '/login';
       }
 
@@ -116,22 +140,21 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // gone. Routing them through GoRouter gives each push a history entry,
       // so back - gesture, browser button or Android - pops one screen.
       //
-      // The widget travels in `extra`, which is deliberately not encoded in
-      // the URL and does not survive a reload. Landing here without one
+      // `extra` is the page's number in _openedPages, which does not survive
+      // a reload. Landing here without its page
       // means a refresh or a pasted link, so it bounces to the dashboard
       // rather than rendering a blank page.
       GoRoute(
         path: _kStackedPath,
         redirect: (context, state) {
-          if (state.extra is Widget) return null;
+          if (openedPage(state.extra) != null) return null;
           final auth = ref.read(authControllerProvider);
           if (!auth.isAuthenticated) return '/login';
           return auth.role == 'OWNER' ? '/owner/dashboard' : '/employee/dashboard';
         },
         pageBuilder: (context, state) => AppSlideTransitionPage<void>(
           key: state.pageKey,
-          // Pull down to refresh on every page, under its header.
-          child: PullToRefresh(edgeOffset: 72, child: state.extra as Widget),
+          child: openedPage(state.extra) ?? const _PageGone(),
         ),
       ),
     ],
@@ -164,4 +187,26 @@ CustomTransitionPage _fadeSlidePage(GoRouterState state, Widget child) {
       );
     },
   );
+}
+
+/// History can point at a page that went with a reload; the redirect above
+/// isn't asked then. Goes to the dashboard instead of showing a blank screen.
+class _PageGone extends StatefulWidget {
+  const _PageGone();
+
+  @override
+  State<_PageGone> createState() => _PageGoneState();
+}
+
+class _PageGoneState extends State<_PageGone> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.go('/splash'); // which sends everyone to their own
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: AppTheme.bgSurface);
 }

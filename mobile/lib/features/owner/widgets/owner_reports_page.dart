@@ -24,11 +24,12 @@ import '../../../widgets/ds.dart';
 import '../../../widgets/open_link.dart';
 import 'client_retention_report.dart';
 import 'insight_charts.dart';
+import 'owner_billing_inventory_expenses_tab.dart' show showAddExpenseDialog;
 import 'owner_customers_employees_tab.dart' show OwnerCustomerDetailPage, daysSinceVisit;
 import 'owner_insights.dart';
 
-/// Reports: one month at a time, in six sections - Overview, Takings,
-/// Profit, Team & services, Clients, Stock. Overview is the scorecard and
+/// Reports: one month at a time, in seven sections - Overview, Takings,
+/// Profit, Expenses, Team & services, Clients, Stock. Overview is the scorecard and
 /// the "what to work on" list; each other section opens with its answer in
 /// one sentence, then the charts and lists behind it.
 ///
@@ -53,6 +54,7 @@ enum ReportSection {
   overview('Overview', PhosphorIconsRegular.squaresFour),
   takings('Takings', PhosphorIconsRegular.currencyInr),
   profit('Profit', PhosphorIconsRegular.scales),
+  expenses('Expenses', PhosphorIconsRegular.wallet),
   team('Team & services', PhosphorIconsRegular.usersThree),
   clients('Clients', PhosphorIconsRegular.addressBook),
   stock('Stock', PhosphorIconsRegular.package);
@@ -145,16 +147,8 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 40),
                       children: [
-                        Align(
-                          alignment: Alignment.topLeft,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 760),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [banner, sectionBody()],
-                            ),
-                          ),
-                        ),
+                        banner,
+                        sectionBody(),
                       ],
                     ),
                   ),
@@ -222,6 +216,7 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
       ReportSection.takings => _TakingsSection(s: s, state: state, insights: insights, month: _month,
           onExport: () => _exportMonth(context, state)),
       ReportSection.profit => _ProfitSection(s: s, insights: insights, month: _month),
+      ReportSection.expenses => _ExpensesSection(s: s, month: _month),
       ReportSection.team => _TeamSection(s: s, state: state, month: _month),
       ReportSection.clients => _ClientsSection(s: s, state: state, insights: insights, month: _month, onOpenClient: openClient),
       ReportSection.stock => _StockSection(s: s, state: state),
@@ -416,6 +411,11 @@ class _Summary {
             : pnl!.profit < 0
                 ? 'Loss of ${formatInr(-pnl!.profit)}'
                 : '${formatInr(pnl!.profit)} left after costs${pnl!.payrollEstimated ? ', before salaries' : ''}',
+        ReportSection.expenses: pnlLoading || pnl == null
+            ? 'Adding it up...'
+            : pnl!.expenses > 0
+                ? '${formatInr(pnl!.expenses)} spent'
+                : 'Nothing logged yet',
         ReportSection.team: staff.isNotEmpty && staff.first.sales > 0
             ? '${staff.first.employee.name} earned most'
             : 'No staff takings yet',
@@ -542,8 +542,6 @@ class _SectionChips extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Shared section pieces
 // ---------------------------------------------------------------------------
-
-const _gap = SizedBox(height: 14);
 
 List<DateTime> _sixMonthsTo(DateTime m) => [for (var i = 5; i >= 0; i--) DateTime(m.year, m.month - i, 1)];
 
@@ -945,7 +943,8 @@ class _OverviewSection extends StatefulWidget {
 }
 
 class _OverviewSectionState extends State<_OverviewSection> {
-  bool _showMore = false;
+  // Null until tapped: open on a big screen, folded on a phone.
+  bool? _showMoreTapped;
 
   static ReportSection _sectionFor(AdviceTarget t) => switch (t) {
         AdviceTarget.takings => ReportSection.takings,
@@ -980,10 +979,9 @@ class _OverviewSectionState extends State<_OverviewSection> {
           ],
         );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DsCard(
+    final wide = MediaQuery.sizeOf(context).width >= 1200;
+    final showMore = _showMoreTapped ?? wide;
+    final takings = DsCard(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -1011,10 +1009,8 @@ class _OverviewSectionState extends State<_OverviewSection> {
               if (takingsKpi != null) _TrendPill(trend: takingsKpi.trend, text: takingsKpi.change),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
+        );
+    final profitAndClients = [
             Expanded(
               child: DsCard(
                 padding: const EdgeInsets.all(14),
@@ -1076,8 +1072,19 @@ class _OverviewSectionState extends State<_OverviewSection> {
                 ),
               ),
             ),
-          ],
-        ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Expanded(flex: 2, child: takings), const SizedBox(width: 12), ...profitAndClients],
+            ),
+          )
+        else ...[takings, const SizedBox(height: 12), Row(children: profitAndClients)],
         const SizedBox(height: 8),
         Row(
           children: [
@@ -1096,7 +1103,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
             InkWell(
               key: const Key('reportsMoreFigures'),
               borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _showMore = !_showMore),
+              onTap: () => setState(() => _showMoreTapped = !showMore),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Row(
@@ -1108,7 +1115,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
                     ),
                     const SizedBox(width: 4),
                     Icon(
-                      _showMore ? PhosphorIconsBold.caretUp : PhosphorIconsBold.caretDown,
+                      showMore ? PhosphorIconsBold.caretUp : PhosphorIconsBold.caretDown,
                       size: 11,
                       color: AppTheme.slateMedium,
                     ),
@@ -1118,7 +1125,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
             ),
           ],
         ),
-        if (_showMore) ...[
+        if (showMore) ...[
           const SizedBox(height: 8),
           DsCard(
             padding: const EdgeInsets.all(12),
@@ -1126,6 +1133,7 @@ class _OverviewSectionState extends State<_OverviewSection> {
           ),
         ],
         const SizedBox(height: 10),
+        DsColumns(children: [
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -1142,8 +1150,9 @@ class _OverviewSectionState extends State<_OverviewSection> {
             ],
           ),
         ),
+        if (good.isNotEmpty || cur.hasData)
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
         if (good.isNotEmpty) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1157,7 +1166,6 @@ class _OverviewSectionState extends State<_OverviewSection> {
           ),
         ],
         if (cur.hasData) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1177,6 +1185,8 @@ class _OverviewSectionState extends State<_OverviewSection> {
             ),
           ),
         ],
+        ]),
+        ]),
       ],
     );
   }
@@ -1354,8 +1364,7 @@ class _TakingsSectionState extends State<_TakingsSection> {
         .fold<double>(0, (a, p) => a + p.balance);
     final cmp = changeVsLastMonth(curRate, prevRate, s.prevMonth, perDay: isCurrent);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DsColumns(
       children: [
         DsCard(
           padding: const EdgeInsets.all(16),
@@ -1409,7 +1418,6 @@ class _TakingsSectionState extends State<_TakingsSection> {
             ],
           ),
         ),
-        _gap,
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -1448,7 +1456,6 @@ class _TakingsSectionState extends State<_TakingsSection> {
           ),
         ),
         if (paidMax > 0) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1480,7 +1487,6 @@ class _TakingsSectionState extends State<_TakingsSection> {
           ),
         ],
         if (packageSold > 0 || packageUsed > 0 || creditLeft > 0) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1523,7 +1529,6 @@ class _TakingsSectionState extends State<_TakingsSection> {
           ),
         ],
         if (branches.length > 1) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1541,7 +1546,6 @@ class _TakingsSectionState extends State<_TakingsSection> {
             ),
           ),
         ],
-        _gap,
         DsCard(
           onTap: widget.onExport,
           child: Row(
@@ -1591,13 +1595,6 @@ class _ProfitSection extends ConsumerWidget {
       expenses: allExpenses,
       salaries: ref.watch(salaryRecordsProvider).valueOrNull ?? const [],
     );
-    final byKind = <String, double>{};
-    for (final e in allExpenses) {
-      if (e.date == null || e.date!.year != month.year || e.date!.month != month.month) continue;
-      byKind[e.category] = (byKind[e.category] ?? 0) + e.amount;
-    }
-    final spentByKind = byKind.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-
     String neg(double v) => v > 0 ? '−${formatInr(v)}' : formatInr(0);
 
     final shareItems = <(String label, double val, Color color)>[
@@ -1607,8 +1604,7 @@ class _ProfitSection extends ConsumerWidget {
       if (!loss && p.profit > 0) ('Profit', p.profit, AppTheme.primaryBlue),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DsColumns(
       children: [
         DsCard(
           padding: const EdgeInsets.all(16),
@@ -1659,7 +1655,6 @@ class _ProfitSection extends ConsumerWidget {
           ),
         ),
         if (p.revenue > 0 && shareItems.isNotEmpty) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1696,26 +1691,6 @@ class _ProfitSection extends ConsumerWidget {
             ),
           ),
         ],
-        if (spentByKind.isNotEmpty) ...[
-          _gap,
-          DsCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('Expenses by kind', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                const SizedBox(height: 6),
-                for (var i = 0; i < spentByKind.length; i++)
-                  _KVRow(
-                    expenseCategoryLabel(spentByKind[i].key),
-                    formatInr(spentByKind[i].value),
-                    showTopBorder: i > 0,
-                  ),
-              ],
-            ),
-          ),
-        ],
-        _gap,
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -1734,6 +1709,130 @@ class _ProfitSection extends ConsumerWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Expenses
+// ---------------------------------------------------------------------------
+
+class _ExpensesSection extends ConsumerWidget {
+  final _Summary s;
+  final DateTime month;
+  const _ExpensesSection({required this.s, required this.month});
+
+  static const _title = TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark);
+  static const _note = TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.slateLight);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(expensesProvider);
+    final all = async.valueOrNull;
+    if (async.hasError && all == null) {
+      return _NotAvailable(error: async.error!, onRetry: () => ref.invalidate(expensesProvider));
+    }
+    if (all == null) return const _SectionSkeleton();
+
+    double totalOf(DateTime m) => expensesByKind(all, m).fold(0, (sum, e) => sum + e.value);
+    final kinds = expensesByKind(all, month);
+    final before = {for (final e in expensesByKind(all, s.prevMonth)) e.key: e.value};
+    final total = totalOf(month), prevTotal = totalOf(s.prevMonth);
+    final lastMonth = reportMonthName(s.prevMonth);
+    final months = _sixMonthsTo(month);
+    final biggest = all.where((e) => e.date?.year == month.year && e.date?.month == month.month).toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    String against(double now, double then) => then <= 0
+        ? 'None in $lastMonth'
+        : now == then
+            ? 'Same as $lastMonth'
+            : '${formatInr((now - then).abs())} ${now > then ? 'more' : 'less'} than $lastMonth';
+
+    return DsColumns(
+      children: [
+        DsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Spent in ${reportMonthName(month)}',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+              const SizedBox(height: 4),
+              Text(
+                formatInr(total),
+                key: const Key('reportsAnswer'),
+                style: const TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.7,
+                  color: AppTheme.slateDark,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(against(total, prevTotal), style: _note),
+              if (total > 0 && s.cur.sales > 0)
+                Text('₹${(total / s.cur.sales * 100).round()} of every ₹100 taken went on these.', style: _note),
+              const Text('Staff salaries are in Profit, not here.', style: _note),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('reportsAddExpense'),
+                onPressed: () => showAddExpenseDialog(context, ref),
+                icon: const Icon(PhosphorIconsBold.plus, size: 15),
+                label: const Text('Add expense'),
+              ),
+            ],
+          ),
+        ),
+        DsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Where it went', style: _title),
+              const SizedBox(height: 12),
+              if (kinds.isEmpty)
+                const InsightEmpty('Rent, light bill, tea, supplies - add each one to see where the money goes.')
+              else
+                for (final (i, e) in kinds.indexed) ...[
+                  if (i > 0) const SizedBox(height: 14),
+                  DsValueRow(label: expenseCategoryLabel(e.key), value: formatInr(e.value)),
+                  _SlimBar(e.value / kinds.first.value),
+                  const SizedBox(height: 4),
+                  Text(against(e.value, before[e.key] ?? 0), style: _note),
+                ],
+            ],
+          ),
+        ),
+        DsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Expenses by month', style: _title),
+              const SizedBox(height: 16),
+              if (months.every((m) => totalOf(m) <= 0))
+                const InsightEmpty('No expenses in these six months yet.')
+              else
+                _CleanMonthBarChart(
+                  key: ValueKey('expenses-${monthKey(month)}'),
+                  labels: [for (final m in months) reportMonthShort(m)],
+                  values: [for (final m in months) totalOf(m)],
+                ),
+            ],
+          ),
+        ),
+        if (biggest.isNotEmpty)
+          DsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Biggest expenses', style: _title),
+                const SizedBox(height: 6),
+                for (final (i, e) in biggest.take(6).indexed)
+                  _KVRow('${e.title} · ${e.date!.day} ${reportMonthShort(month)}', formatInr(e.amount), showTopBorder: i > 0),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -1760,8 +1859,7 @@ class _TeamSection extends StatelessWidget {
     final maxCat = sortedCats.fold<double>(0, (m, e) => math.max(m, e.value));
     final leastSold = s.services.length > 8 ? s.services.reversed.take(5).toList() : const <ServiceMonth>[];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DsColumns(
       children: [
         DsCard(
           padding: const EdgeInsets.all(16),
@@ -1850,7 +1948,6 @@ class _TeamSection extends StatelessWidget {
             ],
           ),
         ),
-        _gap,
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -1898,7 +1995,6 @@ class _TeamSection extends StatelessWidget {
           ),
         ),
         if (leastSold.isNotEmpty) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1917,7 +2013,6 @@ class _TeamSection extends StatelessWidget {
             ),
           ),
         ],
-        _gap,
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -2058,10 +2153,11 @@ class _ClientsSectionState extends State<_ClientsSection> {
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
         ),
-        for (final band in const [RecencyBand.green, RecencyBand.yellow, RecencyBand.red]) ...[
-          _followUpGroupCard(context, band, byBand[band]!, now, state.settings?.salonName),
-          const SizedBox(height: 12),
-        ],
+        DsColumns(gap: 12, children: [
+          for (final band in const [RecencyBand.green, RecencyBand.yellow, RecencyBand.red])
+            _followUpGroupCard(context, band, byBand[band]!, now, state.settings?.salonName),
+        ]),
+        const SizedBox(height: 12),
         if (waReady) ...[
           const SizedBox(height: 2),
           DsCard(
@@ -2288,8 +2384,7 @@ class _StockSection extends StatelessWidget {
         .take(5)
         .toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DsColumns(
       children: [
         DsCard(
           padding: const EdgeInsets.all(16),
@@ -2321,7 +2416,6 @@ class _StockSection extends StatelessWidget {
             ],
           ),
         ),
-        _gap,
         DsCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -2392,7 +2486,6 @@ class _StockSection extends StatelessWidget {
           ),
         ),
         if (bestSellers.isNotEmpty) ...[
-          _gap,
           DsCard(
             padding: const EdgeInsets.all(16),
             child: Column(

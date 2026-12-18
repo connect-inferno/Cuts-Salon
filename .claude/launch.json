@@ -3,13 +3,9 @@
   "configurations": [
     {
       "name": "flutter-web",
-      "runtimeExecutable": "flutter",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "run",
-        "-d",
-        "web-server",
-        "--web-port=5173",
-        "--web-hostname=127.0.0.1"
+        "tool/dev.mjs"
       ],
       "cwd": "mobile",
       "port": 5173
