@@ -1,4 +1,5 @@
 import 'client_package.dart';
+import 'offer.dart';
 
 // Shared app-facing data shapes, built from Firestore documents (see
 // firebase/firestore_models.dart's `xFromFS` converters). Numeric fields
@@ -507,6 +508,8 @@ class Bill {
   /// The invoice number of the cancelled bill this one corrects, and why.
   final String? replacesInvoice;
   final String? editReason;
+  /// Why there was a discount: the offer's name, or what the desk typed.
+  final String? discountReason;
 
   Bill({
     required this.id,
@@ -532,6 +535,7 @@ class Bill {
     this.cancelledAt,
     this.replacesInvoice,
     this.editReason,
+    this.discountReason,
   });
 
   bool get isCancelled => status == kBillCancelled;
@@ -890,6 +894,8 @@ class SalonSettings {
   final String? reviewQrUrl;
   /// The prepaid packages this salon sells - see FSSettings.packagePlans.
   final List<PackagePlan> packagePlans;
+  /// The salon's promotional offers (data/offer.dart).
+  final List<Offer> offers;
   /// Total spend that makes a client VIP automatically (data/vip.dart).
   /// 0 = off: only clients the owner marked are VIP.
   final double vipSpendFrom;
@@ -913,6 +919,7 @@ class SalonSettings {
     this.paymentQrUrl,
     this.reviewQrUrl,
     this.packagePlans = const [],
+    this.offers = const [],
     this.vipSpendFrom = 0,
   });
 

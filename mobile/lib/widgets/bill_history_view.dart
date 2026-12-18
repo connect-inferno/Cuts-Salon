@@ -663,7 +663,10 @@ Future<void> showBillDetailSheet(
                             children: [
                               _totalRow('Subtotal', _rupees(bill.subTotal)),
                               if (bill.discountAmount > 0)
-                                _totalRow('Discount', '-${_rupees(bill.discountAmount)}'),
+                                _totalRow(
+                                  ['Discount', if (bill.discountReason != null) bill.discountReason!].join(' · '),
+                                  '-${_rupees(bill.discountAmount)}',
+                                ),
                               if (bill.taxAmount > 0) ...[
                                 _totalRow('CGST', _rupees(splitGst(bill.taxAmount).cgst)),
                                 _totalRow('SGST', _rupees(splitGst(bill.taxAmount).sgst)),
@@ -986,14 +989,14 @@ Widget _totalRow(String label, String value, {bool emphasise = false, Color? val
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
+        Expanded(child: Text(
           label,
           style: TextStyle(
             fontSize: emphasise ? 14.5 : 12.5,
             fontWeight: emphasise ? FontWeight.w700 : FontWeight.w600,
             color: emphasise ? AppTheme.slateDark : AppTheme.slateLight,
           ),
-        ),
+        )),
         Text(
           value,
           style: TextStyle(

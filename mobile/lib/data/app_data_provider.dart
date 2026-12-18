@@ -18,6 +18,7 @@ import 'branch_menu.dart';
 import 'salary_provider.dart';
 import 'models.dart';
 import 'client_package.dart';
+import 'offer.dart';
 import 'client_retention.dart';
 import 'service_menu.dart';
 import 'phone.dart';
@@ -865,6 +866,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     _requireMyBranch(branchId);
     final problem = plan.problem;
     if (problem != null) throw Exception(problem);
+    if (!plan.onSaleAt(DateTime.now())) throw Exception('This package is no longer on sale');
     final sold = await _fs.sellPackage(
       customerId: customerId,
       branchId: branchId,
@@ -886,6 +888,20 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       if (problem != null) throw Exception(problem);
     }
     await updateSettings({'packagePlans': [for (final p in plans) p.toMap()]});
+  }
+
+  /// Replaces the salon's offers. Bills already made keep what they got.
+  Future<void> saveOffers(List<Offer> offers) async {
+    _requireOwner();
+    for (final offer in offers) {
+      final problem = offer.problem;
+      if (problem != null) throw Exception(problem);
+    }
+    // A bill keeps only the offer's name, so two must not share one.
+    if ({for (final o in offers) o.name.trim().toLowerCase()}.length != offers.length) {
+      throw Exception('You already have an offer with this name');
+    }
+    await updateSettings({'offers': [for (final o in offers) o.toMap()]});
   }
 
   /// Adds whatever of [menu] the salon doesn't have yet, so it's safe to run

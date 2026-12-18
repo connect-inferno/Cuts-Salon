@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../widgets/app_dialog.dart';
 import 'widgets/needs_attention.dart';
 import '../appointments/appointments_page.dart';
 import '../../data/appointment.dart';
@@ -19,6 +18,7 @@ import 'widgets/owner_profile_view.dart';
 import 'widgets/owner_whatsapp_page.dart';
 import 'widgets/owner_reports_page.dart';
 import '../../widgets/app_drawer.dart';
+import '../../widgets/desktop_menu.dart';
 import '../../widgets/app_page_header.dart' show AppPageAction;
 import '../../widgets/dues_view.dart';
 import '../../widgets/app_page_switcher.dart';
@@ -67,13 +67,32 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   OwnerTab _activeTab = OwnerTab.dashboard;
   String? _preselectedCustomerId;
   Appointment? _billAppointment;
-  // null = the whole salon; set from _showBranchSelector.
+  // null = the whole salon; set from Home's branch pill.
   String? _selectedBranchId;
 
   final _menu = GlobalKey<SpatialDrawerShellState>();
 
+  late final DesktopMenu _sideMenu = (
+    minWidth: kOwnerMobileBreakpoint,
+    build: (context, ref, label) => _buildDrawer(context, ref, isModal: false, openPage: label, overPage: true),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    desktopMenu = _sideMenu;
+  }
+
+  @override
+  void dispose() {
+    if (desktopMenu == _sideMenu) desktopMenu = null;
+    super.dispose();
+  }
+
   void _switchToTab(OwnerTab tab) {
-    // A page opened from the menu can end on a tab (Reports > New bill).
+    // A page opened from the menu can end on a tab (Reports > New bill), and
+    // the side menu's tabs can be tapped while one is open.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
     setState(() => _activeTab = tab);
@@ -167,9 +186,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     );
   }
 
+  /// [ref] belongs to whatever draws the menu: this page, or a page open over
+  /// it ([overPage], with [openPage] the item to light up).
   Widget _buildDrawer(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required bool isModal,
+    String? openPage,
+    bool overPage = false,
     Animation<double>? entranceAnimation,
     VoidCallback? onClose,
   }) {
@@ -220,6 +244,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         _showProfileMenu(context, salonName);
       },
       // No log out here: it's at the bottom of My Profile.
+      openPage: openPage,
       sections: [
         // The four tabs only in the desktop sidebar: on a phone the bottom
         // bar already shows them, and repeating them at the top of the menu
@@ -231,7 +256,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               AppDrawerItem(
                 icon: PhosphorIconsRegular.house,
                 label: 'Home',
-                selected: _activeTab == OwnerTab.dashboard,
+                selected: !overPage && _activeTab == OwnerTab.dashboard,
                 onTap: () {
                   closeMenu();
                   _switchToTab(OwnerTab.dashboard);
@@ -240,7 +265,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               AppDrawerItem(
                 icon: PhosphorIconsRegular.receipt,
                 label: 'Billing',
-                selected: _activeTab == OwnerTab.billing,
+                selected: !overPage && _activeTab == OwnerTab.billing,
                 onTap: () {
                   closeMenu();
                   _switchToTab(OwnerTab.billing);
@@ -249,7 +274,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               AppDrawerItem(
                 icon: PhosphorIconsRegular.usersThree,
                 label: 'Clients',
-                selected: _activeTab == OwnerTab.clients,
+                selected: !overPage && _activeTab == OwnerTab.clients,
                 onTap: () {
                   closeMenu();
                   _switchToTab(OwnerTab.clients);
@@ -258,7 +283,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               AppDrawerItem(
                 icon: PhosphorIconsRegular.calendarDots,
                 label: 'Appointments',
-                selected: _activeTab == OwnerTab.appointments,
+                selected: !overPage && _activeTab == OwnerTab.appointments,
                 onTap: () {
                   closeMenu();
                   _switchToTab(OwnerTab.appointments);
@@ -300,11 +325,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.ticket,
-              label: 'Packages',
+              label: 'Packages & offers',
               onTap: () {
                 openAppSubPage(
                   context,
-                  title: 'Packages',
+                  title: 'Packages & offers',
                   child: const OwnerPackagesPage(),
                 );
               },
@@ -390,131 +415,6 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   // ─── Sheets ───────────────────────────────────────────────────────────
 
-  // Which branch the dashboard header is pointed at; null means the whole
-  // salon. This sheet used to draw a checkmark on *every* row and discard
-  // the tap, so it looked like a branch picker while selecting nothing - the
-  // header then always showed branches.first regardless of what you chose.
-  void _showBranchSelector(BuildContext context, List<dynamic> branches) {
-    Widget branchRow({
-      required IconData icon,
-      required String title,
-      required String subtitle,
-      required bool selected,
-      required VoidCallback onTap,
-    }) =>
-        InkWell(
-          onTap: onTap,
-          child: Container(
-            color: selected ? AppTheme.primaryLight.withValues(alpha: 0.45) : null,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: selected ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 18,
-                    color: selected ? AppTheme.primaryBlue : AppTheme.slateDark,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                          color: AppTheme.slateDark,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
-                      ),
-                    ],
-                  ),
-                ),
-                if (selected) ...[
-                  const SizedBox(width: 10),
-                  const Icon(PhosphorIconsBold.check, size: 17, color: AppTheme.primaryBlue),
-                ],
-              ],
-            ),
-          ),
-        );
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        final rows = <Widget>[
-          if (branches.isEmpty)
-            branchRow(
-              icon: PhosphorIconsRegular.storefront,
-              title: 'Main Branch',
-              subtitle: 'No branches set up yet - add one from the menu',
-              selected: true,
-              onTap: () => Navigator.pop(ctx),
-            )
-          else ...[
-            branchRow(
-              icon: PhosphorIconsRegular.storefront,
-              title: 'All branches',
-              subtitle: 'Salon-wide totals',
-              selected: _selectedBranchId == null,
-              onTap: () {
-                setState(() => _selectedBranchId = null);
-                Navigator.pop(ctx);
-              },
-            ),
-            for (final b in branches)
-              branchRow(
-                icon: PhosphorIconsRegular.mapPin,
-                title: b.name,
-                subtitle: b.address?.isNotEmpty == true
-                    ? '${b.address}'.trim()
-                    : (b.active ? 'Active branch' : 'Deactivated'),
-                selected: _selectedBranchId == b.id,
-                onTap: () {
-                  setState(() => _selectedBranchId = b.id);
-                  Navigator.pop(ctx);
-                },
-              ),
-          ],
-        ];
-
-        return AppDialog(
-          title: 'Select branch',
-          fills: true,
-          child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < rows.length; i++) ...[
-                          if (i > 0) const Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.borderSubtle),
-                          rows[i],
-                        ],
-                      ],
-                    ),
-                  ),
-        );
-      },
-    );
-  }
-
   /// The owner's own profile.
   ///
   /// This used to be a bottom sheet holding an avatar, the salon name, the
@@ -592,6 +492,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       backgroundColor: AppTheme.bgSurface,
       body: OwnerEmployeesTab(),
     ),
+    menuLabel: 'Team',
   );
 
   void _openDues(BuildContext context) => openAppSubPage(
@@ -612,13 +513,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         appData?.settings?.salonName ??
         ref.watch(authControllerProvider).salonName ??
         'Salon';
-    final branches = appData?.branches ?? [];
+    final branches = appData?.branches ?? const <Branch>[];
 
     return SpatialDrawerShell(
       key: _menu,
       enabled: isMobile,
       drawerBuilder: (ctx, anim, closeMenu) => _buildDrawer(
         ctx,
+        ref,
         isModal: true,
         entranceAnimation: anim,
         onClose: closeMenu,
@@ -642,7 +544,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                   )
                 : Row(
                     children: [
-                      _buildDrawer(ctx, isModal: false),
+                      _buildDrawer(ctx, ref, isModal: false),
                       Expanded(
                         child: AppPageSwitcher(
                           index: _activeTab.index,
@@ -663,7 +565,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   List<Widget> _buildPages(
     BuildContext context,
     String salonName,
-    List<dynamic> branches,
+    List<Branch> branches,
   ) {
     return [
       OwnerDashboardTab(
@@ -697,7 +599,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         onOpenNotifications: () => _openNotifications(context),
         onOpenProfile: () => _showProfileMenu(context, salonName),
         onOpenSettings: () => openOwnerBusinessSettings(context),
-        onSelectBranch: () => _showBranchSelector(context, branches),
+        onSelectBranch: (pill) => pickBranch(
+          anchor: pill,
+          title: 'Select branch',
+          branches: branches,
+          value: _selectedBranchId,
+          onChanged: (id) => setState(() => _selectedBranchId = id),
+          detailOf: (id) =>
+              id == null ? 'Salon-wide totals' : branches.firstWhere((b) => b.id == id).address ?? '',
+        ),
         onOpenAppointments: () => _switchToTab(OwnerTab.appointments),
         onStartBill: _startBillFromAppointment,
         // Drop the selection if that branch has since disappeared, so the

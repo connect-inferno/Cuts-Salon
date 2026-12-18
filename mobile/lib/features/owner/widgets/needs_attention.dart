@@ -46,12 +46,15 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
 /// The bell's badge: payments to confirm plus one per attention row.
 int bellCount(AppData state) => state.pendingPaymentRequestCount + attentionItems(state, DateTime.now()).length;
 
-/// The "Needs attention" card at the top of the bell page. A tap closes the
-/// bell and opens where the thing is dealt with.
+/// The "Needs attention" card at the top of the bell page, and on Home on a
+/// big screen. A tap closes the bell and opens where the thing is dealt with.
 class NeedsAttentionCard extends ConsumerWidget {
   final void Function(AttentionKind kind) onOpen;
 
-  const NeedsAttentionCard({super.key, required this.onOpen});
+  /// False on Home, where there is no bell page to close first.
+  final bool closesPage;
+
+  const NeedsAttentionCard({super.key, required this.onOpen, this.closesPage = true});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -77,7 +80,7 @@ class NeedsAttentionCard extends ConsumerWidget {
               if (i > 0) const Divider(height: 1, indent: 48, color: AppTheme.bgMuted),
               InkWell(
                 onTap: () {
-                  Navigator.of(context).pop();
+                  if (closesPage) Navigator.of(context).pop();
                   onOpen(items[i].kind);
                 },
                 child: ConstrainedBox(

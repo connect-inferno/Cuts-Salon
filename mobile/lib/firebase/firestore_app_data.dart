@@ -205,6 +205,7 @@ Bill billFromFS(FSBill b, {required List<FSBillItem> items, List<FSPayment> paym
       cancelledAt: b.cancelledAt,
       replacesInvoice: b.replacesInvoice,
       editReason: b.editReason,
+      discountReason: b.discountReason,
     );
 
 Expense expenseFromFS(FSExpense e) => Expense(
@@ -278,6 +279,7 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       paymentQrUrl: s.paymentQrUrl,
       reviewQrUrl: s.reviewQrUrl,
       packagePlans: s.packagePlans,
+      offers: s.offers,
       vipSpendFrom: s.vipSpendFrom,
     );
 

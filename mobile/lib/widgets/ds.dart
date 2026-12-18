@@ -541,3 +541,32 @@ class _DsPressableState extends State<DsPressable> {
         ),
       );
 }
+
+/// Cards one under the other on a phone, side by side in as many columns as
+/// fit on a bigger screen, dealt left to right.
+class DsColumns extends StatelessWidget {
+  final List<Widget> children;
+  final double minColumnWidth;
+  final double gap;
+
+  const DsColumns({super.key, required this.children, this.minColumnWidth = 440, this.gap = 14});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final fit = (c.maxWidth + gap) ~/ (minColumnWidth + gap);
+      final count = fit.clamp(1, children.isEmpty ? 1 : children.length);
+      Widget column(int n) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [for (var i = n; i < children.length; i += count) children[i]],
+          );
+      if (count == 1) return column(0);
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: gap,
+        children: [for (var n = 0; n < count; n++) Expanded(child: column(n))],
+      );
+    });
+  }
+}

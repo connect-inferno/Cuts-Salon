@@ -218,8 +218,15 @@ class ServicePickerPage extends ConsumerStatefulWidget {
   final bool productsOnly;
   /// The bill's branch: only its services, at its prices (data/branch_menu.dart).
   final String? branchId;
+  /// On a laptop the menu sits inside New Bill, as cards: no header, no Done.
+  final bool embedded;
+  /// Goes up each time New Bill's "Add products" is tapped beside the menu:
+  /// shows the Products entry there instead of opening a page.
+  final int productsAsked;
 
   const ServicePickerPage({
+    this.embedded = false,
+    this.productsAsked = 0,
     this.productsOnly = false,
     this.branchId,
     super.key,
@@ -240,6 +247,17 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
   final _search = TextEditingController();
   late String? _audience = widget.audience;
   String? _entry;
+
+  // Inside New Bill it stays open, so it follows the client's side.
+  @override
+  void didUpdateWidget(ServicePickerPage old) {
+    super.didUpdateWidget(old);
+    if (widget.audience != old.audience) _audience = widget.audience;
+    if (widget.productsAsked != old.productsAsked) {
+      _entry = _products;
+      _search.clear();
+    }
+  }
 
   @override
   void dispose() {
@@ -286,18 +304,119 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final groups = groupServices(shown);
     final popular = popularServices(state.bills, shown);
 
-    // Services only - products have their own picker (productsOnly).
+    // On a phone products have their own page (productsOnly); beside the bill
+    // they are one more entry, up top where a long menu can't hide it.
+    final shelf = widget.embedded ? productsAt(state.inventory, widget.branchId) : const <InventoryItem>[];
     final entries = [
       if (popular.isNotEmpty) _popular,
+      if (shelf.isNotEmpty) _products,
       for (final g in groups) g.name,
     ];
-    final opening = entries.firstOrNull;
+    final opening = entries.where((e) => e != _products).firstOrNull ?? entries.firstOrNull;
     final current = entries.contains(_entry) ? _entry : opening;
 
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: const BorderSide(color: AppTheme.borderSubtle),
     );
+
+    // Only the owner adds to the menu (rules refuse the front desk).
+    final canAddService = !widget.productsOnly && !ref.watch(authControllerProvider).isReceptionist;
+    void addService() => showAddServiceDialog(context, ref, audience: _audience);
+    final audience = AudienceChoice(
+      value: _audience,
+      options: const [(null, 'All'), (kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies')],
+      onChanged: (audience) {
+        setState(() => _audience = audience);
+        widget.onAudienceChanged(audience);
+      },
+    );
+    final search = TextField(
+      controller: _search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: widget.productsOnly
+            ? 'Search products'
+            : shelf.isEmpty
+                ? 'Search services'
+                : 'Search services and products',
+        hintStyle: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
+        filled: widget.productsOnly,
+        fillColor: widget.productsOnly ? Colors.white : null,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
+        border: widget.productsOnly ? border : null,
+        enabledBorder: widget.productsOnly ? border : null,
+        focusedBorder: widget.productsOnly
+            ? border.copyWith(borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5))
+            : null,
+        suffixIcon: query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(PhosphorIconsRegular.x, size: 16),
+                onPressed: () => setState(_search.clear),
+              ),
+      ),
+    );
+    final menu = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+    Padding(
+      padding: widget.productsOnly
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 10)
+          : const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: widget.embedded
+          ? Row(
+              children: [
+                SizedBox(width: 210, child: audience),
+                const SizedBox(width: 10),
+                Expanded(child: search),
+                if (canAddService)
+                  TextButton.icon(
+                    onPressed: addService,
+                    icon: const Icon(PhosphorIconsBold.plus, size: 13),
+                    label: const Text('New'),
+                  ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!widget.productsOnly) ...[audience, const SizedBox(height: 8)],
+                search,
+              ],
+            ),
+    ),
+    if (!widget.productsOnly) const Divider(height: 1, color: AppTheme.borderSubtle),
+    Expanded(
+      child: widget.productsOnly
+          ? _buildProductList(state, query)
+          : query.isNotEmpty
+          ? _buildSearchResults(shelf, shown, query)
+          : entries.isEmpty
+              ? const _Empty('Nothing on this side of the menu yet.')
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: MediaQuery.sizeOf(context).width >= 900 ? 180 : 116, // fits names on a laptop
+                      child: MenuRail(
+                        entries: _railEntries(entries, groups),
+                        selected: current!,
+                        onSelected: (entry) => setState(() => _entry = entry),
+                      ),
+                    ),
+                    const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+                    Expanded(child: _buildList(state, current, groups, popular)),
+                  ],
+                ),
+    ),
+    if (!widget.embedded) _buildDock(state),
+      ],
+    );
+    if (widget.embedded) return Material(color: Colors.white, child: menu);
 
     return Scaffold(
       backgroundColor: widget.productsOnly ? AppTheme.bgSurface : Colors.white,
@@ -308,14 +427,13 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
             title: widget.productsOnly ? 'Add products' : 'Add services',
             subtitle: widget.productsOnly ? null : widget.clientName,
             leading: AppPageLeading.back,
-            // Only the owner adds to the menu (rules refuse the front desk).
             actions: [
-              if (!widget.productsOnly && !ref.watch(authControllerProvider).isReceptionist)
+              if (canAddService)
                 AppPageAction(
                   icon: PhosphorIconsBold.plus,
                   label: 'New',
                   tooltip: 'Add a new service to the menu',
-                  onTap: () => showAddServiceDialog(context, ref, audience: _audience),
+                  onTap: addService,
                 ),
             ],
           ),
@@ -325,82 +443,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                Padding(
-                  padding: widget.productsOnly
-                      ? const EdgeInsets.fromLTRB(16, 12, 16, 10)
-                      : const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!widget.productsOnly) ...[
-                        AudienceChoice(
-                          value: _audience,
-                          options: const [(null, 'All'), (kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies')],
-                          onChanged: (audience) {
-                            setState(() => _audience = audience);
-                            widget.onAudienceChanged(audience);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      TextField(
-                        controller: _search,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: widget.productsOnly ? 'Search products' : 'Search services',
-                          hintStyle: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
-                          filled: widget.productsOnly,
-                          fillColor: widget.productsOnly ? Colors.white : null,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                          prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
-                          border: widget.productsOnly ? border : null,
-                          enabledBorder: widget.productsOnly ? border : null,
-                          focusedBorder: widget.productsOnly
-                              ? border.copyWith(borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5))
-                              : null,
-                          suffixIcon: query.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear search',
-                                  icon: const Icon(PhosphorIconsRegular.x, size: 16),
-                                  onPressed: () => setState(_search.clear),
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!widget.productsOnly) const Divider(height: 1, color: AppTheme.borderSubtle),
-                Expanded(
-                  child: widget.productsOnly
-                      ? _buildProductList(state, query)
-                      : query.isNotEmpty
-                      ? _buildSearchResults(state, shown, query)
-                      : entries.isEmpty
-                          ? const _Empty('Nothing on this side of the menu yet.')
-                          : Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SizedBox(
-                                  width: MediaQuery.sizeOf(context).width >= 900 ? 180 : 116, // fits names on a laptop
-                                  child: MenuRail(
-                                    entries: _railEntries(entries, groups),
-                                    selected: current!,
-                                    onSelected: (entry) => setState(() => _entry = entry),
-                                  ),
-                                ),
-                                const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
-                                Expanded(child: _buildList(state, current, groups, popular)),
-                              ],
-                            ),
-                ),
-                _buildDock(state),
-                  ],
-                ),
+                child: menu,
               ),
             ),
           ),
@@ -436,45 +479,130 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
 
   Widget _buildList(AppData state, String current, List<ServiceGroup> groups, List<SalonService> popular) {
     if (current == _products) {
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 12),
-        children: [
-          const _Title('Products'),
-          for (final item in productsAt(state.inventory, widget.branchId)) _productRow(item),
-        ],
-      );
+      return _grid([
+        for (final item in _sorted(productsAt(state.inventory, widget.branchId))) _productTile(item),
+      ]);
     }
     final isPopular = current == _popular;
     final services = isPopular ? popular : groups.firstWhere((g) => g.name == current).services;
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 12),
-      children: [
-        for (final svc in services) _serviceRow(svc, showCategory: isPopular),
-      ],
-    );
+    return _serviceList(services, showCategory: isPopular);
   }
 
-  Widget _buildSearchResults(AppData state, List<SalonService> shown, String query) {
+  List<InventoryItem> _sorted(Iterable<InventoryItem> items) =>
+      [...items]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  bool _matches(InventoryItem p, String query) =>
+      p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query);
+
+  Widget _buildSearchResults(List<InventoryItem> shelf, List<SalonService> shown, String query) {
+    final products = _sorted(shelf.where((p) => _matches(p, query)));
     final services = shown
         .where((s) => s.name.toLowerCase().contains(query) || (s.categoryName?.toLowerCase().contains(query) ?? false))
         .toList();
-    if (services.isEmpty) {
-      return _Empty('No service matches "${_search.text.trim()}"');
+    if (services.isEmpty && products.isEmpty) {
+      return _Empty('${shelf.isEmpty ? 'No service' : 'Nothing'} matches "${_search.text.trim()}"');
     }
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 12),
-      children: [
-        for (final svc in services) _serviceRow(svc, showCategory: true),
-      ],
+    return _serviceList(services, showCategory: true, products: products);
+  }
+
+  Widget _grid(List<Widget> tiles) => GridView.extent(
+        padding: const EdgeInsets.all(12),
+        maxCrossAxisExtent: 190,
+        mainAxisExtent: 108,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        children: tiles,
+      );
+
+  Widget _serviceList(List<SalonService> services,
+          {required bool showCategory, List<InventoryItem> products = const []}) =>
+      widget.embedded
+      ? _grid([
+          for (final svc in services) _serviceTile(svc, showCategory: showCategory),
+          for (final item in products) _productTile(item),
+        ])
+      : ListView(
+          padding: const EdgeInsets.only(bottom: 12),
+          children: [for (final svc in services) _serviceRow(svc, showCategory: showCategory)],
+        );
+
+  String _detail(SalonService svc, bool showCategory) => [
+        if (showCategory && svc.categoryName != null) svc.categoryName!,
+        if (svc.audience != null && _audience == null) serviceAudienceLabel(svc.audience),
+      ].join(' • ');
+
+  String _price(SalonService svc) =>
+      widget.prices.containsKey(svc.id) ? formatInr(widget.prices[svc.id]!) : servicePriceLabel(svc);
+
+  /// A laptop card: one tap puts the service on the bill, another takes it off.
+  Widget _serviceTile(SalonService svc, {required bool showCategory}) {
+    final picked = widget.services.contains(svc.id);
+    final detail = _detail(svc, showCategory);
+    return Semantics(
+      checked: picked,
+      button: true,
+      child: Material(
+        color: picked ? AppTheme.primaryLight : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: picked ? AppTheme.primaryBlue : AppTheme.borderSubtle, width: picked ? 1.5 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('tile_${svc.id}'),
+          onTap: () => _toggle(svc),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  svc.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, height: 1.25, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                  ),
+                const Spacer(),
+                Row(
+                  children: [
+                    Expanded(
+                      // A long range shrinks rather than losing its top price.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _price(svc),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.slateDark,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (picked) const Icon(PhosphorIconsFill.checkCircle, size: 18, color: AppTheme.primaryBlue),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   /// "Add products": every product A-Z with its stock and a quantity.
   Widget _buildProductList(AppData state, String query) {
     final shelf = productsAt(state.inventory, widget.branchId);
-    final items = [...shelf.where((p) =>
-        query.isEmpty || p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query))]
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final items = _sorted(shelf.where((p) => _matches(p, query)));
     if (shelf.isEmpty) return const _Empty('No products here yet.');
     if (items.isEmpty) return _Empty('No product matches "${_search.text.trim()}"');
     return ListView(
@@ -497,11 +625,8 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
 
   Widget _serviceRow(SalonService svc, {required bool showCategory}) {
     final picked = widget.services.contains(svc.id);
-    final detail = [
-      if (showCategory && svc.categoryName != null) svc.categoryName!,
-      if (svc.audience != null && _audience == null) serviceAudienceLabel(svc.audience),
-    ].join(' • ');
-    final price = widget.prices.containsKey(svc.id) ? formatInr(widget.prices[svc.id]!) : servicePriceLabel(svc);
+    final detail = _detail(svc, showCategory);
+    final price = _price(svc);
 
     return Semantics(
       checked: picked,
@@ -557,8 +682,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     );
   }
 
-  Widget _productRow(InventoryItem item) {
-    final quantity = widget.products[item.id] ?? 0;
+  (String, Color, Color) _stock(InventoryItem item) {
     final out = item.stockCount <= 0;
     final low = !out && item.isLowStock;
 
@@ -577,7 +701,11 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
         : low
             ? '${item.stockCount} left'
             : '${item.stockCount} in stock';
+    return (badgeLabel, badgeBg, badgeFg);
+  }
 
+  /// - 2 + for a product already on the bill.
+  Widget _quantityControl(InventoryItem item, int quantity) {
     Widget roundStep({
       required IconData icon,
       required String tip,
@@ -601,6 +729,116 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
             ),
           ),
         );
+
+    return Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F2F4),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  roundStep(
+                    icon: PhosphorIconsBold.minus,
+                    tip: 'Less',
+                    onTap: () => _setQuantity(item, quantity - 1),
+                    bg: Colors.white,
+                    fg: AppTheme.slateDark,
+                  ),
+                  SizedBox(
+                    width: 26,
+                    child: Text(
+                      '$quantity',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.slateDark,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  roundStep(
+                    icon: PhosphorIconsBold.plus,
+                    tip: 'More',
+                    onTap: quantity >= item.stockCount ? null : () => _setQuantity(item, quantity + 1),
+                    bg: quantity >= item.stockCount ? AppTheme.borderStrong : AppTheme.primaryBlue,
+                    fg: Colors.white,
+                  ),
+                ],
+              ),
+            );
+  }
+
+  /// A product as a laptop card: tap to add one, then - and + on the card.
+  Widget _productTile(InventoryItem item) {
+    final quantity = widget.products[item.id] ?? 0;
+    final (stockLabel, _, stockColor) = _stock(item);
+    final canAdd = quantity < item.stockCount;
+    return Semantics(
+      button: true,
+      child: Material(
+        color: quantity > 0 ? AppTheme.primaryLight : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+              color: quantity > 0 ? AppTheme.primaryBlue : AppTheme.borderSubtle, width: quantity > 0 ? 1.5 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('tile_${item.id}'),
+          onTap: canAdd ? () => _setQuantity(item, quantity + 1) : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: quantity > 0 ? 1 : 2, // the - and + need the height
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.25,
+                    fontWeight: FontWeight.w500,
+                    color: item.stockCount <= 0 ? AppTheme.textMuted : AppTheme.slateDark,
+                  ),
+                ),
+                Text(stockLabel, maxLines: 1, style: TextStyle(fontSize: 12, color: stockColor)),
+                const Spacer(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          formatInr(item.price),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.slateDark,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (quantity > 0) _quantityControl(item, quantity),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _productRow(InventoryItem item) {
+    final quantity = widget.products[item.id] ?? 0;
+    final out = item.stockCount <= 0;
+    final (badgeLabel, badgeBg, badgeFg) = _stock(item);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
@@ -669,45 +907,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
               ),
             )
           else
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F2F4),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  roundStep(
-                    icon: PhosphorIconsBold.minus,
-                    tip: 'Less',
-                    onTap: () => _setQuantity(item, quantity - 1),
-                    bg: Colors.white,
-                    fg: AppTheme.slateDark,
-                  ),
-                  SizedBox(
-                    width: 26,
-                    child: Text(
-                      '$quantity',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.slateDark,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  roundStep(
-                    icon: PhosphorIconsBold.plus,
-                    tip: 'More',
-                    onTap: quantity >= item.stockCount ? null : () => _setQuantity(item, quantity + 1),
-                    bg: quantity >= item.stockCount ? AppTheme.borderStrong : AppTheme.primaryBlue,
-                    fg: Colors.white,
-                  ),
-                ],
-              ),
-            ),
+            _quantityControl(item, quantity),
         ],
       ),
     );
@@ -739,20 +939,6 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Title extends StatelessWidget {
-  final String text;
-
-  const _Title(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 8),
-      child: Text(text, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
     );
   }
 }

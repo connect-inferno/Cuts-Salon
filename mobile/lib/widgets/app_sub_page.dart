@@ -28,6 +28,7 @@ Future<T?> openAppSubPage<T>(
       trailing: trailing,
       child: child,
     ),
+    menuLabel: title,
   );
 }
 

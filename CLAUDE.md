@@ -277,14 +277,14 @@ fills in ~10 days, so anything summed from them under-reports.
   checks ignore archived entries so a removed name can be reused.
 - **The service menu has two sides and categories.** A service may carry
   `audience` (`GENTS` / `LADIES`; absent = both, which is what older services
-  read as). `lib/data/service_menu.dart` holds the printed menu's category
-  list (`kServiceMenu`, order = Billing's order) and `groupServices`. The
-  Add/Edit form's category is typed, with chips only for categories the
-  salon already uses (`categorySuggestions`), never the printed list. A salon's own categories come after the menu's. New
+  read as). Categories are each salon's own - whatever its services
+  carry, listed A-Z (`groupServices`); nothing is built in. On a phone, New
   Bill stays one short screen: "Add services" opens `ServicePickerPage`
   (`service_picker_page.dart`), with All / Gents / Ladies, search, categories
   down the left (Popular first, from the loaded bills) and that
-  category's services on the right. Products are never in it: New Bill has
+  category's services on the right. On a laptop, where it
+  sits beside the bill, products are its second entry (cards with - and +)
+  and its search finds them too. On a phone they are never in it: New Bill has
   its own "Add products" link (shown once the salon has a product), which
   opens the same page with `productsOnly: true` - a plain A-Z list with
   stock left. It edits New Bill's own selection, so Done
@@ -391,6 +391,16 @@ fills in ~10 days, so anything summed from them under-reports.
   and only before `expiresAt`, so expired credit is gone: no field can extend
   it. `listClientPackages` returns empty on a refusal so a salon without the
   rule still opens.
+- **Offers** (`lib/data/offer.dart`, `owner_offers.dart`; Menu > Packages &
+  offers): `settings/main.offers`, owner-write, no rules change. Each is % off,
+  rupees off or a free service, on the whole bill / categories / services /
+  products, with optional minimum bill, client type, dates, weekdays and
+  branches. `offerFit` is the one place that decides if it applies and for how
+  much; New Bill lists them with Apply, works the amount out again on every
+  build, and allows one discount per bill. A used offer is just the bill's
+  `discountAmount` with its name as `discountReason` (so names are unique, and
+  the desk isn't asked why). A package plan may also carry `name`, `note` and
+  `until` (last day on sale). Choose client shows "Package ₹X".
 - **Erasing a client** (DPDP right to erasure): Clients tab > Archived
   filter > bin icon on an archived client
   (`AppDataNotifier.eraseCustomer` -> `SalonFirestore.eraseCustomer`). The
@@ -568,7 +578,7 @@ fills in ~10 days, so anything summed from them under-reports.
 - **Manual WhatsApp (no Meta account):** one-tap wa.me messages from the
   salon's own phone. Bills (Bill Generated, bill sheet), birthdays (Clients >
   Birthdays, front desk Home), follow-ups (Reports > Clients), dues (each Dues
-  row) and bookings (booking sheet, and the "Booked" snackbar's WhatsApp
+  row) and bookings (each booking row with Call, the booking sheet, and the "Booked" snackbar's WhatsApp
   action). New ones: texts in `data/whatsapp_messages.dart` (tested), opened
   with `sendWhatsApp` (`widgets/whatsapp_send.dart`), shown only when
   `whatsappNumberOk`. Nothing is logged, so two people can send the same one.
@@ -600,11 +610,31 @@ fills in ~10 days, so anything summed from them under-reports.
   hover tint.
 - **Laptop = side by side, phone = pushed page.** At 960px of content
   width (`LayoutBuilder`, not `MediaQuery` - the sidebar takes room) New
-  Bill puts payment + Create bill in a right column, Home is two columns,
-  and Clients / Team show the open person beside the list
+  Bill is a till: the whole menu as tap-to-add cards on the left
+  (`ServicePickerPage(embedded: true)`), the bill on the right with payment
+  and Create pinned in view (a hidden payment choice would bill cash as UPI), Home is two columns
+  (three from 1240px: today + last 7 days, appointments + staff, needs
+  attention + recent bills), and Clients / Team show the open person beside the list
   (`OwnerCustomerDetailPage(embedded: true)`, `_detailSections` for staff -
-  one staff design everywhere). Pages pushed over the app (Services,
-  Settings, the service picker) cap their content (960 / 720px).
+  one staff design everywhere).
+- **The side menu never goes away on a big screen.** `pushAppRoute` wraps
+  every page in `PageBesideMenu` (`widgets/desktop_menu.dart`), which draws the
+  dashboard's own menu on its left (from 900px owner, 800px staff) with that
+  page's item lit. Tapping another item swaps the open page. Under that width
+  a page covers the screen as before. Open pages with `pushAppRoute` /
+  `openAppSubPage` only, or they lose the menu.
+- **Pickers drop down in place on a big screen:** pass `anchor:` (the tapped
+  widget's context) to `showSearchablePicker`; from 900px the list opens under
+  it. On a phone a short list (up to 8, nothing to add - branches) does too;
+  a searchable one stays a pop-up. New Bill's Discount is pinned above
+  payment there, so a long bill never scrolls it away.
+  `onTapOutside` lets one click go from one open list to the next (Client /
+  Done by). Branches: `BranchFilter`, or `pickBranch` for a page's own button.
+- **Fill a big screen with facts, not stretched cards:** put cards in
+  `DsColumns` (`widgets/ds.dart`: one column on a phone, as many as fit
+  otherwise). Reports, Products, Packages, Services, Expenses and Appointments
+  all do. Reports has an **Expenses** section (spent, against last month, by
+  kind, by month, biggest; `expensesByKind` in `data/insights.dart`).
 - **Type floor and readability:** no text under 12px, muted text is
   `textMuted` (4.5:1+), tap targets 44px+. Sentence case, never ALL CAPS
   labels.
@@ -785,6 +815,17 @@ A second, unrelated collection in the same directory project (see above): `salon
 - `pubspec.yaml` overrides `path_provider_foundation` to 2.4.1: newer versions need Dart native assets (objective_c), which stops `flutter test` running. Web and Android don't use it.
 - Building the APK on this machine: the Windows user folder ("Amit's Laptop") has an apostrophe that breaks Java's temp paths. Build with `TEMP`/`TMP` and `-Djdk.net.unixdomain.tmpdir` pointed at a plain folder (e.g. `D:\gradle-tmp`), outside the command sandbox; `android/gradle.properties` already compiles Kotlin in-process. Output: `flutter build apk --release --split-per-abi` -> `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`.
 - The release APK is still signed with the debug key - fine for installing directly, not for the Play Store or for updating installs signed with a different key.
+
+## Trying changes locally
+
+- `flutter-web` in `.claude/launch.json` runs `mobile/tool/dev.mjs`. **Leave it
+  running and never rebuild by hand:** saving a file in `lib/` recompiles only
+  what changed (seconds), then refresh the page. Restart it only for a new
+  package or asset. A compile error keeps the last good version on screen; look
+  in its log.
+- Use a `--release` entry (about 50s per change) only for the final look at
+  speed, or for a phone on the LAN. Don't run two `flutter test` at the same
+  moment: start the second about 15s later, or they clash over one cache file.
 
 ## Deployment
 

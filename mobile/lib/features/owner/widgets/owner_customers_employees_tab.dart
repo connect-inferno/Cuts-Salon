@@ -1963,8 +1963,16 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         ? state.employees.where((e) => e.active).length
         : state.employees.where((e) => e.active && e.branchId == _branchFilterId).length;
 
-    return InkWell(
-      onTap: () => _showBranchPicker(state),
+    return Builder(builder: (pill) => InkWell(
+      onTap: () => pickBranch(
+        anchor: pill,
+        title: 'Show staff from',
+        branches: state.branches,
+        value: _branchFilterId,
+        onChanged: (id) => setState(() => _branchFilterId = id),
+        detailOf: (id) =>
+            '${state.employees.where((e) => e.active && (id == null || e.branchId == id)).length} staff',
+      ),
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
@@ -2007,57 +2015,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           ],
         ),
       ),
-    );
-  }
-
-  void _showBranchPicker(AppData state) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        Widget option(String label, String? branchId, int count) {
-          final isSelected = _branchFilterId == branchId;
-          return ListTile(
-            leading: Icon(
-              branchId == null ? PhosphorIconsRegular.buildings : PhosphorIconsRegular.storefront,
-              size: 19,
-              color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
-            ),
-            title: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: AppTheme.slateDark,
-              ),
-            ),
-            subtitle: Text(
-              '$count staff',
-              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
-            trailing: isSelected
-                ? const Icon(PhosphorIconsBold.check, size: 17, color: AppTheme.primaryBlue)
-                : null,
-            onTap: () {
-              setState(() => _branchFilterId = branchId);
-              Navigator.pop(ctx);
-            },
-          );
-        }
-
-        return AppDialog(
-          title: 'Show staff from',
-          fills: true,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(children: [
-              option('All branches', null, state.employees.where((e) => e.active).length),
-              for (final b in state.branches)
-                option(b.name, b.id, state.employees.where((e) => e.active && e.branchId == b.id).length),
-            ]),
-          ),
-        );
-      },
-    );
+    ));
   }
 
   Widget _buildMobileStaffView(BuildContext context, WidgetRef ref, AppData state) {

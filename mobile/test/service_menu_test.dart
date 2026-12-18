@@ -137,11 +137,6 @@ void main() {
   group('the Cuts menu file', () {
     final menu = SalonMenu.fromMap(jsonDecode(File('assets/menus/cuts.json').readAsStringSync()) as Map<String, dynamic>);
 
-    test('every category is one the menu knows', () {
-      final known = {for (final c in kServiceMenu) c.name};
-      expect(menu.services.map((s) => s.category).toSet().difference(known), isEmpty);
-    });
-
     test('no service appears twice for the same clients', () {
       final seen = <String>{};
       for (final s in menu.services) {

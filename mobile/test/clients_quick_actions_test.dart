@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/data/app_data_provider.dart';
+import 'package:mobile/router.dart' show openedPage;
 import 'package:mobile/data/birthday.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/owner/widgets/owner_customers_employees_tab.dart';
@@ -110,7 +111,7 @@ void main() {
         ),
         GoRoute(
           path: '/page',
-          builder: (_, state) => state.extra as Widget,
+          builder: (_, state) => openedPage(state.extra)!,
         ),
       ],
     );

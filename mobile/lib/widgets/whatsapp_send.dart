@@ -17,5 +17,16 @@ void sendWhatsApp(ScaffoldMessengerState messenger, String phone, String text) {
   }
 }
 
+/// Starts a call to [phone]; says so when it can't.
+void callNumber(ScaffoldMessengerState messenger, String phone) {
+  final number = phone.replaceAll(RegExp(r'[^\d+]'), '');
+  if (number.isEmpty || !openLink('tel:$number')) {
+    messenger.showSnackBar(SnackBar(
+      content: Text('Could not start a call to $phone.'),
+      backgroundColor: AppTheme.accentRed,
+    ));
+  }
+}
+
 /// Whether [phone] can be a WhatsApp number - show the button only then.
 bool whatsappNumberOk(String phone) => whatsappNumber(phone) != null;

@@ -16,15 +16,43 @@ class PackagePlan {
   final double worth;
   final int months;
 
-  const PackagePlan({required this.pay, required this.worth, required this.months});
+  /// The owner's own name for it ("Diwali special"); blank = just the amounts.
+  final String name;
+
+  /// What to tell the client, in the owner's words.
+  final String note;
+
+  /// Last day it can be sold, "YYYY-MM-DD"; null = no end.
+  final String? until;
+
+  const PackagePlan({
+    required this.pay,
+    required this.worth,
+    required this.months,
+    this.name = '',
+    this.note = '',
+    this.until,
+  });
 
   factory PackagePlan.fromMap(Map<String, dynamic> m) => PackagePlan(
         pay: (m['pay'] as num?)?.toDouble() ?? 0,
         worth: (m['worth'] as num?)?.toDouble() ?? 0,
         months: (m['months'] as num?)?.toInt() ?? 0,
+        name: m['name'] as String? ?? '',
+        note: m['note'] as String? ?? '',
+        until: m['until'] as String?,
       );
 
-  Map<String, dynamic> toMap() => {'pay': pay, 'worth': worth, 'months': months};
+  Map<String, dynamic> toMap() => {
+        'pay': pay,
+        'worth': worth,
+        'months': months,
+        if (name.isNotEmpty) 'name': name,
+        if (note.isNotEmpty) 'note': note,
+        if (until != null) 'until': until,
+      };
+
+  bool onSaleAt(DateTime now) => until == null || now.toIso8601String().substring(0, 10).compareTo(until!) <= 0;
 
   /// The reason a plan can't be saved, or null. A plan worth less than it
   /// costs would lose the client money; the rules refuse one too.
