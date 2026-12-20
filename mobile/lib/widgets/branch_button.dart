@@ -156,8 +156,9 @@ class BranchButton extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: big ? 300 : 150, minHeight: 44),
           // Plain text and a caret, as the design has it - a boxed button
           // squeezed the page title in a phone's app bar.
+          // No `alignment` here: it would stretch the button to maxWidth and
+          // squeeze the title.
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -1,3 +1,4 @@
+import 'staff_leave.dart';
 import 'models.dart';
 
 /// Owner analytics: what Reports' insight cards show, and how bills are
@@ -591,6 +592,8 @@ class StaffMonth {
   final double hoursOnShift;
   final int daysPresent;
   final int lateDays;
+  /// Paid and unpaid leave; week offs aren't counted.
+  final int leaveDays;
 
   const StaffMonth({
     required this.employee,
@@ -599,6 +602,7 @@ class StaffMonth {
     required this.hoursOnShift,
     required this.daysPresent,
     required this.lateDays,
+    this.leaveDays = 0,
   });
 
   double get avgBill => billsServed == 0 ? 0 : sales / billsServed;
@@ -617,12 +621,13 @@ List<StaffMonth> computeStaffMonth({
   final out = <StaffMonth>[];
   for (final e in employees) {
     var hours = 0.0;
-    var present = 0, late = 0;
+    var present = 0, late = 0, leave = 0;
     for (final a in attendance) {
       if (a.employeeId != e.id || a.date == null) continue;
       if (a.date!.isBefore(monthStartDate) || !a.date!.isBefore(next)) continue;
       if (a.status == 'PRESENT' || a.status == 'LATE') present++;
       if (a.status == 'LATE') late++;
+      if (a.status == kPaidLeave || a.status == kUnpaidLeave) leave++;
       final inAt = a.clockIn, outAt = a.clockOut;
       if (inAt != null && outAt != null && outAt.isAfter(inAt)) {
         final len = outAt.difference(inAt);
@@ -639,6 +644,7 @@ List<StaffMonth> computeStaffMonth({
       hoursOnShift: _r2(hours),
       daysPresent: present,
       lateDays: late,
+      leaveDays: leave,
     ));
   }
   out.sort((a, b) => b.sales.compareTo(a.sales));
@@ -655,8 +661,8 @@ class MonthPnl {
   final double packageBonus;
   final double productCost;
   final double expenses;
-  /// Salary slips for the month; when payroll hasn't been run for it yet,
-  /// the commission earned so far stands in and [payrollEstimated] is set.
+  /// Salary slips for the month, plus the commission of anyone who has no slip
+  /// yet. [payrollEstimated] = someone who worked is still missing theirs.
   final double payroll;
   final bool payrollEstimated;
 
@@ -679,6 +685,7 @@ List<MonthPnl> computePnl({
   required Map<String, RollupStats> rollups,
   required List<Expense> expenses,
   required List<SalaryRecord> salaries,
+  List<EmployeeProfile> employees = const [],
 }) {
   return [
     for (final m in months)
@@ -689,14 +696,20 @@ List<MonthPnl> computePnl({
             .fold<double>(0, (s, e) => s + e.amount);
         final slips = salaries.where((s) => s.year == m.year && s.month == m.month).toList();
         final paid = slips.fold<double>(0, (s, x) => s + x.totalPaid);
+        final slipCommission = slips.fold<double>(0, (s, x) => s + x.commissionEarned);
+        // shortcut: only people who billed that month are checked (a receptionist
+        // isn't), until employees carry a joining date.
+        final worked = r.group('byStaff').keys.toSet();
+        final slipMissing = employees.any((e) =>
+            e.baseSalary > 0 && worked.contains(e.id) && !slips.any((s) => s.employeeId == e.id));
         return MonthPnl(
           month: m,
           revenue: _r2(r.sales - r.tax),
           packageBonus: _r2(r.packageBonus),
           productCost: _r2(r.productCost),
           expenses: _r2(spent),
-          payroll: _r2(slips.isEmpty ? r.commission : paid),
-          payrollEstimated: slips.isEmpty,
+          payroll: _r2(paid + (r.commission > slipCommission ? r.commission - slipCommission : 0)),
+          payrollEstimated: slips.isEmpty || slipMissing,
         );
       }(),
   ];

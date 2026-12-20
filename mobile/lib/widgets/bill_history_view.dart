@@ -8,12 +8,14 @@ import '../data/app_data_provider.dart';
 import '../data/models.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/owner/widgets/owner_billing_inventory_expenses_tab.dart' show OwnerBillingTab;
+import '../data/fuzzy_search.dart';
 import '../theme.dart';
 import 'app_sub_page.dart';
 import 'ds.dart';
 import '../data/gstin.dart';
 import 'dues_view.dart';
 import 'open_link.dart';
+import 'whatsapp_send.dart';
 
 /// Bill history for the Billing section.
 ///
@@ -150,12 +152,12 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         return bt.compareTo(at);
       });
 
-    return bills.where((bill) {
+    return forgivingSearch(bills.where((bill) {
       switch (_filter) {
         case 'Today':
           if (!_isToday(bill.createdAt)) return false;
           break;
-        case 'Unpaid':
+        case 'Due':
           if (bill.isCancelled || bill.isFullyPaid) return false;
           break;
         case 'Paid':
@@ -165,10 +167,8 @@ class _BillHistoryViewState extends State<BillHistoryView> {
           if (!bill.isCancelled) return false;
           break;
       }
-      if (q.isEmpty) return true;
-      final customerName = _customerNameFor(bill).toLowerCase();
-      return bill.invoiceNumber.toLowerCase().contains(q) || customerName.contains(q);
-    }).toList();
+      return true;
+    }), q, (bill) => [bill.invoiceNumber, _customerNameFor(bill)]);
   }
 
   String _customerNameFor(Bill bill) {
@@ -331,7 +331,8 @@ class _BillHistoryViewState extends State<BillHistoryView> {
             suffixIcon: _searchController.text.isEmpty
                 ? null
                 : IconButton(
-                    icon: const Icon(PhosphorIconsBold.x, size: 15),
+                    tooltip: 'Clear search',
+                            icon: const Icon(PhosphorIconsBold.x, size: 15),
                     color: AppTheme.slateLight,
                     onPressed: () {
                       _searchController.clear();
@@ -361,7 +362,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final f in ['All', 'Today', 'Unpaid', 'Paid', if (_scopedBills.any((b) => b.isCancelled)) 'Cancelled'])
+                for (final f in ['All', 'Today', 'Due', 'Paid', if (_scopedBills.any((b) => b.isCancelled)) 'Cancelled'])
                   Padding(
                     padding: const EdgeInsets.only(right: 8.0),
                     child: _filterChip(f),
@@ -385,7 +386,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
       case 'Today':
         count = scoped.where((b) => _isToday(b.createdAt)).length;
         break;
-      case 'Unpaid':
+      case 'Due':
         count = scoped.where((b) => !b.isCancelled && !b.isFullyPaid).length;
         break;
       case 'Paid':
@@ -521,7 +522,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         ? const DsPill('Cancelled')
         : paid
         ? DsPill(paymentMethodLabel(bill.paymentMethod))
-        : DsPill(bill.amountPaid > 0 ? '${_rupees(bill.amountDue)} due' : 'Pay later', color: AppTheme.accentAmber);
+        : DsPill('${_rupees(bill.amountDue)} due', color: AppTheme.accentAmber);
 
     return InkWell(
       onTap: () => showBillDetailSheet(
@@ -592,7 +593,7 @@ Future<void> showBillDetailSheet(
   required AppData state,
   bool requestOnly = false,
 }) {
-  return showDialog<void>(
+  return showAppDialog<void>(
     context: context,
     builder: (ctx) {
       final customerMatch = state.customers.where((c) => c.id == bill.customerId);
@@ -680,8 +681,8 @@ Future<void> showBillDetailSheet(
                                     : bill.isFullyPaid
                                     ? 'Paid by ${_paidBy(bill)}'
                                     : bill.amountPaid > 0
-                                        ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} still owed'
-                                        : 'Nothing paid yet · ${_rupees(bill.amountDue)} owed',
+                                        ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} due'
+                                        : 'Nothing paid yet · ${_rupees(bill.amountDue)} due',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -698,21 +699,18 @@ Future<void> showBillDetailSheet(
                           SizedBox(
                             width: double.infinity,
                             height: 50,
-                            child: OutlinedButton.icon(
+                            child: WhatsAppButton(
                               key: const Key('billSendWhatsApp'),
-                              onPressed: () {
-                                final text = billShareText(
-                                  bill,
-                                  state.settings?.salonName ?? '',
-                                  [for (final i in bill.items) _itemName(i, state)],
-                                  dateLabel,
-                                  gstin: state.settings?.gstin,
-                                  address: state.settings?.address,
-                                );
-                                openLink('https://wa.me/$whatsapp?text=${Uri.encodeComponent(text)}');
-                              },
-                              icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 17),
-                              label: const Text('Share on WhatsApp'),
+                              phone: customerMatch.first.phone,
+                              label: 'Share on WhatsApp',
+                              text: () => billShareText(
+                                bill,
+                                state.settings?.salonName ?? '',
+                                [for (final i in bill.items) _itemName(i, state)],
+                                dateLabel,
+                                gstin: state.settings?.gstin,
+                                address: state.settings?.address,
+                              ),
                             ),
                           ),
                         ],
@@ -727,7 +725,7 @@ Future<void> showBillDetailSheet(
                                 openAppSubPage(
                                   context,
                                   title: 'Dues',
-                                  subtitle: 'What clients still owe',
+                                  subtitle: 'Money due from clients',
                                   child: DuesView(requestOnly: requestOnly),
                                 );
                               },
@@ -904,7 +902,7 @@ String billShareText(
     'Total  ${_rupees(bill.finalAmount)}',
     bill.isFullyPaid
         ? 'Paid by ${paymentMethodLabel(bill.paymentMethod)}'
-        : 'Paid ${_rupees(bill.amountPaid)} - still to pay ${_rupees(bill.amountDue)}',
+        : 'Paid ${_rupees(bill.amountPaid)} - ${_rupees(bill.amountDue)} due',
   ].join('\n');
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/salary_provider.dart';
+import '../../../data/staff_leave.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
 import '../../../widgets/branch_button.dart';
@@ -41,7 +42,7 @@ class OwnerPayrollView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asyncData = ref.watch(appDataProvider);
     // Salary rows load with this screen rather than at sign-in. Both have to
-    // be ready before anything renders: alreadyPaid is derived from them, and
+    // be ready before anything renders: slipStatus is derived from them, and
     // showing a settled employee as unpaid for even one frame invites paying
     // them twice.
     final asyncSalary = ref.watch(salaryRecordsProvider);
@@ -67,7 +68,16 @@ class OwnerPayrollView extends ConsumerWidget {
         final ownerId = ref.read(authControllerProvider).userId;
         final everyone = state.employees.where((e) => e.id != ownerId).toList();
         final branchId = ref.watch(_payrollBranch);
-        final staff = everyone.where((e) => e.worksAt(branchId)).toList();
+        final today = DateTime.now();
+        // Someone removed stays only while this month still has something of
+        // theirs to settle - otherwise their full salary sat in "to pay".
+        bool owed(EmployeeProfile e) =>
+            e.active ||
+            state.pendingCommissionFor(e.id).total > 0 ||
+            salaryRecords.any((s) => s.employeeId == e.id && s.month == today.month && s.year == today.year) ||
+            state.attendance.any((a) =>
+                a.employeeId == e.id && a.clockIn != null && a.date?.month == today.month && a.date?.year == today.year);
+        final staff = everyone.where((e) => e.worksAt(branchId) && owed(e)).toList();
         if (everyone.isEmpty) {
           return const Center(
             child: Padding(
@@ -87,19 +97,27 @@ class OwnerPayrollView extends ConsumerWidget {
         final now = DateTime.now();
         final rows = staff.map((emp) {
           final pending = state.pendingCommissionFor(emp.id);
-          final paidThisMonth = salaryRecords.any(
-            (s) => s.employeeId == emp.id && s.month == now.month && s.year == now.year,
-          );
+          final slip = salaryRecords
+              .where((s) => s.employeeId == emp.id && s.month == now.month && s.year == now.year)
+              .firstOrNull;
+          // Once there's a slip, its own figures are what gets paid.
           return _PayrollRow(
             employee: emp,
-            commission: pending.total,
-            alreadyPaid: paidThisMonth,
+            base: slip?.baseSalary ?? emp.baseSalary,
+            commission: slip?.commissionEarned ?? pending.total,
+            cut: slip?.deductions ??
+                payCutFor(emp, state.attendance,
+                    latePenalty: state.settings?.lateAttendancePenalty ?? 0, year: now.year, month: now.month),
+            notOnSlip: slip == null ? 0 : pending.total,
+            slipStatus: slip?.status,
           );
         }).toList();
 
-        final totalBase = staff.fold<double>(0, (s, e) => s + e.baseSalary);
-        final totalCommission = rows.fold<double>(0, (s, r) => r.commission + s);
-        final outstandingRows = rows.where((r) => !r.alreadyPaid).length;
+        final toPay = rows.where((r) => r.slipStatus != 'PAID').toList();
+        final totalBase = toPay.fold<double>(0, (s, r) => s + r.base);
+        final totalCommission = toPay.fold<double>(0, (s, r) => r.commission + s);
+        final totalCut = toPay.fold<double>(0, (s, r) => s + r.cut);
+        final outstandingRows = rows.where((r) => r.slipStatus == null).length;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -127,22 +145,19 @@ class OwnerPayrollView extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   // The design's headline: what goes out, and to how many.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: DsCountUp(
-                      value: totalBase + totalCommission,
-                      format: (v) => '${_rupees(v)} to pay · ${staff.length} ${staff.length == 1 ? 'person' : 'people'}',
+                  DsCountUp(
+                      value: totalBase + totalCommission - totalCut,
+                      format: (v) => '${_rupees(v)} to pay · ${toPay.length} ${toPay.length == 1 ? 'person' : 'people'}',
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5),
-                    ),
                   ),
                   const SizedBox(height: 10),
                   _summaryRow('Base salaries', _rupees(totalBase)),
-                  _summaryRow('Commission owed', _rupees(totalCommission)),
+                  _summaryRow('Commission not paid yet', _rupees(totalCommission)),
+                  if (totalCut > 0) _summaryRow('Cut for leave and late days', '- ${_rupees(totalCut)}'),
                   const SizedBox(height: 6),
                   Text(
                     outstandingRows == 0
-                        ? 'Every slip for this month has been generated.'
+                        ? 'Every slip for this month has been made.'
                         : '$outstandingRows slip${outstandingRows == 1 ? '' : 's'} still to make - tap a person below.',
                     style: const TextStyle(
                       fontSize: 12,
@@ -193,7 +208,7 @@ class OwnerPayrollView extends ConsumerWidget {
   }
 
   Widget _buildStaffRow(BuildContext context, _PayrollRow row, {required bool showBranch}) {
-    final total = row.employee.baseSalary + row.commission;
+    final total = row.base + row.commission - row.cut;
 
     // Tapping opens the person's page, which is where their slip is made -
     // these rows used to be dead ends, with nothing saying where to go.
@@ -204,7 +219,7 @@ class OwnerPayrollView extends ConsumerWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: () => pushAppRoute(
           context,
-          OwnerEmployeeDetailPage(employeeId: row.employee.id),
+          OwnerEmployeeDetailPage(employeeId: row.employee.id, avatarTag: 'payroll-${row.employee.id}'),
         ),
         child: Container(
       padding: const EdgeInsets.all(13),
@@ -215,6 +230,8 @@ class OwnerPayrollView extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          FlyingAvatar('payroll-${row.employee.id}', row.employee.name),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,6 +244,7 @@ class OwnerPayrollView extends ConsumerWidget {
                 ),
                 Text(
                   [
+                    if (!row.employee.active) 'Removed',
                     row.employee.roleTitle.isEmpty ? 'Staff' : row.employee.roleTitle,
                     if (showBranch && row.employee.branchName != null) row.employee.branchName!,
                   ].join(' · '),
@@ -237,17 +255,27 @@ class OwnerPayrollView extends ConsumerWidget {
                   TextSpan(
                     style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
                     children: [
-                      TextSpan(text: 'Base ${_rupees(row.employee.baseSalary)} + Commission ${_rupees(row.commission)} = '),
+                      TextSpan(text: 'Base ${_rupees(row.base)} + Commission ${_rupees(row.commission)}'
+                          '${row.cut > 0 ? ' - Leave and late ${_rupees(row.cut)}' : ''} = '),
                       TextSpan(text: _rupees(total), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                     ],
                   ),
                 ),
+                if (row.notOnSlip > 0)
+                  Text(
+                    '${_rupees(row.notOnSlip)} more commission is not on a slip yet - update this one, or make the slip for the month it was earned.',
+                    style: const TextStyle(fontSize: 12.5, color: AppTheme.accentAmber, height: 1.4),
+                  ),
               ],
             ),
           ),
           const SizedBox(width: 10),
           // The slip is made on the person's page, so this is a status, not a button.
-          row.alreadyPaid ? const DsPill('Slip made', color: AppTheme.accentGreen) : const DsPill('Pending', color: AppTheme.accentAmber),
+          switch (row.slipStatus) {
+            null => const DsPill('Pending', color: AppTheme.accentAmber),
+            'PAID' => const DsPill('Paid', color: AppTheme.accentGreen),
+            _ => const DsPill('Slip made'),
+          },
         ],
       ),
         ),
@@ -258,12 +286,21 @@ class OwnerPayrollView extends ConsumerWidget {
 
 class _PayrollRow {
   final EmployeeProfile employee;
+  final double base;
   final double commission;
-  final bool alreadyPaid;
+  /// Unpaid leave and late days (payCutFor).
+  final double cut;
+  /// Commission still owed that this month's slip doesn't hold.
+  final double notOnSlip;
+  /// DRAFT | PAID, or null with no slip for this month yet.
+  final String? slipStatus;
 
   const _PayrollRow({
     required this.employee,
+    required this.base,
     required this.commission,
-    required this.alreadyPaid,
+    required this.cut,
+    required this.notOnSlip,
+    required this.slipStatus,
   });
 }

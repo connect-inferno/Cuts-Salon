@@ -1,3 +1,4 @@
+import 'staff_leave.dart' show SalonHoliday;
 import 'client_package.dart';
 import 'offer.dart';
 
@@ -540,6 +541,38 @@ class Bill {
 
   bool get isCancelled => status == kBillCancelled;
 
+  /// This bill with [later] as everything collected after the counter. Giving
+  /// the same payments twice changes nothing.
+  Bill withLaterPayments(Map<String, double> later) {
+    double sum(Map<String, double> m) => m.values.fold(0.0, (s, v) => s + v);
+    return Bill(
+      id: id,
+      invoiceNumber: invoiceNumber,
+      customerId: customerId,
+      customerName: customerName,
+      branchId: branchId,
+      subTotal: subTotal,
+      discountAmount: discountAmount,
+      taxAmount: taxAmount,
+      finalAmount: finalAmount,
+      paymentMethod: paymentMethod,
+      amountPaid: double.parse((amountPaid - sum(laterPaymentsByMethod) + sum(later)).toStringAsFixed(2)),
+      laterPaymentsByMethod: later,
+      status: status,
+      createdAt: createdAt,
+      items: items,
+      discountRequestId: discountRequestId,
+      packageAmount: packageAmount,
+      packageDraws: packageDraws,
+      cancelReason: cancelReason,
+      cancelledByName: cancelledByName,
+      cancelledAt: cancelledAt,
+      replacesInvoice: replacesInvoice,
+      editReason: editReason,
+      discountReason: discountReason,
+    );
+  }
+
   /// Everything received on this bill, keyed by how it was received: the
   /// counter payment under the bill's own [paymentMethod], each later
   /// settlement under its own method, package credit under PACKAGE. Sums to
@@ -600,6 +633,10 @@ class Expense {
   final String category;
   final DateTime? date;
   final String? notes;
+  /// CASH or UPI. Ones logged before this was asked read as cash.
+  final String method;
+  /// Set on the front desk's own entries only.
+  final String? branchId;
 
   Expense({
     required this.id,
@@ -608,6 +645,8 @@ class Expense {
     required this.category,
     this.date,
     this.notes,
+    this.method = 'CASH',
+    this.branchId,
   });
 
   factory Expense.fromJson(Map<String, dynamic> json) => Expense(
@@ -763,7 +802,7 @@ class AttendanceRecord {
   final DateTime? date;
   final DateTime? clockIn;
   final DateTime? clockOut;
-  final String status; // PRESENT | LATE | ABSENT
+  final String status; // PRESENT | LATE | ABSENT | kOffStatuses (staff_leave.dart)
 
   /// The owner has vouched for this day. A self-punch alone does not.
   /// Payroll only deducts for a LATE day that carries this.
@@ -899,6 +938,8 @@ class SalonSettings {
   /// Total spend that makes a client VIP automatically (data/vip.dart).
   /// 0 = off: only clients the owner marked are VIP.
   final double vipSpendFrom;
+  /// Days the salon is closed (staff_leave.dart).
+  final List<SalonHoliday> holidays;
 
   SalonSettings({
     required this.salonName,
@@ -921,6 +962,7 @@ class SalonSettings {
     this.packagePlans = const [],
     this.offers = const [],
     this.vipSpendFrom = 0,
+    this.holidays = const [],
   });
 
   /// The rate that actually applies to a bill. Every caller should use this
@@ -996,3 +1038,17 @@ String expenseCategoryLabel(String category) => switch (category) {
           ? category
           : category[0].toUpperCase() + category.substring(1).toLowerCase(),
     };
+
+/// Who on the roster, removed staff included, has [phone] - someone still on
+/// the team first. Digits only: "79-72959746" and "7972959746" are one number.
+EmployeeProfile? staffWithPhone(Iterable<EmployeeProfile> staff, String phone) {
+  String last10(String p) {
+    final d = p.replaceAll(RegExp(r'\D'), '');
+    return d.length > 10 ? d.substring(d.length - 10) : d;
+  }
+
+  final wanted = last10(phone);
+  if (wanted.isEmpty) return null;
+  final same = staff.where((e) => last10(e.phone) == wanted);
+  return same.where((e) => e.active).firstOrNull ?? same.firstOrNull;
+}

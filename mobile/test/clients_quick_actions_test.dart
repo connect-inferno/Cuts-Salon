@@ -7,6 +7,7 @@ import 'package:mobile/router.dart' show openedPage;
 import 'package:mobile/data/birthday.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/owner/widgets/owner_customers_employees_tab.dart';
+import 'package:mobile/widgets/ds.dart';
 
 class _StubAppData extends AppDataNotifier {
   _StubAppData(this._data);
@@ -129,14 +130,14 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('clientsDuesButton')), findsOneWidget);
     expect(find.byKey(const ValueKey('clientsBirthdaysButton')), findsOneWidget);
-    expect(find.text('Dues'), findsOneWidget);
-    expect(find.text('₹5,630 due'), findsOneWidget);
+    expect(find.text('Dues'), findsNWidgets(2)); // the button and the filter
+    expect(find.text('₹5,630'), findsOneWidget);
     expect(find.text('Birthdays'), findsOneWidget);
     expect(find.text('1 today'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('clientsDuesButton')));
     await tester.pumpAndSettle();
-    expect(find.text('What clients still owe, by client'), findsOneWidget);
+    expect(find.text('Money due from clients'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();
 
@@ -144,5 +145,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Birthdays'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("a client's circle flies from the list into their page", (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, _) => const Scaffold(body: OwnerCustomersTab())),
+      GoRoute(path: '/page', builder: (_, state) => openedPage(state.extra)!),
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appDataProvider.overrideWith(() => _StubAppData(_clientsSampleData()))],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Am La').first);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final sizes = tester.widgetList<DsAvatar>(find.byType(DsAvatar)).map((a) => a.size);
+    final drawn = find.byType(DsAvatar).evaluate().map((e) => e.size!.width);
+    expect(sizes, contains(48));
+    expect(drawn.any((w) => w > 34 && w < 48), isTrue, reason: 'mid-flight: $drawn');
   });
 }

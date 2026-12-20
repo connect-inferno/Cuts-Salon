@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'motion.dart';
 
 /// The design system's building blocks for the deep-navy look (see the
 /// palette notes in theme.dart).
@@ -20,7 +23,10 @@ class DsCard extends StatefulWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
 
-  const DsCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap});
+  /// White unless given; a coloured card has no hairline.
+  final Color? color;
+
+  const DsCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color});
 
   @override
   State<DsCard> createState() => _DsCardState();
@@ -57,10 +63,10 @@ class _DsCardState extends State<DsCard> {
             : AppTheme.cardShadow,
       ),
       child: Material(
-        color: AppTheme.cardBg,
+        color: widget.color ?? AppTheme.cardBg,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppTheme.borderSubtle),
+          side: widget.color == null ? const BorderSide(color: AppTheme.borderSubtle) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: onTap == null
@@ -191,8 +197,28 @@ class DsAvatar extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Text(initials, style: TextStyle(fontSize: size * 0.34, fontWeight: FontWeight.w700, color: fg)),
+      child: Text(initials, style: TextStyle(fontSize: math.max(12, size * 0.34), fontWeight: FontWeight.w700, color: fg)),
     );
+  }
+}
+
+/// A [DsAvatar] that flies from the tapped row into the page it opens, where
+/// the same [tag] is waiting. One tag per list (`payroll-<id>`), or two lists
+/// showing the same people would swap circles when one opens over the other.
+/// Off ([on] false) where list and page share one screen.
+class FlyingAvatar extends StatelessWidget {
+  final String tag;
+  final String name;
+  final double size;
+  final bool on;
+
+  const FlyingAvatar(this.tag, this.name, {super.key, this.size = 38, this.on = true});
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = DsAvatar(name, size: size);
+    if (!on || MediaQuery.disableAnimationsOf(context)) return avatar;
+    return Hero(tag: tag, child: Material(type: MaterialType.transparency, child: avatar));
   }
 }
 
@@ -220,17 +246,7 @@ class DsSectionTitle extends StatelessWidget {
           ),
         ),
         if (actionLabel != null)
-          InkWell(
-            onTap: onAction,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Text(
-                actionLabel!,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
-              ),
-            ),
-          ),
+          SweepLink(actionLabel!, onTap: onAction),
       ],
     );
   }
@@ -360,7 +376,9 @@ class DsValueRow extends StatelessWidget {
 class DsProgressBar extends StatelessWidget {
   final double value;
 
-  const DsProgressBar({super.key, required this.value});
+  final bool onNavy;
+
+  const DsProgressBar({super.key, required this.value, this.onNavy = false});
 
   @override
   Widget build(BuildContext context) {
@@ -375,8 +393,10 @@ class DsProgressBar extends StatelessWidget {
         builder: (_, t, _) => LinearProgressIndicator(
           value: t,
           minHeight: 5,
-          backgroundColor: AppTheme.primaryLight,
-          color: value >= 1 ? AppTheme.accentGreen : AppTheme.primaryBlue,
+          backgroundColor: onNavy ? Colors.white.withValues(alpha: 0.18) : AppTheme.primaryLight,
+          color: value >= 1
+              ? (onNavy ? AppTheme.onNavyGood : AppTheme.accentGreen)
+              : (onNavy ? AppTheme.onNavyLine : AppTheme.primaryBlue),
         ),
       ),
     );
@@ -491,7 +511,7 @@ class DsPill extends StatelessWidget {
 
 /// A money figure that counts up to [value] when it first shows (and
 /// glides to a new value when it changes). Off when the phone asks for
-/// reduced motion.
+/// reduced motion. Shrinks to its space: a wrapped figure misreads.
 class DsCountUp extends StatelessWidget {
   final double value;
   final String Function(double) format;
@@ -501,12 +521,17 @@ class DsCountUp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return Text(format(value), style: style);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value),
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => Text(format(v.roundToDouble()), style: style),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: MediaQuery.of(context).disableAnimations
+          ? Text(format(value), style: style)
+          : TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: value),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => Text(format(v.roundToDouble()), style: style),
+            ),
     );
   }
 }
@@ -559,7 +584,7 @@ class DsColumns extends StatelessWidget {
       Widget column(int n) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: gap,
-            children: [for (var i = n; i < children.length; i += count) children[i]],
+            children: [for (var i = n; i < children.length; i += count) RiseIn(index: i, child: children[i])],
           );
       if (count == 1) return column(0);
       return Row(

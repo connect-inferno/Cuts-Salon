@@ -3,9 +3,23 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../theme.dart';
 
+/// Opens an [AppDialog]: in over 250 ms, out in 170.
+Future<T?> showAppDialog<T>({required BuildContext context, required WidgetBuilder builder}) => showDialog<T>(
+      context: context,
+      builder: builder,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 250),
+              reverseDuration: Duration(milliseconds: 170),
+              curve: Curves.easeOut,
+              reverseCurve: Curves.easeIn,
+            ),
+    );
+
 /// The one pop-up in the app: a navy title bar with a close button over a
 /// white body. On a phone it sits at the bottom, near the thumb; on a laptop
-/// it opens in the middle. Open it with [showDialog].
+/// it opens in the middle. Open it with [showAppDialog].
 class AppDialog extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -34,6 +48,7 @@ class AppDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final phone = MediaQuery.sizeOf(context).width < 600;
     void close() => Navigator.maybePop(context);
+    final opening = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
 
     // Its own Scaffold, so a message shown while the pop-up is open ("Enter a
     // name") appears above it rather than hidden behind it.
@@ -43,7 +58,7 @@ class AppDialog extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: close,
-        child: Dialog(
+        child: _Arrive(animation: opening, fromBelow: phone, child: Dialog(
           alignment: phone ? Alignment.bottomCenter : Alignment.center,
           insetPadding: phone ? const EdgeInsets.all(12) : const EdgeInsets.all(24),
           clipBehavior: Clip.antiAlias,
@@ -72,7 +87,7 @@ class AppDialog extends StatelessWidget {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }
@@ -137,6 +152,27 @@ class AppDialog extends StatelessWidget {
   }
 }
 
+/// Slides up from the bottom on a phone, settles in place on a laptop. Eases
+/// to a stop, no bounce.
+class _Arrive extends StatelessWidget {
+  final Animation<double> animation;
+  final bool fromBelow;
+  final Widget child;
+
+  const _Arrive({required this.animation, required this.fromBelow, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final eased = CurveTween(curve: AppTheme.iosSpring);
+    return fromBelow
+        ? SlideTransition(
+            position: animation.drive(Tween(begin: const Offset(0, 0.35), end: Offset.zero).chain(eased)),
+            child: child,
+          )
+        : ScaleTransition(scale: animation.drive(Tween(begin: 0.96, end: 1.0).chain(eased)), child: child);
+  }
+}
+
 /// A full ring with the label inside the box. Flutter's own outline border
 /// cuts a gap in the ring and sits the label on the line.
 class _FieldBorder extends OutlineInputBorder {
@@ -176,7 +212,8 @@ Future<String?> askReason(
   Color? submitColor,
 }) {
   final controller = TextEditingController();
-  return showDialog<String>(
+  var tried = false;
+  return showAppDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AppDialog(
@@ -186,7 +223,11 @@ Future<String?> askReason(
           cancelLabel: submitColor == null ? null : 'Go back',
           submitLabel: submitLabel,
           submitColor: submitColor,
-          onSubmit: controller.text.trim().isEmpty ? null : () => Navigator.pop(ctx, controller.text.trim()),
+          onSubmit: () {
+            final reason = controller.text.trim();
+            if (reason.isEmpty) return setLocal(() => tried = true);
+            Navigator.pop(ctx, reason);
+          },
         ),
         child: TextField(
           inputFormatters: kCapitalFirst,
@@ -195,7 +236,11 @@ Future<String?> askReason(
           autofocus: true,
           maxLength: 200,
           onChanged: (_) => setLocal(() {}),
-          decoration: appDialogFieldDecoration(label: 'Reason', hint: hint),
+          decoration: appDialogFieldDecoration(
+            label: 'Reason',
+            hint: hint,
+            error: tried && controller.text.trim().isEmpty ? 'Write a few words first' : null,
+          ),
         ),
       ),
     ),
@@ -225,9 +270,13 @@ class AppDialogActions extends StatelessWidget {
       child: ElevatedButton(
         onPressed: submitting ? null : onSubmit,
         style: submitColor == null ? null : ElevatedButton.styleFrom(backgroundColor: submitColor),
-        child: submitting
-            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-            : Text(submitLabel),
+        // The button itself turns into the progress, in the same place.
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: submitting
+              ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : Text(submitLabel),
+        ),
       ),
     );
     if (cancelLabel == null && submitColor == null) {
@@ -251,5 +300,6 @@ class AppDialogActions extends StatelessWidget {
   }
 }
 
-InputDecoration appDialogFieldDecoration({required String label, String? hint}) =>
-    InputDecoration(labelText: label, hintText: hint);
+/// [error] shows under its own box, once Save has been tried.
+InputDecoration appDialogFieldDecoration({required String label, String? hint, String? error}) =>
+    InputDecoration(labelText: label, hintText: hint, errorText: error, errorMaxLines: 2);

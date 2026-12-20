@@ -15,16 +15,19 @@ import '../../../data/client_package.dart';
 import '../../../data/offer.dart';
 import '../../../data/expenses_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/fuzzy_search.dart';
 import '../../../data/client_search.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/searchable_picker.dart';
 import '../../../widgets/bill_whatsapp_note.dart';
 import '../../../widgets/app_dialog.dart';
+import '../../../widgets/motion.dart';
 import '../../../widgets/app_page_header.dart';
 import '../../../widgets/app_select_field.dart';
 import '../../../widgets/bill_history_view.dart';
 import '../../../widgets/open_link.dart';
+import '../../../widgets/whatsapp_send.dart';
 import '../../../widgets/add_customer_page.dart';
 import '../../../router.dart';
 import '../../../widgets/app_sub_page.dart';
@@ -68,7 +71,11 @@ class OwnerBillingTab extends StatefulWidget {
   final Bill? editing;
   final String? editReason;
 
+  /// True opens the bill history, false New Bill; null leaves it as it was.
+  final bool? showHistory;
+
   const OwnerBillingTab({
+    this.showHistory,
     super.key,
     this.preselectedCustomerId,
     this.appointment,
@@ -144,11 +151,16 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       _section = _BillingSection.newBill;
     }
     if (widget.appointment != null) _fillFrom(widget.appointment!);
+    if (widget.showHistory == true) _section = _BillingSection.history;
   }
 
   @override
   void didUpdateWidget(OwnerBillingTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final history = widget.showHistory;
+    if (history != null && history != oldWidget.showHistory) {
+      _section = history ? _BillingSection.history : _BillingSection.newBill;
+    }
     if (widget.appointment != null && widget.appointment != oldWidget.appointment) {
       _fillFrom(widget.appointment!);
     } else if (widget.preselectedCustomerId != null &&
@@ -771,7 +783,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  'Owes ${formatInr(dues)}',
+                  '${formatInr(dues)} due',
                   style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
                 ),
               );
@@ -863,7 +875,6 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             Expanded(
               child: _whoCell(
                 label: 'Done by',
-                staff: true,
                 value: selectedEmployee?.name ?? 'Choose who did it',
                 detail: selectedEmployee != null
                     ? (selectedEmployee.roleTitle.isNotEmpty ? selectedEmployee.roleTitle : 'Stylist')
@@ -885,9 +896,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     required bool missing,
     required VoidCallback onTap,
     bool vip = false,
-    bool staff = false,
   }) {
-    final initials = value.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
     return DsCard(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
@@ -923,13 +932,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           Row(
             children: [
               if (!missing) ...[
-                // Staff in solid navy, the client in the soft tint.
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: staff ? AppTheme.primaryBlue : AppTheme.primaryLight,
-                  child: Text(initials,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: staff ? Colors.white : AppTheme.primaryBlue)),
-                ),
+                DsAvatar(value, size: 34),
                 const SizedBox(width: 10),
               ],
               Expanded(
@@ -1315,7 +1318,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         if (packageCredit > 0 || payLater) ...[
           if (packageCredit > 0) _totalLine('Paid from package', '-${formatInr(packageCredit)}'),
           _totalLine('Paying now', formatInr(payingNow), strong: true),
-          if (owedLater > 0) _totalLine('Still owed', formatInr(owedLater), strong: true, color: AppTheme.accentAmber),
+          if (owedLater > 0) _totalLine('Due', formatInr(owedLater), strong: true, color: AppTheme.accentAmber),
         ],
       ],
     );
@@ -1327,12 +1330,14 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     final current = _customRates[id];
     final price = TextEditingController(text: (current?.price ?? usual).toStringAsFixed(0));
     final reason = TextEditingController(text: current?.reason ?? '');
-    final saved = await showDialog<bool>(
+    var tried = false;
+    bool bad() => (double.tryParse(price.text.trim()) ?? 0) <= 0;
+    final saved = await showAppDialog<bool>(
       context: context,
-      builder: (ctx) => AppDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AppDialog(
         title: name,
         subtitle: 'This bill only. Usually ${formatInr(usual)}.',
-        actions: AppDialogActions(submitLabel: 'Save price', onSubmit: () => Navigator.pop(ctx, true)),
+        actions: AppDialogActions(submitLabel: 'Save price', onSubmit: () => bad() ? setDialogState(() => tried = true) : Navigator.pop(ctx, true)),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1340,7 +1345,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               controller: price,
               autofocus: true,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Price (₹)'),
+              onChanged: (_) => setDialogState(() {}),
+              decoration: appDialogFieldDecoration(label: 'Price (₹)', error: tried && bad() ? 'Enter a price above ₹0' : null),
             ),
             const SizedBox(height: 12),
             TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
@@ -1350,16 +1356,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             ),
           ],
         ),
-      ),
+      )),
     );
     if (saved != true || !mounted) return;
-    final value = double.tryParse(price.text.trim());
-    if (value == null || value <= 0) {
-      ScaffoldMessenger.of(this.context).showSnackBar(
-        const SnackBar(content: Text('Enter a price above ₹0'), backgroundColor: AppTheme.accentRed),
-      );
-      return;
-    }
+    final value = double.parse(price.text.trim());
     setState(() {
       if (value == usual) {
         _customRates.remove(id);
@@ -1901,25 +1901,28 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       final booking = _appointment;
       if (booking != null && booking.customerId == bill.customerId) {
         try {
-          await saveAppointment(ref, booking.withStatus(kAppointmentDone));
+          await saveAppointment(ref.read, booking.withStatus(kAppointmentDone));
         } catch (_) {
           bookingNote = ' The appointment could not be marked done - open it in Appointments.';
         }
         _appointment = null;
       }
       final doneMessage = _billDoneMessage(bill, plan, second) + splitNote + bookingNote;
+      // With the second part of a split on it, so the share text and "View
+      // bill" ask for what is really still due.
+      final saved = ref.read(appDataProvider).valueOrNull?.bills.where((b) => b.id == bill.id).firstOrNull ?? bill;
 
       if (!context.mounted) return;
       final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
       // A full page, as the design has it: what was made, and what next.
       final next = await pushAppRoute<String>(
         context,
-        _BillDonePage(bill: bill, state: state, clientName: client?.name ?? bill.customerName ?? '', note: doneMessage),
+        _BillDonePage(bill: saved, state: state, clientName: client?.name ?? bill.customerName ?? '', note: doneMessage),
       );
       if (!mounted) return;
       if (widget.editing != null) {
         if (next == 'view' && context.mounted) {
-          await showBillDetailSheet(context, bill: bill, state: ref.read(appDataProvider).valueOrNull ?? state);
+          await showBillDetailSheet(context, bill: saved, state: ref.read(appDataProvider).valueOrNull ?? state);
         }
         if (context.mounted) Navigator.of(context).pop();
         return;
@@ -1938,10 +1941,11 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         _discountRupeesController.clear();
         _discountPercentController.clear();
         _selectedCustomerId = null;
+        _serviceAudience = null; // the last client's side of the menu
       });
       // "View bill": the bill's own sheet, with send, dues and the rest.
       if (next == 'view' && context.mounted) {
-        await showBillDetailSheet(context, bill: bill, state: ref.read(appDataProvider).valueOrNull ?? state);
+        await showBillDetailSheet(context, bill: saved, state: ref.read(appDataProvider).valueOrNull ?? state);
       }
     } catch (e) {
       if (context.mounted) {
@@ -1966,7 +1970,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       if (plan != null && second > 0)
         'Collected ${formatInr(till)} by ${paymentMethodLabel(plan.method)} and '
             '${formatInr(second)} by ${paymentMethodLabel(plan.otherMethod!)}.',
-      if (owed > 0) '${formatInr(owed.toDouble())} still owed - it is listed in Clients › Dues.',
+      if (owed > 0) '${formatInr(owed.toDouble())} due - it is listed in Clients › Dues.',
     ];
     return parts.join(' ');
   }
@@ -2078,7 +2082,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   overTyped
                       ? 'More than the bill (${formatInr(totalAmount)}) - only the bill is taken'
                       : due > 0.009
-                          ? '${formatInr(due)} owed - collect it later from Dues'
+                          ? '${formatInr(due)} due - collect it later from Dues'
                           : 'Paid in full',
                   style: TextStyle(
                     fontSize: 13,
@@ -2139,7 +2143,10 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
   final thresholdController = TextEditingController(text: '5');
 
   bool submitting = false;
-  showDialog(
+  bool tried = false;
+  String? blank(TextEditingController c, String say) => tried && c.text.trim().isEmpty ? say : null;
+  String? noNumber(TextEditingController c, String say) => tried && double.tryParse(c.text.trim()) == null ? say : null;
+  showAppDialog(
     context: context,
     builder:
         (ctx) => StatefulBuilder(
@@ -2157,40 +2164,48 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                     // field, and most salons have no SKU codes.
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: nameController,
+                      onChanged: (_) => setDialogState(() {}),
                       decoration: appDialogFieldDecoration(
                         label: 'Product name *',
+                        error: blank(nameController, 'Enter the product name'),
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: categoryController,
+                      onChanged: (_) => setDialogState(() {}),
                       decoration: appDialogFieldDecoration(
                         label: 'Category *',
+                        error: blank(categoryController, 'Enter a category, such as Hair Care'),
                         hint: 'e.g. Hair Care',
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: priceController,
+                      onChanged: (_) => setDialogState(() {}),
                       keyboardType: TextInputType.number,
                       decoration: appDialogFieldDecoration(
                         label: 'Selling price (₹) *',
+                        error: noNumber(priceController, 'Enter a price, such as 350'),
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: costController,
+                      onChanged: (_) => setDialogState(() {}),
                       keyboardType: TextInputType.number,
                       decoration: appDialogFieldDecoration(
                         label: 'Cost price (₹) *',
+                        error: noNumber(costController, 'Enter what it cost you, or 0'),
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: skuController,
                       decoration: appDialogFieldDecoration(
-                        label: 'SKU / barcode',
-                        hint: 'Optional - one is made up if left blank',
+                        label: 'SKU / barcode (optional)',
+                        hint: 'One is made up if left blank',
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -2232,14 +2247,7 @@ void showAddProductDialog(BuildContext context, WidgetRef ref, {Branch? branch})
                         category.isEmpty ||
                         price == null ||
                         cost == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Fill in the name, category and both prices.',
-                          ),
-                          backgroundColor: AppTheme.accentRed,
-                        ),
-                      );
+                      setDialogState(() => tried = true);
                       return;
                     }
                     setDialogState(() => submitting = true);
@@ -2538,7 +2546,7 @@ void showAddServiceDialog(
   bool tried = false;
   bool submitting = false;
 
-  showDialog(
+  showAppDialog(
     context: context,
     builder:
         (ctx) => StatefulBuilder(
@@ -2659,7 +2667,11 @@ class OwnerInventoryTab extends StatefulWidget {
   /// page header's Add so a new service goes on that branch's menu.
   final ValueNotifier<String?>? branch;
 
-  const OwnerInventoryTab({super.key, this.onOpenNotifications, this.products = false, this.branch});
+  /// Products: opens on what needs restocking.
+  final bool lowFirst;
+
+  const OwnerInventoryTab(
+      {super.key, this.onOpenNotifications, this.products = false, this.branch, this.lowFirst = false});
 
   @override
   State<OwnerInventoryTab> createState() => _OwnerInventoryTabState();
@@ -2667,7 +2679,7 @@ class OwnerInventoryTab extends StatefulWidget {
 
 class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   // Products page: 'all', 'low' or 'out'.
-  String _stockFilter = 'all';
+  late String _stockFilter = widget.lowFirst ? 'low' : 'all';
   final _searchController = TextEditingController();
   // Which side of the menu is showing: Gents, Ladies, or null for all.
   String? _audience;
@@ -2708,48 +2720,23 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     );
   }
 
-  /// Asks before taking something out of the catalog, then does it. Returns
-  /// whether it was removed, so the edit dialog underneath can close too.
-  Future<bool> _confirmRemove(
-    BuildContext context,
-    WidgetRef ref, {
-    required String title,
-    required String body,
+  /// Takes something out of the catalog at once, with Undo: nothing is deleted.
+  /// Returns whether it went, so the edit dialog underneath can close too.
+  Future<bool> _removeWithUndo(
+    BuildContext context, {
+    required String done,
     required Future<void> Function() remove,
+    required Future<void> Function() undo,
   }) async {
-    bool submitting = false;
-    final removed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AppDialog(
-          title: title,
-          child: Text(
-            body,
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
-          ),
-          actions: AppDialogActions(
-            submitLabel: 'Remove',
-            submitColor: AppTheme.accentRed,
-            submitting: submitting,
-            onSubmit: () async {
-              setDialogState(() => submitting = true);
-              try {
-                await remove();
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              } catch (e) {
-                setDialogState(() => submitting = false);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppTheme.accentRed),
-                  );
-                }
-              }
-            },
-          ),
-        ),
-      ),
-    );
-    return removed ?? false;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await remove();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppTheme.accentRed));
+      return false;
+    }
+    showUndo(messenger, done, undo);
+    return true;
   }
 
   /// With [branch] the selling price is that branch's own and Remove takes it
@@ -2761,8 +2748,10 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     final costController = TextEditingController(text: prod.costPrice.toStringAsFixed(0));
     final alertController = TextEditingController(text: '${prod.minAlertThreshold}');
     bool submitting = false;
+    bool tried = false;
+    String? noNumber(TextEditingController c) => tried && double.tryParse(c.text.trim()) == null ? 'Enter a number' : null;
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder:
           (ctx) => StatefulBuilder(
@@ -2790,17 +2779,19 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                           Expanded(
                             child: TextField(
                               controller: priceController,
+                              onChanged: (_) => setDialogState(() {}),
                               keyboardType: TextInputType.number,
                               decoration: appDialogFieldDecoration(
-                                  label: branch == null ? 'Selling (₹) *' : 'At ${branch.name} (₹) *',),
+                                  label: branch == null ? 'Selling (₹) *' : 'At ${branch.name} (₹) *', error: noNumber(priceController)),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: TextField(
                               controller: costController,
+                              onChanged: (_) => setDialogState(() {}),
                               keyboardType: TextInputType.number,
-                              decoration: appDialogFieldDecoration(label: 'Cost (₹) *',),
+                              decoration: appDialogFieldDecoration(label: 'Cost (₹) *', error: noNumber(costController)),
                             ),
                           ),
                         ],
@@ -2808,10 +2799,12 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: alertController,
+                        onChanged: (_) => setDialogState(() {}),
                         keyboardType: TextInputType.number,
                         decoration: appDialogFieldDecoration(
                           label: 'Low stock alert',
                           hint: 'Warn when stock falls to this',
+                          error: tried && int.tryParse(alertController.text.trim()) == null ? 'Enter a whole number, such as 5' : null,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -2822,23 +2815,23 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                             : () async {
                                 final fromBranch = branch != null && !onlyAt(prod, branch.id);
                                 final allIds = [for (final b in ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[]) b.id];
-                                final removed = await _confirmRemove(
+                                final notifier = ref.read(appDataProvider.notifier);
+                                setDialogState(() => submitting = true);
+                                final removed = await _removeWithUndo(
                                   context,
-                                  ref,
-                                  title: fromBranch ? 'Remove ${prod.name} from ${branch.name}?' : 'Remove ${prod.name}?',
-                                  body: fromBranch
-                                      ? 'Other branches still sell it. You can add it back from "Not at ${branch.name}". '
-                                          'Past bills still show it.'
-                                      : 'It disappears from the catalog and from billing. '
-                                          'Past bills and reports still show it.',
+                                  done: fromBranch ? '${prod.name} removed from ${branch.name}.' : '${prod.name} removed. Past bills keep it.',
                                   remove: () => fromBranch
-                                      ? ref.read(appDataProvider.notifier).setProductBranchMenu(
+                                      ? notifier.setProductBranchMenu(
                                             prod.id,
                                             branchIds: branchIdsWith(prod, branch.id, allIds, offered: false),
                                             branchPrices: branchPricesWith(prod, branch.id, null),
                                           )
-                                      : ref.read(appDataProvider.notifier).removeInventoryItem(prod.id),
+                                      : notifier.removeInventoryItem(prod.id),
+                                  undo: () => fromBranch
+                                      ? notifier.setProductBranchMenu(prod.id, branchIds: prod.branchIds, branchPrices: prod.branchPrices)
+                                      : notifier.restoreInventoryItem(prod),
                                 );
+                                if (!removed && ctx.mounted) setDialogState(() => submitting = false);
                                 if (removed && ctx.mounted) Navigator.pop(ctx);
                               },
                       ),
@@ -2852,9 +2845,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       final cost = double.tryParse(costController.text.trim());
                       final alert = int.tryParse(alertController.text.trim());
                       if (price == null || cost == null || alert == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Enter valid numbers for prices and the alert level'), backgroundColor: AppTheme.accentRed),
-                        );
+                        setDialogState(() => tried = true);
                         return;
                       }
                       setDialogState(() => submitting = true);
@@ -2909,7 +2900,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     bool priceMissing = false;
     bool submitting = false;
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder:
           (ctx) => StatefulBuilder(
@@ -2957,23 +2948,23 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                             : () async {
                                 final fromBranch = branch != null && !onlyAt(svc, branch.id);
                                 final allIds = [for (final b in ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[]) b.id];
-                                final removed = await _confirmRemove(
+                                final notifier = ref.read(appDataProvider.notifier);
+                                setDialogState(() => submitting = true);
+                                final removed = await _removeWithUndo(
                                   context,
-                                  ref,
-                                  title: fromBranch ? 'Remove ${svc.name} from ${branch.name}?' : 'Remove ${svc.name}?',
-                                  body: fromBranch
-                                      ? 'It stays on the other branches\' menus. You can add it back from "Not at ${branch.name}". '
-                                          'Past bills still show it.'
-                                      : 'It disappears from the menu and from billing. '
-                                          'Past bills and reports still show it.',
+                                  done: fromBranch ? '${svc.name} removed from ${branch.name}.' : '${svc.name} removed. Past bills keep it.',
                                   remove: () => fromBranch
-                                      ? ref.read(appDataProvider.notifier).setServiceBranchMenu(
+                                      ? notifier.setServiceBranchMenu(
                                             svc.id,
                                             branchIds: branchIdsWith(svc, branch.id, allIds, offered: false),
                                             branchPrices: branchPricesWith(svc, branch.id, null),
                                           )
-                                      : ref.read(appDataProvider.notifier).removeService(svc.id),
+                                      : notifier.removeService(svc.id),
+                                  undo: () => fromBranch
+                                      ? notifier.setServiceBranchMenu(svc.id, branchIds: svc.branchIds, branchPrices: svc.branchPrices)
+                                      : notifier.restoreService(svc),
                                 );
+                                if (!removed && ctx.mounted) setDialogState(() => submitting = false);
                                 if (removed && ctx.mounted) Navigator.pop(ctx);
                               },
                       ),
@@ -3048,7 +3039,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     int count = prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0);
     bool saving = false;
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => AppDialog(
@@ -3371,9 +3362,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     List<SalonService> shown,
     String query,
   ) {
-    final services = shown
-        .where((s) => s.name.toLowerCase().contains(query) || (s.categoryName?.toLowerCase().contains(query) ?? false))
-        .toList();
+    final services = forgivingSearch(shown, query, (s) => [s.name, s.categoryName ?? '']);
     if (services.isEmpty) {
       return _MenuNote('No service matches "${_searchController.text.trim()}"');
     }
@@ -3554,15 +3543,13 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     final all = [...productsAt(state.inventory, branch?.id)]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final notHere = branch == null ? const <InventoryItem>[] : state.inventory.where((p) => !offeredAt(p, branch.id)).toList();
     final outCount = all.where((p) => p.stockCount <= 0).length;
-    final lowCount = all.where((p) => p.stockCount > 0 && p.isLowStock).length;
-    final shown = all.where((p) {
-      if (_stockFilter == 'low' && !(p.stockCount > 0 && p.isLowStock)) return false;
+    // Out of stock counts as low too, like the bell and the menu's badge.
+    final lowCount = all.where((p) => p.isLowStock).length;
+    final shown = forgivingSearch(all.where((p) {
+      if (_stockFilter == 'low' && !p.isLowStock) return false;
       if (_stockFilter == 'out' && p.stockCount > 0) return false;
-      if (query.isEmpty) return true;
-      return p.name.toLowerCase().contains(query) ||
-          p.sku.toLowerCase().contains(query) ||
-          p.category.toLowerCase().contains(query);
-    }).toList();
+      return true;
+    }), query, (p) => [p.name, p.sku, p.category]);
     if (_stockFilter == 'low' && lowCount == 0 || _stockFilter == 'out' && outCount == 0) _stockFilter = 'all';
 
     Widget chip(String label, String value) {
@@ -3846,9 +3833,11 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
   final titleController = TextEditingController();
   final amountController = TextEditingController();
   String category = 'MISC';
+  String method = 'CASH';
   bool submitting = false;
+  bool tried = false;
 
-  showDialog(
+  showAppDialog(
     context: context,
     builder:
         (ctx) => StatefulBuilder(
@@ -3863,7 +3852,6 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                     AppSelectField<String>(
                       label: 'Category',
                       sheetTitle: 'Expense category',
-                      sheetSubtitle: 'Choose what this spend was for',
                       value: category,
                       options: [
                         for (final cat in _expenseCategories)
@@ -3880,22 +3868,39 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                     const SizedBox(height: 12),
                     TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, 
                       controller: titleController,
+                      onChanged: (_) => setDialogState(() {}),
                       decoration: appDialogFieldDecoration(
                         label: 'Title *',
                         hint: 'e.g. Tea and snacks',
+                        error: tried && titleController.text.trim().isEmpty ? 'Say what it was for' : null,
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: amountController,
+                      onChanged: (_) => setDialogState(() {}),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                       decoration: appDialogFieldDecoration(
                         label: 'Amount (₹) *',
                         hint: 'e.g. 150',
+                        error: tried && (double.tryParse(amountController.text.trim()) ?? 0) <= 0 ? 'Enter an amount above 0' : null,
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      const Text('Paid by', style: TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
+                      for (final m in const ['CASH', 'UPI']) ...[
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          key: Key('expense$m'),
+                          label: Text(paymentMethodLabel(m)),
+                          selected: method == m,
+                          onSelected: (_) => setDialogState(() => method = m),
+                        ),
+                      ],
+                    ]),
                   ],
                 ),
                 actions: AppDialogActions(
@@ -3906,22 +3911,8 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                     final amount = double.tryParse(
                       amountController.text.trim(),
                     );
-                    if (title.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please add a title.'),
-                          backgroundColor: AppTheme.accentRed,
-                        ),
-                      );
-                      return;
-                    }
-                    if (amount == null || amount <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Enter a valid amount.'),
-                          backgroundColor: AppTheme.accentRed,
-                        ),
-                      );
+                    if (title.isEmpty || amount == null || amount <= 0) {
+                      setDialogState(() => tried = true);
                       return;
                     }
                     setDialogState(() => submitting = true);
@@ -3932,6 +3923,7 @@ void showAddExpenseDialog(BuildContext context, WidgetRef ref) {
                             title: title,
                             amount: amount,
                             category: category,
+                            method: method,
                             date:
                                 DateTime.now()
                                     .toIso8601String()
@@ -4173,7 +4165,16 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                                 thickness: 1,
                                 color: AppTheme.bgMuted,
                               ),
-                            _expenseRow(context, ref, group.items[i]),
+                            SwipeRow(
+                              key: ValueKey(group.items[i].id),
+                              left: (
+                                icon: PhosphorIconsRegular.trash,
+                                label: 'Delete',
+                                color: AppTheme.accentRed,
+                                run: () => _deleteExpense(context, ref, group.items[i]),
+                              ),
+                              child: _expenseRow(context, ref, group.items[i]),
+                            ),
                           ],
                         ],
                       ),
@@ -4250,7 +4251,7 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
           ] else
             const Padding(
               padding: EdgeInsets.only(top: 6),
-              child: Text('Nothing spent yet this month.', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+              child: Text('Nothing spent yet this month. Tap Add for rent, tea or supplies, so the profit in Reports is right.', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
             ),
         ],
       ),
@@ -4365,18 +4366,19 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     );
   }
 
-  /// One expense in full, with the one destructive action this collection
-  /// allows. Deleting is deliberately behind a confirm and a second screen:
-  /// the row it starts from is 60px tall in a long list, and an accidental
-  /// swipe-delete on a month of petty cash has no undo.
+  /// One expense in full, and deleting it. A delete (here or by swiping the
+  /// row) happens at once and can be undone.
   void _showExpenseDetail(BuildContext context, WidgetRef ref, Expense exp) {
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => AppDialog(
         title: exp.title,
         subtitle: '${expenseCategoryLabel(exp.category)} · ${exp.date != null ? _formatDay(exp.date) : 'No date'}',
         actions: SizedBox(width: double.infinity, height: 50, child: OutlinedButton.icon(
-                  onPressed: () => _confirmDeleteExpense(context, ctx, ref, exp),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _deleteExpense(context, ref, exp);
+                  },
                   icon: const Icon(PhosphorIconsRegular.trash, size: 18, color: AppTheme.accentRed),
                   label: const Text(
                     'Delete this expense',
@@ -4418,49 +4420,25 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     );
   }
 
-  void _confirmDeleteExpense(
-    BuildContext context,
-    BuildContext sheetContext,
-    WidgetRef ref,
-    Expense exp,
-  ) {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AppDialog(
-        title: 'Delete expense?',
-        actions: AppDialogActions(
-          submitLabel: 'Delete',
-          submitColor: AppTheme.accentRed,
-          onSubmit: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              Navigator.pop(dialogCtx);
-              if (sheetContext.mounted) Navigator.pop(sheetContext);
-              try {
-                await ref.read(expensesProvider.notifier).remove(exp.id);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text('Deleted "${exp.title}".'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              } catch (e) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(e.toString()),
-                    backgroundColor: AppTheme.accentRed,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              }
-            },
-        ),
-        child: Text(
-          '"${exp.title}" (${formatInr(exp.amount)}) will be removed from '
-          'the ledger. This cannot be undone.',
-          style: const TextStyle(fontSize: 14, height: 1.4, color: AppTheme.slateMedium),
-        ),
-      ),
-    );
+  Future<void> _deleteExpense(BuildContext context, WidgetRef ref, Expense exp) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context);
+    try {
+      await ref.read(expensesProvider.notifier).remove(exp.id);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppTheme.accentRed));
+      return;
+    }
+    showUndo(messenger, 'Deleted "${exp.title}" (${formatInr(exp.amount)}).', () async {
+      // The page, and its list, may be closed by now.
+      final open = container.listen(expensesProvider, (_, _) {});
+      try {
+        await container.read(expensesProvider.future);
+        await container.read(expensesProvider.notifier).putBack(exp);
+      } finally {
+        open.close();
+      }
+    });
   }
 
   /// Splits an already-newest-first list into month buckets, preserving that
@@ -4516,7 +4494,8 @@ class _BillDonePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
     final phone = client == null ? null : whatsappNumber(client.phone);
-    final paid = bill.paymentMethod == 'PENDING' ? 'To pay later' : 'Paid by ${paymentMethodLabel(bill.paymentMethod)}';
+    final ways = bill.collectedByMethod.keys.map(paymentMethodLabel).join(' and ');
+    final paid = ways.isEmpty ? '${formatInr(bill.amountDue)} due' : 'Paid by $ways';
     return Scaffold(
       backgroundColor: AppTheme.bgSurface,
       body: SafeArea(
@@ -4532,18 +4511,13 @@ class _BillDonePage extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // The tick pops in, then the total counts up: the bill is done.
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: MediaQuery.of(context).disableAnimations ? 1 : 0, end: 1),
-                          duration: const Duration(milliseconds: 450),
-                          curve: Curves.easeOutBack,
-                          builder: (_, t, child) => Transform.scale(scale: t, child: child),
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle),
-                            child: const Icon(PhosphorIconsBold.check, size: 24, color: AppTheme.primaryBlue),
-                          ),
+                        // The tick draws itself with one pulse, then the total counts up.
+                        Container(
+                          width: 64,
+                          height: 64,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(color: AppTheme.accentGreenBg, shape: BoxShape.circle),
+                          child: const DrawnTick(size: 40, color: AppTheme.accentGreen, pulse: true),
                         ),
                         const SizedBox(height: 16),
                         Text('Bill ${bill.invoiceNumber} created',
@@ -4578,22 +4552,18 @@ class _BillDonePage extends StatelessWidget {
                   if (phone != null) ...[
                     SizedBox(
                       height: 48,
-                      child: OutlinedButton.icon(
+                      child: WhatsAppButton(
                         key: const Key('billDoneShare'),
-                        style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
-                        onPressed: () {
-                          final text = billShareText(
-                            bill,
-                            state.settings?.salonName ?? '',
-                            [for (final i in bill.items) i.serviceName ?? i.productName ?? 'Item'],
-                            '${bill.createdAt?.day ?? DateTime.now().day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(bill.createdAt ?? DateTime.now()).month - 1]} ${(bill.createdAt ?? DateTime.now()).year}',
-                            gstin: state.settings?.gstin,
-                            address: state.settings?.address,
-                          );
-                          openLink('https://wa.me/$phone?text=${Uri.encodeComponent(text)}');
-                        },
-                        icon: const Icon(PhosphorIconsRegular.shareNetwork, size: 17),
-                        label: const Text('Share on WhatsApp'),
+                        phone: client!.phone,
+                        label: 'Share on WhatsApp',
+                        text: () => billShareText(
+                          bill,
+                          state.settings?.salonName ?? '',
+                          [for (final i in bill.items) i.serviceName ?? i.productName ?? 'Item'],
+                          '${bill.createdAt?.day ?? DateTime.now().day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(bill.createdAt ?? DateTime.now()).month - 1]} ${(bill.createdAt ?? DateTime.now()).year}',
+                          gstin: state.settings?.gstin,
+                          address: state.settings?.address,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),

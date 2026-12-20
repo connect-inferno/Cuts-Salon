@@ -1,10 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'firebase/login_directory.dart';
 import 'router.dart';
 import 'theme.dart';
+import 'widgets/motion.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Safari (especially Private Browsing) blocks IndexedDB, which Firebase JS
@@ -28,6 +30,7 @@ void main() {
     // overlay in debug mode which blocks the UI.  Log and continue.
   };
 
+  await createDefaultApp();
   runApp(
     const ProviderScope(
       child: MyApp(),
@@ -47,6 +50,7 @@ class MyApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+      builder: (_, child) => AppMessenger(child: child!),
     );
   }
 }

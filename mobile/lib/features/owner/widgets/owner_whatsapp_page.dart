@@ -966,7 +966,7 @@ void _snack(BuildContext context, String text, {bool failed = false}) {
 /// A switch flipped off by a stray thumb stops messages to every client
 /// silently, so turning one off asks first. Turning on needs no question.
 Future<bool> _confirmOff(BuildContext context, String title, String body) async {
-  final ok = await showDialog<bool>(
+  final ok = await showAppDialog<bool>(
     context: context,
     builder: (ctx) => AppDialog(
       title: title,

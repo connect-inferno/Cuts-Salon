@@ -290,7 +290,7 @@ class OwnerPackagesPage extends ConsumerWidget {
       }
     }
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -304,7 +304,7 @@ class OwnerPackagesPage extends ConsumerWidget {
                 inputFormatters: kCapitalFirst,
                 textCapitalization: TextCapitalization.sentences,
                 maxLength: 40,
-                decoration: appDialogFieldDecoration(label: 'Package name', hint: 'e.g. Diwali package')
+                decoration: appDialogFieldDecoration(label: 'Package name (optional)', hint: 'e.g. Diwali package')
                     .copyWith(counterText: ''),
               ),
               const SizedBox(height: 12),
@@ -327,7 +327,7 @@ class OwnerPackagesPage extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               DayField(
-                label: 'Sell it until',
+                label: 'Sell it until (optional)',
                 empty: 'No end',
                 day: until,
                 onChanged: (d) => setDialogState(() => until = d),
@@ -339,7 +339,7 @@ class OwnerPackagesPage extends ConsumerWidget {
                 textCapitalization: TextCapitalization.sentences,
                 maxLength: 120,
                 maxLines: 2,
-                decoration: appDialogFieldDecoration(label: 'Note', hint: 'e.g. Ask for it at the front desk'),
+                decoration: appDialogFieldDecoration(label: 'Note (optional)', hint: 'e.g. Ask for it at the front desk'),
               ),
               if (existing != null)
                 Align(
@@ -411,7 +411,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
   var method = 'UPI';
   var selling = false;
 
-  showDialog(
+  showAppDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
@@ -421,12 +421,13 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
+            Builder(builder: (field) => InkWell(
               onTap: customer != null
                   ? null
                   : () async {
                       final picked = await showSearchablePicker<Customer>(
                         context: ctx,
+                        anchor: field,
                         title: 'Choose a client',
                         items: state.customers,
                         labelOf: (c) => c.name,
@@ -441,7 +442,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
                 decoration: appDialogFieldDecoration(label: 'Client *',),
                 child: Text(client?.name ?? '', style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
               ),
-            ),
+            )),
             const SizedBox(height: 12),
             for (final option in plans)
               Padding(

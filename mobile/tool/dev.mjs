@@ -3,12 +3,12 @@
 //   node tool/dev.mjs [port]
 // shortcut: new packages or assets still need a restart of this script.
 import { spawn } from 'node:child_process';
-import { watch } from 'node:fs';
+import { statSync, watch } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const mobile = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.argv[2] ?? 5173);
-const flutter = spawn(`flutter run -d web-server --web-port=${port} --web-hostname=127.0.0.1`, {
+const flutter = spawn(`flutter run -d web-server --web-port=${port} --web-hostname=localhost`, {
   cwd: mobile,
   shell: true, // flutter is a .bat file on Windows
   stdio: ['pipe', 'pipe', 'inherit'],
@@ -37,6 +37,10 @@ flutter.stdout.on('data', (chunk) => {
 
 watch(`${mobile}/lib`, { recursive: true }, (_, file) => {
   if (!file?.endsWith('.dart')) return;
+  // Windows also reports a file that was only read; restarting then would
+  // throw whoever is using the page back to Home.
+  const saved = statSync(`${mobile}/lib/${file}`, { throwIfNoEntry: false })?.mtimeMs;
+  if (saved && Date.now() - saved > 5000) return;
   changed = true;
   clearTimeout(timer);
   timer = setTimeout(compile, 300); // an editor saves several files at once

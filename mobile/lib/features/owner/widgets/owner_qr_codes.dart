@@ -7,7 +7,7 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/qr_image.dart';
 import '../../../firebase/salon_qr.dart';
 import '../../../theme.dart';
-import '../../../widgets/app_dialog.dart';
+import '../../../widgets/motion.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
 
@@ -103,23 +103,14 @@ class _OwnerQrCodesCardState extends ConsumerState<OwnerQrCodesCard> {
   }
 
   Future<void> _remove(QrKind kind) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: 'Remove ${kind.title}?',
-        subtitle: 'It will no longer show from the Home screen. You can add it again any time.',
-        actions: AppDialogActions(
-          submitLabel: 'Remove',
-          submitColor: AppTheme.accentRed,
-          onSubmit: () => Navigator.pop(ctx, true),
-        ),
-        child: const SizedBox.shrink(),
-      ),
-    );
-    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(appDataProvider.notifier);
+    final settings = ref.read(appDataProvider).valueOrNull?.settings;
+    final was = kind == QrKind.payment ? settings?.paymentQrUrl : settings?.reviewQrUrl;
     setState(() => _busy.add(kind));
     try {
-      await ref.read(appDataProvider.notifier).updateSettings({kind.settingsField: null});
+      await notifier.updateSettings({kind.settingsField: null});
+      showUndo(messenger, '${kind.title} removed.', () => notifier.updateSettings({kind.settingsField: was}));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

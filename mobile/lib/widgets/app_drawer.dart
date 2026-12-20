@@ -219,7 +219,6 @@ class AppDrawer extends StatelessWidget {
   final String userRole;
   final String avatarInitials;
   final List<AppDrawerSection> sections;
-  final VoidCallback? onLogout;
   final VoidCallback? onProfileTap;
   final bool isModal;
 
@@ -241,7 +240,6 @@ class AppDrawer extends StatelessWidget {
     required this.userRole,
     required this.avatarInitials,
     required this.sections,
-    this.onLogout,
     this.onProfileTap,
     this.isModal = true,
     this.entranceAnimation,
@@ -471,26 +469,16 @@ class AppDrawer extends StatelessWidget {
                           hoverColor: _white(0.06),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                            child: onLogout == null
-                                ? Row(
-                                    children: [
-                                      Expanded(child: person),
-                                      Icon(PhosphorIconsBold.caretRight, size: 13, color: _white(0.60)),
-                                    ],
-                                  )
-                                : person,
+                            child: Row(
+                              children: [
+                                Expanded(child: person),
+                                Icon(PhosphorIconsBold.caretRight, size: 13, color: _white(0.60)),
+                              ],
+                            ),
                           ),
                         ),
                       ),
               ),
-              if (onLogout != null)
-                IconButton(
-                  key: const Key('drawerLogout'),
-                  tooltip: 'Log out',
-                  style: ButtonStyle(overlayColor: WidgetStatePropertyAll(_white(0.1))),
-                  onPressed: onLogout,
-                  icon: Icon(PhosphorIconsRegular.signOut, size: 18, color: _white(0.75)),
-                ),
             ],
           ),
         ),

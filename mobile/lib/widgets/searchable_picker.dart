@@ -1,8 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'app_dialog.dart';
+import 'dropdown.dart';
+import 'ds.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../data/fuzzy_search.dart';
 import '../theme.dart';
 
 /// Opens a search-as-you-type bottom sheet over [items] and resolves with
@@ -47,8 +48,7 @@ Future<T?> showSearchablePicker<T>({
   ValueChanged<Offset>? onTapOutside,
 }) {
   final screen = MediaQuery.sizeOf(context);
-  final inPlace = screen.width >= 900 || (!grid && _isShort(items, onCreate));
-  final box = inPlace ? anchor?.findRenderObject() as RenderBox? : null;
+  final inPlace = screen.width >= 900 || grid || _isShort(items, onCreate);
   Widget sheet({bool dropdown = false}) => _SearchablePickerSheet<T>(
       dropdown: dropdown,
       title: title,
@@ -66,57 +66,12 @@ Future<T?> showSearchablePicker<T>({
       trailingBuilder: trailingBuilder,
       grid: grid,
     );
-  if (box == null) return showDialog<T>(context: context, builder: (_) => sheet());
-
-  final rect = box.localToGlobal(Offset.zero) & box.size;
-  final width = rect.width.clamp(280.0, 460.0).toDouble();
-  final left = rect.left.clamp(12.0, screen.width - width - 12).toDouble();
-  // Right under it, but never so low that there's no room for a list.
-  final top = (rect.bottom + 6).clamp(12.0, math.max(12.0, screen.height - 360)).toDouble();
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close $title',
-    barrierColor: Colors.transparent,
-    transitionDuration:
-        MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, _) => Stack(
-      children: [
-        if (onTapOutside != null)
-          Positioned.fill(
-            child: GestureDetector(
-              excludeFromSemantics: true, // the barrier behind already says "Close"
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (tap) {
-                Navigator.of(ctx).pop();
-                onTapOutside(tap.globalPosition);
-              },
-            ),
-          ),
-        Positioned(
-          left: left,
-          top: top,
-          width: width,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: math.min(620, screen.height - top - 16)),
-            child: sheet(dropdown: true),
-          ),
-        ),
-      ],
-    ),
-    transitionBuilder: (_, animation, _, child) {
-      final t = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-      // Grows out of what was tapped.
-      final from = Alignment(
-        (rect.center.dx / screen.width * 2 - 1).clamp(-1.0, 1.0),
-        (top / screen.height * 2 - 1).clamp(-1.0, 1.0),
-      );
-      return FadeTransition(
-        // Solid early, so the page doesn't show through the list.
-        opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.35)),
-        child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(t), alignment: from, child: child),
-      );
-    },
+  if (anchor == null || !inPlace) return showAppDialog<T>(context: context, builder: (_) => sheet());
+  return showDropdown<T>(
+    anchor: anchor,
+    title: title,
+    onTapOutside: onTapOutside,
+    builder: (_) => sheet(dropdown: true),
   );
 }
 
@@ -234,14 +189,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: const Color(0xFFF1F2F4),
-                child: Text(
-                  _initials(label),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-                ),
-              ),
+              DsAvatar(label),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -289,12 +237,12 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
     final query = _query.toLowerCase().trim();
     final filtered = query.isEmpty
         ? widget.items
-        : widget.items.where((item) {
-            if (widget.matches != null) return widget.matches!(item, query);
-            final label = widget.labelOf(item).toLowerCase();
-            final subtitle = widget.subtitleOf?.call(item).toLowerCase() ?? '';
-            return label.contains(query) || subtitle.contains(query);
-          }).toList();
+        : forgivingSearch<T>(
+            widget.items,
+            query,
+            (item) => [widget.labelOf(item), widget.subtitleOf?.call(item) ?? ''],
+            exact: widget.matches == null ? null : (item) => widget.matches!(item, query),
+          );
     final showRecent = !widget.grid && query.isEmpty && (widget.recentItems?.isNotEmpty ?? false);
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -353,13 +301,16 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                         ),
                       )
                     : widget.grid
-                        ? GridView.count(
+                        ? GridView(
                             shrinkWrap: short,
-                            crossAxisCount: 3,
+                            // Two across in a narrow drop-down, three or more with room.
+                            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 130,
+                              mainAxisExtent: 120,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                            ),
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 10,
-                            childAspectRatio: 0.9,
                             children: [
                               for (var i = 0; i < filtered.length; i++)
                                 _riseIn(i, _tile(filtered[i])),
@@ -394,19 +345,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
               ),
             ],
           );
-    if (widget.dropdown) {
-      return Material(
-        color: Colors.white,
-        elevation: 12,
-        shadowColor: Colors.black38,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppTheme.borderSubtle),
-        ),
-        child: body,
-      );
-    }
+    if (widget.dropdown) return body;
     return AppDialog(
       title: widget.title,
       fills: true,

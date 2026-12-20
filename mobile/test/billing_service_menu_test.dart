@@ -350,7 +350,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
-      expect(find.text('Still owed').hitTestable(), findsOneWidget);
+      expect(find.text('Due').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -582,7 +582,7 @@ void main() {
     testWidgets('an ordinary bill has nothing to split', (tester) async {
       await billWithCut(tester);
       expect(find.text('Paying now'), findsNothing);
-      expect(find.text('Still owed'), findsNothing);
+      expect(find.text('Due'), findsNothing);
     });
 
     testWidgets('pay later with nothing typed owes the whole bill', (tester) async {
@@ -590,7 +590,7 @@ void main() {
       await tester.tap(find.text('Split or later'));
       await tester.pumpAndSettle();
       expect(find.text('Paying now'), findsOneWidget);
-      expect(find.text('Still owed'), findsOneWidget);
+      expect(find.text('Due'), findsOneWidget);
       expect(find.text('₹300'), findsWidgets);
     });
 
@@ -600,7 +600,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '100');
       await tester.pumpAndSettle();
-      expect(find.text('Still owed'), findsOneWidget);
+      expect(find.text('Due'), findsOneWidget);
       expect(find.text('₹100'), findsWidgets);
       expect(find.text('₹200'), findsOneWidget);
     });
@@ -613,7 +613,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('splitUpi')), '100');
       await tester.pumpAndSettle();
       expect(find.text('Paid in full'), findsOneWidget);
-      expect(find.text('Still owed'), findsNothing);
+      expect(find.text('Due'), findsNothing);
     });
 
     testWidgets('cash and UPI can leave some owed', (tester) async {
@@ -623,7 +623,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('splitCash')), '100');
       await tester.enterText(find.byKey(const Key('splitUpi')), '50');
       await tester.pumpAndSettle();
-      expect(find.text('₹150 owed - collect it later from Dues'), findsOneWidget);
+      expect(find.text('₹150 due - collect it later from Dues'), findsOneWidget);
     });
 
     testWidgets('typing more than the bill pays it all, owing nothing', (tester) async {
@@ -632,7 +632,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('splitCash')), '999');
       await tester.pumpAndSettle();
-      expect(find.text('Still owed'), findsNothing);
+      expect(find.text('Due'), findsNothing);
     });
   });
 

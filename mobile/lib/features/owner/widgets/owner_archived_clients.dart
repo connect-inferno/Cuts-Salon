@@ -74,7 +74,7 @@ class RetentionCardState extends ConsumerState<RetentionCard> {
   String get _who => widget.count == 1 ? '1 client' : '${widget.count} clients';
 
   Future<void> _erase() async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
         title: 'Erase $_who?',
@@ -112,7 +112,7 @@ class RetentionCardState extends ConsumerState<RetentionCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            "$_who haven't visited in $kClientRetentionYears years — they owe nothing and have no package credit",
+            "$_who haven't visited in $kClientRetentionYears years — they have no dues and no package credit",
             style: const TextStyle(fontSize: 14, height: 1.4, color: AppTheme.slateDark),
           ),
           const SizedBox(height: 14),
@@ -200,7 +200,7 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
 
   Future<void> _confirmRestore() async {
     final cust = widget.customer;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
         title: 'Restore ${cust.name}?',
@@ -236,7 +236,7 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
   Future<void> _confirmErase() async {
     final cust = widget.customer;
     final finishing = cust.erased;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppDialog(
         title: finishing ? 'Finish erasing?' : 'Erase ${cust.name}\'s details?',

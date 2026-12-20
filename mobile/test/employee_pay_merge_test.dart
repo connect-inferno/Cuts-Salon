@@ -46,4 +46,12 @@ void main() {
     // Pay couldn't be read at all: never a false alarm.
     expect(missing(hire()), isFalse);
   });
+
+  test("staff show their branch's name as it is today, not the saved copy", () {
+    final e = FSEmployee(
+        id: 'e', userId: 'e', email: '', name: 'Asha', phone: '', roleTitle: 'Stylist', role: 'EMPLOYEE', active: true,
+        baseSalary: 0, serviceCommissionPct: 0, productCommissionPct: 0, branchId: 'b1', branchName: 'Main Branch');
+    expect(employeeFromFS(e, canSeePay: true, branchNames: {'b1': 'Andheri'}).branchName, 'Andheri');
+    expect(employeeFromFS(e, canSeePay: true).branchName, 'Main Branch');
+  });
 }

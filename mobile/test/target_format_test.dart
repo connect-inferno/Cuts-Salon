@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/employee/employee_dashboard.dart';
+import 'package:mobile/firebase/firestore_app_data.dart';
+import 'package:mobile/firebase/firestore_models.dart';
 
 void main() {
   group('targetIsCurrency', () {
@@ -25,6 +27,14 @@ void main() {
       // reads as a plausible number and misleads.
       expect(targetIsCurrency('SOMETHING_NEW'), isTrue);
     });
+  });
+
+  test('a target past its last day is no longer the active one', () {
+    String status(int days) => salesTargetFromFS(FSSalesTarget(
+          id: 't', employeeId: 'e', type: 'SERVICE_VOLUME', targetValue: 10000, progressValue: 0,
+          endDate: DateTime.now().add(Duration(days: days)), status: 'ACTIVE')).status;
+    expect(status(-1), 'FAILED');
+    expect(status(0), 'ACTIVE'); // still running on its last day
   });
 
   group('formatTargetValue', () {

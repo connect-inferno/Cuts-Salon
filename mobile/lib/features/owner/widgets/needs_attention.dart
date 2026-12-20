@@ -32,8 +32,8 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
               : 'Set salary and commission for ${noPay.length} new team members',
           subtitle: 'Added by the front desk', tone: AppTheme.accentAmber),
     if (dueTotal > 0)
-      (kind: AttentionKind.dues, icon: PhosphorIconsRegular.handCoins, title: '${formatInr(dueTotal)} to collect from $dueClients client${s(dueClients)}',
-          subtitle: 'Owed by $dueClients client${s(dueClients)}', tone: AppTheme.accentAmber),
+      (kind: AttentionKind.dues, icon: PhosphorIconsRegular.handCoins, title: '${formatInr(dueTotal)} due from $dueClients client${s(dueClients)}',
+          subtitle: 'Open Dues to collect it', tone: AppTheme.accentAmber),
     if (lowStock > 0)
       (kind: AttentionKind.lowStock, icon: PhosphorIconsRegular.package, title: '$lowStock product${s(lowStock)} low on stock',
           subtitle: 'Restock before they run out', tone: AppTheme.accentRed),

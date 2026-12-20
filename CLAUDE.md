@@ -194,8 +194,9 @@ header has a button for each that shows it full screen for a client.
   then `settled: true` - one transaction per bill, so it can't count twice.
   Both paths go through `_writeBillEffects`, so an owner bill and a
   settled front-desk bill write identical figures. Commission uses the
-  stylist's rate at settling time. Until the owner opens the app, Home is
-  short those bills and staff don't see that commission.
+  stylist's rate at settling time. An open owner's app also settles each
+  front-desk bill as it arrives (`_watchNewBills`); with no owner's app open,
+  Home is short those bills and staff don't see that commission.
 - **The owner can be picked at the desk** (billing's Done by, bookings)
   at every branch, listed last in billing: `EmployeeProfile.worksAt` - use
   it, never `e.branchId == branch`, as an owner's record often has no
@@ -207,6 +208,8 @@ header has a button for each that shows it full screen for a client.
   their attendance in Team > Attendance. Only a receptionist gets a login.
   Stylists added before keep theirs, and everything staff-side still works
   for them.
+- **Adding a removed stylist again** (same phone): Add Staff offers to bring
+  the old record back with the new details (`staffWithPhone`), never a second one.
 - **She adds stylists to her branch** (Menu > Team > Add stylist): name,
   optional phone - never a receptionist, never pay (rules check
   the exact fields). No `employeePay` doc = pay not set
@@ -241,7 +244,11 @@ fills in ~10 days, so anything summed from them under-reports.
   `newClients`, `reminderReturns`). The amounts come from one pure function,
   `billRollupFields` in `lib/data/insights.dart` - use it for any new figure.
   The first live write to a month stamps `liveSince`.
-- Reports loads ~13 month docs + ~30 day docs + `monthlyStats/_meta` when it
+- "How clients paid" follows the month picked: how money came in is only kept
+  per day, so a past month reads its own day docs (`pastMonthDaysProvider`).
+  Profit = slips made + the commission of anyone without one; it reads "Profit
+  before salaries" until everyone who billed has a slip (`computePnl`).
+- Reports loads ~13 month docs + ~31 day docs + `monthlyStats/_meta` when it
   opens (`data/insights_provider.dart`), owner only. Finished months come
   from the device's cache when this device last read them *after* they
   ended (`monthCachePlan`; the note is `stylux.reportsSettled.<salonId>` in
@@ -452,6 +459,9 @@ fills in ~10 days, so anything summed from them under-reports.
   only if it adds up to the balance). Never put those in `bills` - screens
   read its length and oldest date to tell if it covers the month. Bill
   history's search and Unpaid filter still see only the loaded 300.
+- **Payments are live too:** `watchPaidBillsSince` tells every open device a
+  bill was paid, and `_reloadPayments` reads back that bill's payments and its
+  client's totals. Read back, never added on, so no device counts one twice.
 - **Cancel and edit a bill** (owner only, always with a reason; buttons in
   the bill pop-up, `_OwnerBillActions`). Bills are never deleted or rewritten:
   - *Cancel* (`SalonFirestore.cancelBill`) marks the bill `status: CANCELLED`
@@ -515,14 +525,36 @@ fills in ~10 days, so anything summed from them under-reports.
 - **Pull down to refresh** is on every page: `PullToRefresh` wraps each tab
   and, in `router.dart`, every pushed page. Don't add another
   `RefreshIndicator`; a new on-demand provider goes in its invalidate list.
+- **Bars slide away on a phone** (`widgets/hiding_bars.dart`): scrolling down
+  hides the header and the bottom menu, scrolling up (or changing tab) brings
+  them back. `AppPageHeader` does it by itself; a hand-made header needs
+  `HidingHeader` around it. Pages that barely scroll keep their bars.
 - **Every pop-up is `AppDialog`** (`lib/widgets/app_dialog.dart`, opened with
-  `showDialog`): navy title bar with an X, white body, at the bottom on a
+  `showAppDialog`, never `showDialog`): navy title bar with an X, white body, at the bottom on a
   phone and centred on a laptop. No `showModalBottomSheet` / `AlertDialog`.
   Forms end in one full-width button; a risky action (`submitColor` red) or
   one with a `cancelLabel` gets a second beside it. Long lists pass
   `fills: true` and scroll themselves. It carries its own Scaffold so a
   snackbar shows above it, and its own box style - a plain `TextField`
   inside needs only a label. It makes its own room for the keyboard.
+- **Motion** (`lib/widgets/motion.dart`): 250 ms in, shorter out, easeOut /
+  easeInOut, never a bounce. Use its pieces: `DrawnTick`, `PopBadge`,
+  `RiseIn`, `SweepLink`, `SwipeRow` (phone only, and only ever a second way to
+  a button that is also on screen). A list row that
+  opens a person uses `FlyingAvatar` (`ds.dart`): the name circle flies into
+  the page, one tag per list. All of them stay still under reduced motion.
+- **Messages:** `AppMessenger` (around the whole app) shows the newest snackbar
+  at once, gives a green one its tick and turns a raw error into what to do
+  (`lib/data/plain_error.dart`). **Undo, not "Are you sure?"**, for what can be
+  put back (`showUndo`): removing a client, service, product, expense, booking,
+  leave, holiday or QR. Still ask first for what can't: erase, cancel bill, mark
+  paid, staff removal, log out.
+- **Forms:** what's wrong is said under its own box after the first try
+  (`appDialogFieldDecoration(error:)`), not in a snackbar; mark optional
+  fields "(optional)"; never grey out Save without saying why. Add client and
+  Add staff keep their button in view.
+- **Search** is `forgivingSearch` (`lib/data/fuzzy_search.dart`): a misspelt
+  word still finds it, but near misses show only when nothing matches exactly.
 - **iPhone keyboard:** Safari pushes the page up on top of Flutter's own
   `viewInsets`; a script in `web/index.html` puts it back.
 - **The menu stays open behind a page opened from it**, so back returns to
@@ -534,7 +566,11 @@ fills in ~10 days, so anything summed from them under-reports.
   palette was tried and rejected as dated). Use
   the tokens, not raw hex: a raw cool grey (#F8FAFC, #64748B...) reads as
   out of place now. Colour is flat and
-  sparing (buttons, links, current tab, progress, small icon tiles). No
+  sparing: navy for buttons, links, the current tab and Home's takings card
+  (`DsCard(color:)` with the `onNavy*` tokens); soft colours only on small
+  icon tiles and name circles (picked 2026-12-19, navy alone looked dull):
+  teal money, blue people/time, orange spending, violet stock, rose
+  birthdays. Name circles are always `DsAvatar`, never built by hand. No
   gradients, no coloured glows, no rainbow icon tiles - those read as
   AI-generated and were removed on purpose. Amber / red (and muted green
   for "Paid") are for status only. All tokens live in `lib/theme.dart`
@@ -580,8 +616,12 @@ fills in ~10 days, so anything summed from them under-reports.
   Birthdays, front desk Home), follow-ups (Reports > Clients), dues (each Dues
   row) and bookings (each booking row with Call, the booking sheet, and the "Booked" snackbar's WhatsApp
   action). New ones: texts in `data/whatsapp_messages.dart` (tested), opened
-  with `sendWhatsApp` (`widgets/whatsapp_send.dart`), shown only when
-  `whatsappNumberOk`. Nothing is logged, so two people can send the same one.
+  with `sendWhatsApp` (`widgets/whatsapp_send.dart`), shown with
+  `WhatsAppButton` (round, or with a `label`; `CallButton` matches it), never a
+  hand-made icon - it hides itself for a number WhatsApp can't use. WhatsApp is
+  green and Call blue everywhere (`AppTheme.whatsapp` / `call`): a white icon on
+  a solid circle, always `kWhatsAppIcon` (the real logo, `StyluxIcons.ttf`) and
+  `kCallIcon`, never the Phosphor ones. Nothing is logged, so two people can send the same one.
 - **Stylist work view** (`features/employee/stylist_work_view.dart`,
   `StylistWorkView`): today / this week / this month - services, products,
   billed, commission and clients, from the loaded bills (says when they
@@ -589,23 +629,35 @@ fills in ~10 days, so anything summed from them under-reports.
   desk's stylist page ("Work", no commission) and the owner's stylist page
   ("Work and earnings", with "Send ... figures on WhatsApp" -
   `earningsText`, advances via `advancesSince`) all use it.
+- **Unpaid client money has one word: "due".** The list and its filters are
+  "Dues", an amount is "₹584 due", a column is "Due". Never "owes",
+  "to collect", "outstanding", "unpaid" or "balance" for it. ("Pay later" is
+  only the payment method's name; staff pay keeps "owed" / "Pending".)
+- **Small phones (320px):** use `FittedBox` for a figure or short label rather
+  than cutting it; `DsCountUp` already does.
 - **No fake buttons:** Call / WhatsApp use real links via
   `widgets/open_link.dart` (web implementation; stub elsewhere). Never ship
   a button that only shows a "Calling..." snackbar.
-- **Client follow-up (Reports > Clients):** navy "Due for a visit" =
-  last visit 30-44 days ago, amber "Slipping away" = 45-59, red "At risk"
+- **Client follow-up (Reports > Clients):** navy "Due back" =
+  last visit 21-44 days ago, amber "Slipping away" = 45-59, red "At risk"
   = 60+ (`recencyBandFor` in `client_retention_report.dart`), each with
   Call and a ready-written WhatsApp message. The client list's 21-day
   marker (matches the automatic WhatsApp reminder) uses the same scale
   (`_followUpColors`): grey = due soon, navy from 21 days, amber 45+,
   red 60+ - so one client never reads red in one place and green in
   another. Staff with no attendance record today are "Not in yet" (grey),
-  never "Absent", on every layout.
+  never "Absent", on every layout. In Reports this is counts plus "Call these
+  first" (top 3 by spend), so it stays short; the full lists are
+  `FollowUpPage` (`follow_up_page.dart`: groups as chips, search, built lazily).
+- **A row that counts something opens exactly those things**, never the whole
+  list: "1 client due back" opens Clients on Due back, low stock opens Products
+  on Running low, "All bills" opens the history, dues always open Dues.
 - **Attendance roster** only saves rows the owner actually marked; an
   unmarked person is "Not in yet", never auto-saved as Absent.
 - **The menu drawer / laptop sidebar is a dark navy panel**
   (`app_drawer.dart`, `primaryDarker`): salon monogram on top, sections,
-  the signed-in person + log-out icon at the bottom. White text at 85% /
+  the signed-in person at the bottom, opening their
+  profile (every role; log out is there and asks first - never one tap). White text at 85% /
   70% (icons) / 60% (small text); its icon buttons override the light-page
   hover tint.
 - **Laptop = side by side, phone = pushed page.** At 960px of content
@@ -623,18 +675,24 @@ fills in ~10 days, so anything summed from them under-reports.
   page's item lit. Tapping another item swaps the open page. Under that width
   a page covers the screen as before. Open pages with `pushAppRoute` /
   `openAppSubPage` only, or they lose the menu.
-- **Pickers drop down in place on a big screen:** pass `anchor:` (the tapped
-  widget's context) to `showSearchablePicker`; from 900px the list opens under
-  it. On a phone a short list (up to 8, nothing to add - branches) does too;
-  a searchable one stays a pop-up. New Bill's Discount is pinned above
-  payment there, so a long bill never scrolls it away.
-  `onTapOutside` lets one click go from one open list to the next (Client /
-  Done by). Branches: `BranchFilter`, or `pickBranch` for a page's own button.
+- **A choice drops open where it was tapped; a form or a question is a pop-up.**
+  All of them go through `showDropdown` (`widgets/dropdown.dart`: under the
+  button, or above it when there's no room). A button's menu or a field:
+  `showAppChoices` / `AppSelectField`. People, services and branches:
+  `showSearchablePicker` with `anchor:` (the tapped widget's context, from a
+  `Builder`). Only a long list you search stays a pop-up on a phone, for the
+  keyboard's sake. `onTapOutside` lets one click go from one open list to the
+  next (Client / Done by). Branches: `BranchFilter`, or `pickBranch` for a
+  page's own button. New Bill's Discount is pinned above payment on a big
+  screen, so a long bill never scrolls it away.
 - **Fill a big screen with facts, not stretched cards:** put cards in
   `DsColumns` (`widgets/ds.dart`: one column on a phone, as many as fit
   otherwise). Reports, Products, Packages, Services, Expenses and Appointments
-  all do. Reports has an **Expenses** section (spent, against last month, by
-  kind, by month, biggest; `expensesByKind` in `data/insights.dart`).
+  all do. Reports has four
+  sections, each answering a question: **Money** (came in, went out, left, and
+  at most three things to work on), **Team**, **Clients**, **Services & stock**
+  (stock is always "right now", whatever month is picked). Don't split them up
+  again; the old seven read as confusing.
 - **Type floor and readability:** no text under 12px, muted text is
   `textMuted` (4.5:1+), tap targets 44px+. Sentence case, never ALL CAPS
   labels.
@@ -740,6 +798,33 @@ filter by `branchId` (`SalonFirestore._billsIn`), needing the
 `bills (branchId, createdAt)` and `(customerId, branchId, createdAt)`
 indexes. Bill items and payments are still readable by any active staff.
 
+**Staff leave (`feat/staff-leave`) - rules deployed to `test-salon-ee06a`
+only on 2026-12-19** (279 rules tests passed first). Additive: the owner may
+create a LEAVE / UNPAID_LEAVE / WEEK_OFF attendance record for any date, never
+with clock times. Deploy to every salon (`scripts/deploy-salons.sh rules`)
+before this app reaches `main`, or booking leave ahead is refused there.
+
+**Daily closing (`feat/staff-leave`) - rules deployed to `test-salon-ee06a`
+only on 2026-12-19** (286 rules tests passed first). Additive: a
+receptionist's expense may carry `method` and her `branchId`, and she may read
+expenses with her `branchId`. Deploy to every salon before this app reaches
+`main`, or the front desk can't log an expense or open Daily closing.
+
+## Daily closing
+
+- Menu > Daily closing for owner and front desk
+  (`features/closing/daily_closing_page.dart`; figures from the pure
+  `dayClosing` in `lib/data/day_closing.dart`). Money that changed hands that
+  day: today's bills, **old dues paid today** (payments ledger by
+  `receivedAt`), packages sold, less expenses and advances, per method. Not
+  takings. If any part fails to load it shows no total.
+- Expenses carry `method` (CASH/UPI; older ones read as cash). `branchId` is
+  set only on the desk's own entries, which is what lets her read those and
+  never the owner's.
+- The drawer count (opening cash, counted cash) is only a check, not saved.
+  Not counted: salaries, refunds of an earlier day's cancelled bill (a note
+  says so). Days go back as far as the loaded bills reach.
+
 ## Staff advances
 
 - `staffAdvances/{id}` (`lib/data/staff_advance.dart`): a salary advance -
@@ -750,6 +835,30 @@ indexes. Bill items and payments are still readable by any active staff.
 - Owner: Advances card on each stylist's page in Team. Front desk:
   Menu > Team (`DeskTeamPage`, her branch's stylists, advances only - no
   pay). A stylist may read only their own. Not yet taken off payroll.
+
+## Staff leave and holidays
+
+- Leave is an ordinary `attendanceRecords` doc, one per day, with status
+  `LEAVE` (paid), `UNPAID_LEAVE` or `WEEK_OFF` (`lib/data/staff_leave.dart`).
+  Taking it off sets the status to `''`, read everywhere as no record
+  (attendance is never deleted). Owner only: Team > Attendance > Leave and
+  holidays, or today's roster.
+- **Pay:** a confirmed unpaid day cuts base salary / days in that month
+  (`unpaidLeaveCut`, in `generateSalary`, the Payroll page via `payCutFor`,
+  and the staff estimate). "Absent" cuts nothing. A slip already marked paid
+  is not changed.
+- **Salary slips** (`salary_slips_card.dart`, owner's staff page): Make slip
+  -> `generateSalary` (one month, DRAFT; that month's pending commission turns
+  PAID, which can't be undone), then Mark paid, which locks it. Updating a
+  draft keeps its commission and adds what came in since. Advances aren't
+  taken off. The redesign (792086b) had dropped the buttons; back 2026-12-19.
+- **Turning up wins:** a leave day with a clock-in reads as PRESENT
+  (`effectiveStatus`, applied in `FSAttendanceRecord`), so it is never cut.
+- Booking a stylist on leave only warns (`dayOffProvider`; the front desk
+  fetches that one record by id and sees "On leave", never paid or unpaid).
+- Salon holidays are `settings/main.holidays` ([{date, name}]);
+  `saveAppointment` refuses a booking on one.
+- Not built: staff asking for leave, a yearly leave balance.
 
 ## Appointments
 
@@ -765,6 +874,9 @@ indexes. Bill items and payments are still readable by any active staff.
 - New Bill lines can each carry their own stylist (`_lineStaff`, shown once
   a bill has 2+ lines); bill items already stored a per-line employeeId,
   so commission follows the line.
+- On a phone the calendar shows one week (tap the month's name for all of it)
+  so the day's bookings are in view; Book sits beside the day's title, never
+  floating over the bookings' Call and WhatsApp.
 - Erasure clears appointment notes; the client export includes bookings.
   `saveAppointment` (appointments_provider.dart) rebuilds the booking field
   by field - add any new field there too, or it silently isn't saved.
@@ -814,6 +926,8 @@ A second, unrelated collection in the same directory project (see above): `salon
 - Each salon's `SalonFirebaseConfig.androidOptions` (and `_directoryAndroidOptions` in `login_directory.dart`) holds the Android app registered in that project; `platformOptions` picks web or Android.
 - `pubspec.yaml` overrides `path_provider_foundation` to 2.4.1: newer versions need Dart native assets (objective_c), which stops `flutter test` running. Web and Android don't use it.
 - Building the APK on this machine: the Windows user folder ("Amit's Laptop") has an apostrophe that breaks Java's temp paths. Build with `TEMP`/`TMP` and `-Djdk.net.unixdomain.tmpdir` pointed at a plain folder (e.g. `D:\gradle-tmp`), outside the command sandbox; `android/gradle.properties` already compiles Kotlin in-process. Output: `flutter build apk --release --split-per-abi` -> `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`.
+- `main()` creates a `[DEFAULT]` Firebase app (`createDefaultApp`, the login directory's project, used by nothing): Android's Firestore plugin throws `core/no-app` on every read without one, even for a named app. The web doesn't need it.
+- `android/build.gradle.kts` applies the Kotlin plugin for `wakelock_plus`, which assumes built-in Kotlin; drop it once `android.builtInKotlin` is on.
 - The release APK is still signed with the debug key - fine for installing directly, not for the Play Store or for updating installs signed with a different key.
 
 ## Trying changes locally

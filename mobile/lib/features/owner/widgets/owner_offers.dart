@@ -140,7 +140,7 @@ class OffersCard extends ConsumerWidget {
   }
 }
 
-void showOfferDialog(BuildContext context, AppData state, {Offer? existing}) => showDialog(
+void showOfferDialog(BuildContext context, AppData state, {Offer? existing}) => showAppDialog(
       context: context,
       builder: (_) => _OfferDialog(state: state, existing: existing),
     );
@@ -278,10 +278,11 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
             onDeleted: () => setState(() => _ids.remove(id)),
             deleteButtonTooltipMessage: 'Take out',
           ),
-        TextButton(
+        Builder(builder: (button) => TextButton(
           onPressed: () async {
             final picked = await showSearchablePicker<(String, String, String)>(
               context: context,
+              anchor: button,
               title: categories ? 'Choose a category' : 'Choose a service',
               items: [
                 for (final o in all)
@@ -293,7 +294,7 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
             if (picked != null && mounted) setState(() => _ids.add(picked.$1));
           },
           child: Text(categories ? '+ Add category' : '+ Add service'),
-        ),
+        )),
       ],
     );
   }

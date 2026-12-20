@@ -44,10 +44,12 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
     required String category,
     required String date,
     String? notes,
+    String method = 'CASH',
   }) async {
     final fs = _fs;
     if (fs == null) throw Exception('Not ready yet - try again in a moment');
 
+    final auth = ref.read(authControllerProvider);
     final createdFS = await fs.createExpense(FSExpense(
       id: '',
       title: title,
@@ -55,6 +57,9 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
       category: category,
       date: DateTime.parse(date),
       notes: notes,
+      method: method,
+      // Marks it as the desk's, which is what lets her daily closing read it.
+      branchId: auth.isReceptionist ? auth.branchId : null,
     ));
 
     // Re-read rather than patching a snapshot captured before the await, for
@@ -72,6 +77,23 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
     await fs.deleteExpense(id);
     final latest = state.value ?? const <Expense>[];
     state = AsyncData(latest.where((e) => e.id != id).toList());
+  }
+
+  /// Writes a deleted expense again as it was (Undo), under a new id.
+  Future<void> putBack(Expense e) async {
+    final fs = _fs;
+    if (fs == null) throw Exception('Not ready yet - try again in a moment');
+    final created = await fs.createExpense(FSExpense(
+      id: '',
+      title: e.title,
+      amount: e.amount,
+      category: e.category,
+      date: e.date ?? DateTime.now(),
+      notes: e.notes,
+      method: e.method,
+      branchId: e.branchId,
+    ));
+    state = AsyncData([expenseFromFS(created), ...?state.value]);
   }
 
   Future<void> refresh() async {

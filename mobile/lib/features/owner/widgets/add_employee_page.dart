@@ -6,6 +6,7 @@ import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/text_case.dart';
 import '../../../theme.dart';
+import '../../../widgets/app_dialog.dart';
 import '../../../widgets/app_select_field.dart';
 import '../../../widgets/ds.dart';
 
@@ -61,8 +62,28 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     ]) {
       c.dispose();
     }
+    for (final n in [_nameFocus, _emailFocus, _passwordFocus, _salaryFocus]) {
+      n.dispose();
+    }
     super.dispose();
   }
+
+  /// Add was tapped: from then on, what's wrong is said under its box.
+  bool _tried = false;
+  final _nameFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _salaryFocus = FocusNode();
+
+  String? get _nameError => _nameController.text.trim().isEmpty ? 'Enter their name.' : null;
+  String? get _emailError =>
+      _receptionist && _emailController.text.trim().isEmpty ? 'Enter the email they will sign in with.' : null;
+  String? get _passwordError =>
+      _receptionist && _passwordController.text.length < 8 ? 'Password must be at least 8 characters.' : null;
+  String? get _salaryError => !widget.frontDesk &&
+          double.tryParse(_salaryController.text.replaceAll(',', '').replaceAll('₹', '').trim()) == null
+      ? 'Enter their monthly base salary (0 if they are paid only commission).'
+      : null;
 
   Future<void> _submit() async {
     final name = _nameController.text.trim();
@@ -70,21 +91,17 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     final phone = _phoneController.text.trim();
     final password = _passwordController.text;
 
-    if (name.isEmpty) {
-      _warn('Enter their name.');
-      return;
-    }
-    if (_receptionist && email.isEmpty) {
-      _warn('Enter the email they will sign in with.');
-      return;
-    }
-    if (_receptionist && password.length < 8) {
-      _warn('Password must be at least 8 characters.');
-      return;
-    }
     final cleanSalary = _salaryController.text.replaceAll(',', '').replaceAll('₹', '').trim();
-    if (!widget.frontDesk && double.tryParse(cleanSalary) == null) {
-      _warn('Enter their monthly base salary (0 if they are paid only commission).');
+    final wrong = [
+      if (_nameError != null) _nameFocus,
+      if (_emailError != null) _emailFocus,
+      if (_passwordError != null) _passwordFocus,
+      if (_salaryError != null) _salaryFocus,
+    ];
+    if (wrong.isNotEmpty) {
+      setState(() => _tried = true);
+      // Scrolls the first one into view too.
+      wrong.first.requestFocus();
       return;
     }
 
@@ -93,6 +110,30 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     final cleanProd = _productCommController.text.replaceAll('%', '').trim();
     final serviceComm = double.tryParse(cleanSvc) ?? 10;
     final productComm = double.tryParse(cleanProd) ?? 5;
+
+    // Removing someone keeps their record, so adding them again means
+    // bringing that record back, not making a second one.
+    final known = staffWithPhone(ref.read(appDataProvider).valueOrNull?.employees ?? const [], phone);
+    if (known != null) {
+      if (known.active) {
+        _warn('${known.name} is already on the team with this number. To change their details, open them in Team.');
+      } else if (widget.frontDesk) {
+        _warn('${known.name} was removed from the team. Ask the owner to bring them back.');
+      } else if (_receptionist || known.role != 'EMPLOYEE') {
+        _warn('${known.name} was removed from the team. Bring them back from Team > Removed.');
+      } else {
+        await _bringBack(known, {
+          'active': true,
+          'name': name,
+          'phone': phone,
+          'branchId': _branchId,
+          'baseSalary': salary,
+          'serviceCommissionPct': serviceComm,
+          'productCommissionPct': productComm,
+        });
+      }
+      return;
+    }
 
     setState(() => _submitting = true);
     try {
@@ -124,7 +165,41 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      _warn(e.toString());
+      _warn(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _bringBack(EmployeeProfile known, Map<String, dynamic> details) async {
+    final yes = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Bring back ${known.name}?',
+        actions: AppDialogActions(
+          submitLabel: 'Bring back',
+          cancelLabel: 'Go back',
+          onSubmit: () => Navigator.pop(ctx, true),
+        ),
+        child: const Text(
+          'This number belongs to someone you removed from the team. They come back with the '
+          'name and pay you just typed, and keep their old bills and attendance.',
+          style: TextStyle(fontSize: 13.5, color: AppTheme.slateMedium, height: 1.4),
+        ),
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _submitting = true);
+    try {
+      await ref.read(appDataProvider.notifier).updateEmployee(known.id, details);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text('${details['name']} is back on the team.'), backgroundColor: AppTheme.accentGreen),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      _warn(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -151,8 +226,10 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isMobile ? double.infinity : 540),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.of(context).padding.bottom),
+        // The button stays in view; only the fields scroll.
+        child: Column(children: [
+          Expanded(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -163,6 +240,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                   children: [
                     _field(
                       controller: _nameController,
+                      focus: _nameFocus,
+                      error: _tried ? _nameError : null,
                       label: 'Name',
                       hint: 'Full name',
                       textCapitalization: TextCapitalization.words,
@@ -176,6 +255,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                     if (_receptionist) ...[
                       _field(
                         controller: _emailController,
+                        focus: _emailFocus,
+                        error: _tried ? _emailError : null,
                         label: 'Email',
                         hint: 'name@salon.com',
                         keyboardType: TextInputType.emailAddress,
@@ -183,6 +264,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       const SizedBox(height: 14),
                       _field(
                         controller: _passwordController,
+                        focus: _passwordFocus,
+                        error: _tried ? _passwordError : null,
                         label: 'Password',
                         hint: 'At least 8 characters',
                         obscure: _obscurePassword,
@@ -215,6 +298,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       const SizedBox(height: 14),
                       _field(
                         controller: _salaryController,
+                        focus: _salaryFocus,
+                        error: _tried ? _salaryError : null,
                         label: 'Base salary',
                         hint: '₹15,000',
                         keyboardType: TextInputType.number,
@@ -256,9 +341,14 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
+            ],
+          ),
+          )),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + MediaQuery.of(context).padding.bottom),
+            child: SizedBox(
                 height: 50,
+                width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _submitting ? null : _submit,
                   child: _submitting
@@ -270,9 +360,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       : const Text('Add to team'),
                 ),
               ),
-            ],
           ),
-        ),
+        ]),
       ),
     );
   }
@@ -374,7 +463,6 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       key: const Key('addEmployeeBranch'),
       label: 'Branch',
       sheetTitle: 'Select branch',
-      sheetSubtitle: 'Where this person works',
       showLabelAbove: true,
       fillColor: Colors.white,
       value: _branchId,
@@ -418,6 +506,8 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     bool obscure = false,
     Widget? suffix,
     Widget? helper,
+    FocusNode? focus,
+    String? error,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -434,12 +524,16 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
         TextField(
           inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst,
           controller: controller,
+          focusNode: focus,
+          onChanged: (_) => _tried ? setState(() {}) : null,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,
           obscureText: obscure,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
           decoration: InputDecoration(
             hintText: hint,
+            errorText: error,
+            errorMaxLines: 2,
             hintStyle: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
             suffixIcon: suffix,
             filled: true,

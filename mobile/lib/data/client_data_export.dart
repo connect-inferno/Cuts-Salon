@@ -31,7 +31,7 @@ List<List<Object?>> clientDataRows(
     ['Client since', day(c.createdAt)],
     ['Visits', c.visitCount],
     ['Total spent', money(c.totalSpent)],
-    ['Owes', money(c.outstandingBalance)],
+    ['Due', money(c.outstandingBalance)],
     ['WhatsApp messages', c.whatsappOptIn ? 'Agreed' : 'Not agreed'],
     ['WhatsApp agreement recorded', day(c.whatsappConsentAt)],
     [],

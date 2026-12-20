@@ -584,6 +584,14 @@ service cloud.firestore {
           )
         );
 
+      // The owner books leave ahead (or fills it in later), so a day off isn't
+      // held to datedNearNow. Never with clock times: this can't back-date a
+      // shift.
+      allow create: if isOwner()
+        && request.resource.data.status in ['LEAVE', 'UNPAID_LEAVE', 'WEEK_OFF']
+        && request.resource.data.date is timestamp
+        && !request.resource.data.keys().hasAny(['clockIn', 'clockOut']);
+
       // Staff may punch in once and punch out once, and touch nothing else.
       // Not their status (that is the owner's call), not the date, and not
       // confirmation.
@@ -678,10 +686,16 @@ service cloud.firestore {
     match /expenses/{expenseId} {
       allow read, write: if isOwner();
       // The front desk logs petty cash (tea, supplies) - create only, the
-      // shape FSExpense.toFirestore writes. She still can't read, edit or
-      // delete any expense.
+      // shape FSExpense.toFirestore writes. branchId marks an entry as her
+      // desk's: those she can read back, for the daily closing. The owner's
+      // own (rent, wages) carry none, so they stay out of her sight, and she
+      // can't edit or delete any.
+      allow read: if isReceptionist() && resource.data.branchId == myBranch();
       allow create: if isReceptionist()
-        && request.resource.data.keys().hasOnly(['title', 'amount', 'category', 'date', 'notes'])
+        && request.resource.data.keys().hasOnly(['title', 'amount', 'category', 'date', 'notes', 'method', 'branchId'])
+        && request.resource.data.get('method', 'CASH') in ['CASH', 'UPI']
+        // Absent from tills on the previous app.
+        && request.resource.data.get('branchId', myBranch()) == myBranch()
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.amount is number
         && request.resource.data.amount > 0 && request.resource.data.amount < 10000000;

@@ -13,6 +13,7 @@ import '../firebase/salon_auth.dart';
 import '../firebase/salon_firestore.dart';
 import 'app_data.dart';
 import 'attendance_qr.dart';
+import 'staff_leave.dart';
 import 'birthday.dart';
 import 'branch_menu.dart';
 import 'salary_provider.dart';
@@ -141,13 +142,26 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       final unseen = incoming.where((b) => !(b.cancelled ? cancelled : known).contains(b.id)).toList();
       if (unseen.isEmpty) return;
 
+      // A front desk bill counts in Home and Reports only once the owner's app
+      // has finished it. Otherwise that waited for the app to be reopened.
+      var settled = 0;
+      if (ref.read(authControllerProvider).isOwner) {
+        try {
+          settled = await _fs.settleReceptionBills();
+        } catch (e) {
+          debugPrint('[Stylux] could not settle front-desk bills yet: $e');
+        }
+      }
+
       // Items and payments live in subcollections, so a bill arriving this
       // way is incomplete until they are fetched.
       final hydrated = <Bill>[];
+      final earned = <CommissionRecord>[];
       for (final b in unseen) {
         final items = await _fs.listBillItems(b.id);
         final payments = await _fs.listPaymentsForBill(b.id);
         hydrated.add(billFromFS(b, items: items, payments: payments));
+        if (settled > 0) earned.addAll((await _fs.listCommissionsForBill(b.id)).map(commissionRecordFromFS));
       }
 
       // Re-read state rather than closing over `current`: the awaits above
@@ -166,12 +180,55 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0))),
         olderUnpaidBills: latest.olderUnpaidBills.where((b) => !gone.contains(b.id)).toList(),
         cancelledBills: [...nowCancelled, ...latest.cancelledBills],
+        commissions: [
+          ...earned.where((c) => c.status == 'PENDING' && !latest.commissions.any((x) => x.id == c.id)),
+          ...latest.commissions,
+        ],
       ));
+      // Their clients' visits, spent and due moved too.
+      await _reloadClients({for (final b in [...toAdd, ...nowCancelled]) b.customerId});
     }
 
     void onError(Object e) => debugPrint('[Stylux] new-bills listener failed, list stays static: $e');
     _live.add(_fs.watchBillsSince(from, branchId: _deskBranch).listen(onBills, onError: onError));
     _live.add(_fs.watchBillsChangedSince(from, branchId: _deskBranch).listen(onBills, onError: onError));
+    _live.add(_fs.watchPaidBillsSince(from).listen((ids) async {
+      for (final id in ids) {
+        try {
+          await _reloadPayments(id);
+        } catch (e) {
+          onError(e);
+        }
+      }
+    }, onError: onError));
+  }
+
+  /// Puts what has really been paid on a bill, and its client's totals, into
+  /// the loaded data. Read back rather than added on, so the device that took
+  /// the money and every other one can both run it without counting twice.
+  Future<void> _reloadPayments(String billId) async {
+    Bill? find() => [...?state.value?.bills, ...?state.value?.olderUnpaidBills].where((b) => b.id == billId).firstOrNull;
+    if (find() == null) return; // not loaded here, or another branch's
+    final later = paymentsByMethod(await _fs.listPaymentsForBill(billId));
+    final bill = find();
+    final latest = state.value;
+    if (bill == null || latest == null) return;
+    Bill settle(Bill b) => b.id == billId ? b.withLaterPayments(later) : b;
+    state = AsyncData(latest.copyWith(
+      bills: latest.bills.map(settle).toList(),
+      olderUnpaidBills: latest.olderUnpaidBills.map(settle).toList(),
+    ));
+    await _reloadClients({bill.customerId});
+  }
+
+  Future<void> _reloadClients(Set<String> ids) async {
+    final fresh = {
+      for (final c in await Future.wait(ids.map(_fs.getCustomer)))
+        if (c != null) c.id: customerFromFS(c),
+    };
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(customers: [for (final c in latest.customers) fresh[c.id] ?? c]));
   }
 
   /// Keeps the dashboard's today figures live off the rollup document.
@@ -193,14 +250,18 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       final newToday = (today['todaySales'] as num).toDouble();
       final shift = newToday - previous.todaySales;
       final sold = (today['todayPackageSold'] as num).toDouble();
+      final breakdown = today['todayPaymentBreakdown'] as Map<String, dynamic>;
       // A package sale moves the money with no bill, so sales alone won't do.
       if (shift == 0 &&
           (today['todayBillCount'] as int) == previous.todayBillCount &&
-          sold == previous.todayPackageSold) {
+          sold == previous.todayPackageSold &&
+          // A due collected moves only these two.
+          (today['todayOutstanding'] as num) == previous.todayOutstanding &&
+          (breakdown['CASH'] as num) + (breakdown['UPI'] as num) + (breakdown['CARD'] as num) ==
+              previous.todayCash + previous.todayUpi + previous.todayCard) {
         return;
       }
 
-      final breakdown = today['todayPaymentBreakdown'] as Map<String, dynamic>;
       state = AsyncData(current.copyWith(
         dashboard: DashboardSummary(
           todaySales: newToday,
@@ -1141,6 +1202,26 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
   }
 
+  /// Puts a service just removed back on the menu (Undo).
+  Future<void> restoreService(SalonService service) async {
+    _requireOwner();
+    await _fs.updateService(service.id, {'archived': false});
+    final latest = state.value;
+    if (latest != null && !latest.services.any((s) => s.id == service.id)) {
+      state = AsyncData(latest.copyWith(services: [...latest.services, service]));
+    }
+  }
+
+  /// Puts a product just removed back in the catalog (Undo).
+  Future<void> restoreInventoryItem(InventoryItem item) async {
+    _requireOwner();
+    await _fs.updateInventoryItem(item.id, {'archived': false});
+    final latest = state.value;
+    if (latest != null && !latest.inventory.any((i) => i.id == item.id)) {
+      state = AsyncData(latest.copyWith(inventory: [...latest.inventory, item]));
+    }
+  }
+
   /// Takes a product out of the catalog. Not a delete - see FSService.archived.
   Future<void> removeInventoryItem(String id) async {
     _requireOwner();
@@ -1616,7 +1697,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     if (bill.isFullyPaid) throw Exception('This bill is already fully paid');
     if (amount <= 0) throw Exception('Enter an amount greater than zero');
     if (amount - bill.amountDue > 0.009) {
-      throw Exception('Only ₹${bill.amountDue.toStringAsFixed(0)} is outstanding on this bill');
+      throw Exception('Only ₹${bill.amountDue.toStringAsFixed(0)} is due on this bill');
     }
 
     await _fs.recordPayment(
@@ -1627,66 +1708,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       note: note,
     );
 
-    final latest = state.value ?? current;
-    final applied = _round2(amount);
-    Bill settle(Bill b) => b.id != billId
-        ? b
-        : Bill(
-            id: b.id,
-            invoiceNumber: b.invoiceNumber,
-            customerId: b.customerId,
-            customerName: b.customerName,
-            branchId: b.branchId,
-            subTotal: b.subTotal,
-            discountAmount: b.discountAmount,
-            taxAmount: b.taxAmount,
-            finalAmount: b.finalAmount,
-            paymentMethod: b.paymentMethod,
-            amountPaid: _round2(b.amountPaid + applied),
-            laterPaymentsByMethod: {
-              ...b.laterPaymentsByMethod,
-              method: _round2((b.laterPaymentsByMethod[method] ?? 0) + applied),
-            },
-            status: b.status,
-            createdAt: b.createdAt,
-            items: b.items,
-            packageAmount: b.packageAmount,
-            packageDraws: b.packageDraws,
-            replacesInvoice: b.replacesInvoice,
-            editReason: b.editReason,
-          );
-    state = AsyncData(latest.copyWith(
-      bills: latest.bills.map(settle).toList(),
-      olderUnpaidBills: latest.olderUnpaidBills.map(settle).toList(),
-      customers: [
-        for (final c in latest.customers)
-          if (c.id != bill.customerId)
-            c
-          else
-            Customer(
-              id: c.id,
-              name: c.name,
-              phone: c.phone,
-              email: c.email,
-              gender: c.gender,
-              notes: c.notes,
-              isVip: c.isVip,
-              branchId: c.branchId,
-              createdAt: c.createdAt,
-              visitCount: c.visitCount,
-              totalSpent: c.totalSpent,
-              // Clamped: a correction could otherwise drive a client's
-              // balance below zero in the local snapshot.
-              outstandingBalance: _round2((c.outstandingBalance - applied).clamp(0, double.infinity)),
-              lastVisitAt: c.lastVisitAt,
-              archived: c.archived,
-              birthday: c.birthday,
-              whatsappOptIn: c.whatsappOptIn,
-              whatsappConsentAt: c.whatsappConsentAt,
-              whatsappConsentByName: c.whatsappConsentByName,
-            ),
-      ],
-    ));
+    // The money is saved by now, so a failed read back must not look like a
+    // failed payment - someone would collect it again.
+    try {
+      await _reloadPayments(billId);
+    } catch (_) {
+      await refresh();
+    }
   }
 
   // --- Expenses ---
@@ -1833,6 +1861,9 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         a.date!.year == day.year &&
         a.date!.month == day.month &&
         a.date!.day == day.day);
+    if (isOffStatus(status) && existing.any((a) => a.clockIn != null)) {
+      throw Exception('They clocked in that day, so it can\'t be marked as leave');
+    }
     // Whoever is marking is whoever is vouching. Only an owner reaches this
     // - the rules refuse it from anyone else - so the uid is the confirmer.
     final auth = ref.read(authControllerProvider);
@@ -1845,6 +1876,46 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       existingClockOut: existing.isEmpty ? null : existing.first.clockOut,
     );
     _patchAttendance(recordFS);
+  }
+
+  /// Leave for every day from [from] to [to], or '' to take it off again.
+  Future<void> setLeave({required String employeeId, required DateTime from, required DateTime to, required String status}) async {
+    _requireOwner();
+    if (status.isNotEmpty && !isOffStatus(status)) throw Exception('Choose the kind of leave');
+    final current = state.value;
+    if (current?.employeeById(employeeId) == null) throw Exception('Employee not found');
+    final days = daysBetween(from, to);
+    if (days.isEmpty || days.length > 92) throw Exception('Choose up to 3 months at a time');
+    final worked = current!.attendance
+        .where((a) => a.employeeId == employeeId && a.clockIn != null && days.contains(a.date))
+        .firstOrNull;
+    if (worked != null) {
+      throw Exception('They clocked in on ${worked.date!.day}/${worked.date!.month}, so that day can\'t be leave');
+    }
+    final saved = await _fs.markAttendanceDays(
+      employeeId: employeeId,
+      days: days,
+      status: status,
+      confirmedBy: ref.read(authControllerProvider).userId!,
+    );
+    saved.forEach(_patchAttendance);
+  }
+
+  Future<void> addHoliday(DateTime day, String name) async {
+    final all = state.value?.settings?.holidays ?? const <SalonHoliday>[];
+    final key = ymd(day);
+    if (all.any((h) => h.date == key)) throw Exception('That day is already a holiday');
+    await _saveHolidays([...all, SalonHoliday(key, name.trim())]);
+  }
+
+  Future<void> removeHoliday(SalonHoliday holiday) => _saveHolidays([
+        for (final h in state.value?.settings?.holidays ?? const <SalonHoliday>[])
+          if (h.date != holiday.date) h,
+      ]);
+
+  Future<void> _saveHolidays(List<SalonHoliday> all) {
+    all.sort((a, b) => a.date.compareTo(b.date));
+    return updateSettings({'holidays': [for (final h in all) h.toMap()]});
   }
 
   // --- Attendance history paging ---
@@ -1890,7 +1961,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final latest = state.value;
     if (latest == null) return 0;
     final known = {for (final a in latest.attendance) a.id};
-    final added = page.where((r) => !known.contains(r.id)).map(attendanceFromFS).toList();
+    final added = page.where((r) => r.status.isNotEmpty && !known.contains(r.id)).map(attendanceFromFS).toList();
     state = AsyncData(latest.copyWith(attendance: [...latest.attendance, ...added]));
     return added.length;
   }
@@ -1920,7 +1991,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     if (current == null) return;
     final updated = attendanceFromFS(recordFS);
     final withoutOld = current.attendance.where((a) => a.id != updated.id);
-    state = AsyncData(current.copyWith(attendance: [updated, ...withoutOld]));
+    state = AsyncData(current.copyWith(attendance: [if (updated.status.isNotEmpty) updated, ...withoutOld]));
   }
 
   // --- WhatsApp ---

@@ -15,7 +15,11 @@ String attendanceStatusLabel(String status) {
     case 'ABSENT':
       return 'Absent';
     case 'LEAVE':
-      return 'Leave';
+      return 'Paid leave';
+    case 'UNPAID_LEAVE':
+      return 'Unpaid leave';
+    case 'WEEK_OFF':
+      return 'Week off';
     default:
       return status;
   }

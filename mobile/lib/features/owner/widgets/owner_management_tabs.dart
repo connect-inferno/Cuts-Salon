@@ -32,8 +32,9 @@ class OwnerBranchTab extends StatelessWidget {
     final addressController = TextEditingController();
     final phoneController = TextEditingController();
     bool submitting = false;
+    bool tried = false;
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -41,11 +42,11 @@ class OwnerBranchTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *', error: tried && nameController.text.trim().isEmpty ? 'Enter a name for the branch' : null), onChanged: (_) => setDialogState(() {})),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address (optional)')),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number (optional)', hint: 'e.g. 98201 45678')),
             ],
           ),
           actions: AppDialogActions(
@@ -54,9 +55,7 @@ class OwnerBranchTab extends StatelessWidget {
             onSubmit: () async {
               final name = nameController.text.trim();
               if (name.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Branch name is required.'), backgroundColor: AppTheme.accentRed),
-                );
+                setDialogState(() => tried = true);
                 return;
               }
               setDialogState(() => submitting = true);
@@ -93,7 +92,8 @@ class OwnerBranchTab extends StatelessWidget {
     bool active = branch.active;
 
     bool submitting = false;
-    showDialog(
+    bool tried = false;
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -101,16 +101,15 @@ class OwnerBranchTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Branch name *', error: tried && nameController.text.trim().isEmpty ? 'Enter a name for the branch' : null), onChanged: (_) => setDialogState(() {})),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: addressController, decoration: appDialogFieldDecoration(label: 'Address (optional)')),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number (optional)', hint: 'e.g. 98201 45678')),
               const SizedBox(height: 12),
               AppSelectField<String?>(
                 label: 'Branch manager',
                 sheetTitle: 'Branch manager',
-                sheetSubtitle: branch.name,
                 icon: PhosphorIconsRegular.userGear,
                 value: managerId,
                 options: [
@@ -150,9 +149,7 @@ class OwnerBranchTab extends StatelessWidget {
             onSubmit: () async {
               final name = nameController.text.trim();
               if (name.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Branch name is required.'), backgroundColor: AppTheme.accentRed),
-                );
+                setDialogState(() => tried = true);
                 return;
               }
               setDialogState(() => submitting = true);

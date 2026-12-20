@@ -255,7 +255,7 @@ class PaymentMethodReport extends StatelessWidget {
                       // Outstanding is not a payment method, so it is kept
                       // out of the bar and the shares above - it is money
                       // that has not come in by any route yet.
-                      '${formatCurrency(mix.outstanding)} still outstanding on these bills',
+                      '${formatCurrency(mix.outstanding)} due on these bills',
                       maxLines: 2,
                       style: const TextStyle(
                         fontSize: 12,

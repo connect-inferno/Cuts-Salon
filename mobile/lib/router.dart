@@ -8,6 +8,7 @@ import 'features/legal/legal_pages.dart';
 import 'features/owner/owner_dashboard.dart';
 import 'features/employee/employee_dashboard.dart';
 import 'features/splash/splash_screen.dart';
+import 'widgets/hiding_bars.dart';
 import 'widgets/app_page_route.dart';
 import 'widgets/desktop_menu.dart';
 import 'widgets/pull_to_refresh.dart';
@@ -38,7 +39,7 @@ Future<T?> pushAppRoute<T>(BuildContext context, Widget page, {String? menuLabel
   final beside = PageBesideMenu(
     label: menuLabelOf(context) ?? menuLabel,
     // Pull down to refresh on every page, under its header.
-    child: PullToRefresh(edgeOffset: 72, child: page),
+    child: HidingBars(child: PullToRefresh(edgeOffset: 72, child: page)),
   );
   final id = _openedPages.length;
   _openedPages[id] = beside;

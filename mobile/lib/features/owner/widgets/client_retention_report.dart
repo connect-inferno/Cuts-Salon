@@ -1,30 +1,27 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/models.dart';
 import '../../../data/money.dart';
 import '../../../theme.dart';
 import '../../../widgets/ds.dart';
-import '../../../widgets/open_link.dart';
-import 'owner_customers_employees_tab.dart' show daysSinceVisit;
+import '../../../widgets/whatsapp_send.dart';
+import 'owner_customers_employees_tab.dart' show daysSinceVisit, kFollowUpDays;
 
 /// How long since a client was last in, in the three follow-up groups the
 /// owner works through on the Clients report:
 ///
-/// * green  - 30 to 44 days: due for their next visit, a friendly reminder;
+/// * green  - 21 to 44 days: due back, a friendly reminder;
 /// * yellow - 45 to 59 days: slipping away, ask when they'd like to come in;
 /// * red    - 60 days or more: at risk of being lost, a personal call.
 ///
-/// Under 30 days is [active] and needs nothing. These are the usual salon
-/// "lapsed client" bands (most hair services are rebooked within 4-6
-/// weeks). They are separate from the 21-day dot in the client list, which
-/// is the short haircut-cycle nudge the automatic WhatsApp reminder also
-/// uses; this report is the longer win-back view.
+/// Under 21 days is [active] and needs nothing. One scale everywhere: the bell,
+/// the client list and Reports always count the same people.
 enum RecencyBand { active, green, yellow, red }
 
-const int kRecencyGreenDays = 30;
+// The same day the bell and the client list call them due back.
+const int kRecencyGreenDays = kFollowUpDays;
 const int kRecencyYellowDays = 45;
 const int kRecencyRedDays = 60;
 
@@ -53,11 +50,11 @@ class RecencyBandInfo {
 
   static RecencyBandInfo of(RecencyBand band) => switch (band) {
         RecencyBand.active => const RecencyBandInfo(
-            'Active', 'Under 30 days', 'Visited recently - nothing to do.',
+            'Active', 'Under $kRecencyGreenDays days', 'Visited recently - nothing to do.',
             AppTheme.slateLight, AppTheme.bgSurface),
         RecencyBand.green => const RecencyBandInfo(
-            'Due for a visit', '30-44 days',
-            'About a month since they came in. A friendly reminder usually brings them back.',
+            'Due back', '$kRecencyGreenDays-44 days',
+            'Three weeks or more since they came in. A friendly reminder usually brings them back.',
             // Navy, not green: a client who hasn't been back isn't good news,
             // and the client list uses the same scale.
             AppTheme.primaryBlue, AppTheme.primaryLight),
@@ -80,8 +77,8 @@ String winBackMessage(RecencyBand band, Customer c, String? salonName) {
   const ask = 'When would you like to come in next? Reply here and we will book a time that suits you.';
   return switch (band) {
     RecencyBand.red => 'Hi $first, we miss you at $salon! It has been a while since your last visit. $ask',
-    RecencyBand.yellow => "Hi $first, we haven't seen you at $salon for a few weeks. $ask",
-    _ => 'Hi $first, it has been about a month since your last visit to $salon. $ask',
+    RecencyBand.yellow => "Hi $first, we haven't seen you at $salon for over a month. $ask",
+    _ => 'Hi $first, it has been a few weeks since your last visit to $salon. $ask',
   };
 }
 
@@ -748,63 +745,14 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _roundAction(
-            icon: PhosphorIconsRegular.whatsappLogo,
-            tooltip: 'Message on WhatsApp',
-            onTap: () => _message(band, c),
-          ),
-          const SizedBox(width: 6),
-          _roundAction(
-            icon: PhosphorIconsRegular.phone,
-            tooltip: 'Call',
-            onTap: () => _call(c),
-          ),
+          CallButton(phone: c.phone),
+          // Opens the chat with the message written; they press send themselves.
+          WhatsAppButton(phone: c.phone, text: () => winBackMessage(band, c, widget.salonName)),
         ],
       ),
     );
   }
 
-  Widget _roundAction({required IconData icon, required String tooltip, required VoidCallback onTap}) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: AppTheme.primaryLight,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Icon(icon, size: 18, color: AppTheme.primaryBlue),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Opens a WhatsApp chat with the message already written; the person
-  /// reads it and presses send themselves.
-  void _message(RecencyBand band, Customer c) {
-    final number = whatsappNumber(c.phone);
-    final text = Uri.encodeComponent(winBackMessage(band, c, widget.salonName));
-    if (number == null || !openLink('https://wa.me/$number?text=$text')) {
-      _failed('${c.phone} does not look like a WhatsApp number.');
-    }
-  }
-
-  void _call(Customer c) {
-    final number = c.phone.replaceAll(RegExp(r'[^\d+]'), '');
-    if (number.isEmpty || !openLink('tel:$number')) {
-      _failed('Could not start a call to ${c.phone}.');
-    }
-  }
-
-  void _failed(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppTheme.accentRed, behavior: SnackBarBehavior.floating),
-    );
-  }
 }
 
 /// A ring split into the four groups, with how many to contact in the

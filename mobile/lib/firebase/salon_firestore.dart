@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import '../data/staff_leave.dart';
 import '../data/staff_advance.dart';
 import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -1502,6 +1503,7 @@ class SalonFirestore {
     return ClientPackage(
       id: doc.id,
       customerId: d['customerId'] as String? ?? '',
+      branchId: d['branchId'] as String? ?? '',
       paidAmount: _double(d['paidAmount']),
       creditValue: _double(d['creditValue']),
       balance: _double(d['balance']),
@@ -1574,6 +1576,7 @@ class SalonFirestore {
     return ClientPackage(
       id: ref.id,
       customerId: customerId,
+      branchId: branchId,
       paidAmount: plan.pay,
       creditValue: plan.worth,
       balance: plan.worth,
@@ -1903,7 +1906,7 @@ class SalonFirestore {
       final due = _round2(bill.finalAmount - alreadyPaid);
       if (due <= 0) throw Exception('This bill is already fully paid');
       if (amount - due > 0.009) {
-        throw Exception('Only ₹${due.toStringAsFixed(0)} is outstanding on this bill');
+        throw Exception('Only ₹${due.toStringAsFixed(0)} is due on this bill');
       }
 
       final applied = _round2(amount);
@@ -2035,15 +2038,15 @@ class SalonFirestore {
   String attendanceDocId(String employeeId, DateTime date) =>
       '${employeeId}_${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
-  /// Today's record for each of [employeeIds], null when they haven't
-  /// punched. One get each: the front desk may fetch her branch's records by
+  /// [day]'s record (today's by default) for each of [employeeIds], null
+  /// when there is none. One get each: the front desk may fetch her branch's records by
   /// id but never list attendance.
   /// shortcut: a night shift that started yesterday reads as not in yet;
   /// also fetch yesterday's doc if the salon runs night shifts.
-  Future<Map<String, FSAttendanceRecord?>> todayAttendanceFor(List<String> employeeIds) async {
-    final now = DateTime.now();
+  Future<Map<String, FSAttendanceRecord?>> attendanceOn(List<String> employeeIds, [DateTime? day]) async {
+    final on = day ?? DateTime.now();
     final snaps = await Future.wait(
-        employeeIds.map((id) => db.collection('attendanceRecords').doc(attendanceDocId(id, now)).get()));
+        employeeIds.map((id) => db.collection('attendanceRecords').doc(attendanceDocId(id, on)).get()));
     return {
       for (var i = 0; i < employeeIds.length; i++)
         employeeIds[i]: snaps[i].exists ? FSAttendanceRecord.fromFirestore(snaps[i]) : null,
@@ -2191,6 +2194,36 @@ class SalonFirestore {
       confirmed: true,
       confirmedBy: confirmedBy,
     );
+  }
+
+  /// Marks [days] with [status] for one person, all or nothing - leave for
+  /// a range, or '' to take it off again. Merges, like [markAttendance].
+  Future<List<FSAttendanceRecord>> markAttendanceDays({
+    required String employeeId,
+    required List<DateTime> days,
+    required String status,
+    required String confirmedBy,
+  }) async {
+    final batch = db.batch();
+    final out = <FSAttendanceRecord>[];
+    for (final day in days) {
+      final ref = db.collection('attendanceRecords').doc(attendanceDocId(employeeId, day));
+      batch.set(
+          ref,
+          {
+            'employeeId': employeeId,
+            'date': Timestamp.fromDate(day),
+            'status': status,
+            'confirmed': true,
+            'confirmedBy': confirmedBy,
+            'confirmedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true));
+      out.add(FSAttendanceRecord(
+          id: ref.id, employeeId: employeeId, date: day, status: status, confirmed: true, confirmedBy: confirmedBy));
+    }
+    await batch.commit();
+    return out;
   }
 
   /// The most attendance records sign-in loads - a cap only; sign-in asks
@@ -2346,12 +2379,11 @@ class SalonFirestore {
           .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(periodStart))
           .where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(periodEnd))
           .get();
-      final commissionEarned = _round2(pendingSnap.docs.map(FSCommissionRecord.fromFirestore).fold(0.0, (s, c) => s + c.amount));
 
       final lateSnap = await db
           .collection('attendanceRecords')
           .where('employeeId', isEqualTo: employee.id)
-          .where('status', isEqualTo: 'LATE')
+          .where('status', whereIn: ['LATE', kUnpaidLeave])
           .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(periodStart))
           .where('date', isLessThanOrEqualTo: Timestamp.fromDate(periodEnd))
           .get();
@@ -2360,32 +2392,45 @@ class SalonFirestore {
       // "rollup drifted, wage came out wrong" failure this design exists to
       // avoid. Filtered here rather than in the query: the LATE documents
       // are already fetched, so this costs nothing and needs no new index.
-      final confirmedLate = lateSnap.docs.where((d) => d.data()['confirmed'] == true).length;
-      final deductions = _round2(confirmedLate * settings.lateAttendancePenalty);
+      final docked = lateSnap.docs.map(FSAttendanceRecord.fromFirestore).where((a) => a.confirmed).toList();
+      final confirmedLate = docked.where((a) => a.status == 'LATE').length;
+      // fromFirestore reads a leave day they came in on as PRESENT, so a
+      // day worked is never cut.
+      final unpaidDays = docked.where((a) => a.status == kUnpaidLeave).length;
+      final deductions = _round2(confirmedLate * settings.lateAttendancePenalty +
+          unpaidLeaveCut(employee.baseSalary, unpaidDays, year: year, month: month));
 
-      final totalPaid = _round2(employee.baseSalary + commissionEarned - deductions);
-      final record = FSSalaryRecord(
-        id: recordId,
-        employeeId: employee.id,
-        month: month,
-        year: year,
-        baseSalary: employee.baseSalary,
-        commissionEarned: commissionEarned,
-        deductions: deductions,
-        totalPaid: totalPaid,
-        status: 'DRAFT',
-      );
-
-      await db.runTransaction((tx) async {
+      final record = await db.runTransaction((tx) async {
         // READS before WRITES, same ordering constraint as createBill().
+        final slipRef = db.collection('salaryRecords').doc(recordId);
+        final draft = await tx.get(slipRef);
+        if (draft.data()?['status'] == 'PAID') return FSSalaryRecord.fromFirestore(draft);
         final freshPending = <DocumentSnapshot<Map<String, dynamic>>>[];
         for (final d in pendingSnap.docs) {
-          freshPending.add(await tx.get(d.reference));
+          final fresh = await tx.get(d.reference);
+          if (fresh.data()?['status'] == 'PENDING') freshPending.add(fresh);
         }
-        tx.set(db.collection('salaryRecords').doc(recordId), record.toFirestore());
+        // Updating a draft: the commission already on it was settled then, so
+        // it is no longer pending. Keep it and add what has come in since.
+        final commissionEarned = _round2(freshPending
+            .map(FSCommissionRecord.fromFirestore)
+            .fold((draft.data()?['commissionEarned'] as num? ?? 0).toDouble(), (s, c) => s + c.amount));
+        final record = FSSalaryRecord(
+          id: recordId,
+          employeeId: employee.id,
+          month: month,
+          year: year,
+          baseSalary: employee.baseSalary,
+          commissionEarned: commissionEarned,
+          deductions: deductions,
+          totalPaid: _round2(employee.baseSalary + commissionEarned - deductions),
+          status: 'DRAFT',
+        );
+        tx.set(slipRef, record.toFirestore());
         for (final d in freshPending) {
-          if (d.exists) tx.update(d.reference, {'status': 'PAID'});
+          tx.update(d.reference, {'status': 'PAID'});
         }
+        return record;
       });
 
       results.add(record);
@@ -2606,6 +2651,43 @@ class SalonFirestore {
         .map((snap) => snap.docs.map(FSBill.fromFirestore).toList());
   }
 
+  /// Ids of the bills that were paid something from now on, on any device.
+  Stream<Set<String>> watchPaidBillsSince(DateTime from) => db
+      .collectionGroup('payments')
+      .where('receivedAt', isGreaterThan: Timestamp.fromDate(from))
+      .snapshots()
+      .map((snap) => {for (final c in snap.docChanges) FSPayment.fromFirestore(c.doc).billId});
+
+  // Daily closing: one day's money, live. Each is a range or an equality on
+  // single fields, so none needs a composite index.
+
+  Stream<List<FSPayment>> watchPaymentsOn(DateTime day) => db
+      .collectionGroup('payments')
+      .where('receivedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(day))
+      .where('receivedAt', isLessThan: Timestamp.fromDate(DateTime(day.year, day.month, day.day + 1)))
+      .snapshots()
+      .map((s) => s.docs.map(FSPayment.fromFirestore).toList());
+
+  Stream<List<ClientPackage>> watchPackagesSoldOn(DateTime day) => db
+      .collection('clientPackages')
+      .where('soldAt', isGreaterThanOrEqualTo: Timestamp.fromDate(day))
+      .where('soldAt', isLessThan: Timestamp.fromDate(DateTime(day.year, day.month, day.day + 1)))
+      .snapshots()
+      .map((s) => s.docs.map(clientPackageFromDoc).toList());
+
+  /// An expense's date is its day at midnight. The front desk must pass her
+  /// branch: the rules let her read only the desk's own entries.
+  Stream<List<FSExpense>> watchExpensesOn(DateTime day, {String? branchId}) {
+    Query<Map<String, dynamic>> q = db.collection('expenses').where('date', isEqualTo: Timestamp.fromDate(day));
+    if (branchId != null) q = q.where('branchId', isEqualTo: branchId);
+    return q.snapshots().map((s) => s.docs.map(FSExpense.fromFirestore).toList());
+  }
+
+  Future<FSCustomer?> getCustomer(String id) async {
+    final doc = await db.collection('customers').doc(id).get();
+    return doc.exists ? FSCustomer.fromFirestore(doc) : null;
+  }
+
   /// Bills cancelled or corrected on any device from now on, live.
   Stream<List<FSBill>> watchBillsChangedSince(DateTime from, {String? branchId}) => _billsIn(branchId)
       .where('changedAt', isGreaterThan: Timestamp.fromDate(from))
@@ -2747,6 +2829,11 @@ class SalonFirestore {
     }
   }
 
+  Future<List<FSCommissionRecord>> listCommissionsForBill(String billId) async {
+    final snap = await db.collection('commissionRecords').where('billId', isEqualTo: billId).get();
+    return snap.docs.map(FSCommissionRecord.fromFirestore).toList();
+  }
+
   Future<void> markCommissionPaid(String id) async {
     final ref = db.collection('commissionRecords').doc(id);
     if (!(await ref.get()).exists) throw Exception('Commission record not found');
@@ -2841,10 +2928,12 @@ class SalonFirestore {
       (await db.collection('monthlyStats').doc('_meta').get()).data() ?? const {};
 
   /// Day rollups from [from] on (the last-30-days chart): at most ~30 reads.
-  Future<Map<String, Map<String, dynamic>>> listDailyStatsSince(DateTime from) async {
+  Future<Map<String, Map<String, dynamic>>> listDailyStatsSince(DateTime from, {DateTime? before}) async {
     final snap = await db
         .collection('dailyStats')
-        .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
+        .where('date',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(from),
+            isLessThan: before == null ? null : Timestamp.fromDate(before))
         .get();
     return {for (final d in snap.docs) d.id: d.data()};
   }
@@ -2925,6 +3014,8 @@ class SalonFirestore {
       category: expense.category,
       date: expense.date,
       notes: expense.notes,
+      method: expense.method,
+      branchId: expense.branchId,
     );
   }
 

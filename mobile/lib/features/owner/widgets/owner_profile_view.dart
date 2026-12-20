@@ -169,7 +169,7 @@ class OwnerProfileView extends ConsumerWidget {
     final phoneCtl = TextEditingController(text: me.phone);
     String? error;
     var saving = false;
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {

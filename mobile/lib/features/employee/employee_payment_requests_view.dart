@@ -72,7 +72,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
           ),
           SizedBox(height: 4),
           Text(
-            'When you collect an unpaid balance, the request you send your '
+            'When you collect a due, the request you send your '
             'owner appears here with their decision.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.textMuted),

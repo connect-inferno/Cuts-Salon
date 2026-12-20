@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateUtils;
 
 import '../data/app_data.dart';
 import '../data/client_package.dart';
@@ -74,7 +75,12 @@ Branch branchFromFS(FSBranch b, {required int employeeCount, required int custom
 // hasn't moved yet still carries it, so this stays as a backstop. Coercing to 0 matches
 // EmployeeProfile.fromJson's own handling of the REST backend sending null
 // for a hidden pay field.
-EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay, bool forOwner = false}) => EmployeeProfile(
+//
+// The saved branchName goes stale when a branch is renamed, so [branchNames]
+// (id -> today's name) wins.
+EmployeeProfile employeeFromFS(FSEmployee e,
+        {required bool canSeePay, bool forOwner = false, Map<String, String> branchNames = const {}}) =>
+    EmployeeProfile(
       id: e.id,
       userId: e.userId,
       email: e.email,
@@ -86,7 +92,7 @@ EmployeeProfile employeeFromFS(FSEmployee e, {required bool canSeePay, bool forO
       serviceCommissionPct: canSeePay ? e.serviceCommissionPct : 0,
       productCommissionPct: canSeePay ? e.productCommissionPct : 0,
       branchId: e.branchId,
-      branchName: e.branchName,
+      branchName: branchNames[e.branchId] ?? e.branchName,
       role: e.role,
       payMissing: forOwner && e.role != 'OWNER' && !e.paySet,
     );
@@ -168,6 +174,11 @@ BillItem billItemFromFS(FSBillItem i) => BillItem(
       calculatedCommission: i.calculatedCommission,
     );
 
+Map<String, double> paymentsByMethod(List<FSPayment> payments) => {
+      for (final method in payments.map((p) => p.method).toSet())
+        method: _round2(payments.where((p) => p.method == method).fold(0.0, (sum, p) => sum + p.amount)),
+    };
+
 // status defaults to COMPLETED - FS bills have no status field since no
 // refund flow exists in either UI yet, matching Bill.fromJson's own
 // fallback for a missing status.
@@ -190,10 +201,7 @@ Bill billFromFS(FSBill b, {required List<FSBillItem> items, List<FSPayment> paym
       // What was taken at the counter plus every later settlement, folded
       // into one number so the UI never has to know the ledger exists.
       amountPaid: _round2(b.amountPaid + payments.fold(0.0, (sum, p) => sum + p.amount)),
-      laterPaymentsByMethod: {
-        for (final method in payments.map((p) => p.method).toSet())
-          method: _round2(payments.where((p) => p.method == method).fold(0.0, (sum, p) => sum + p.amount)),
-      },
+      laterPaymentsByMethod: paymentsByMethod(payments),
       status: b.cancelled ? kBillCancelled : 'COMPLETED',
       createdAt: b.createdAt,
       items: items.map(billItemFromFS).toList(),
@@ -215,6 +223,8 @@ Expense expenseFromFS(FSExpense e) => Expense(
       category: e.category,
       date: e.date,
       notes: e.notes,
+      method: e.method,
+      branchId: e.branchId,
     );
 
 SalesTarget salesTargetFromFS(FSSalesTarget t) => SalesTarget(
@@ -225,7 +235,10 @@ SalesTarget salesTargetFromFS(FSSalesTarget t) => SalesTarget(
       progressValue: t.progressValue,
       startDate: t.startDate,
       endDate: t.endDate,
-      status: t.status,
+      // Nothing closes a target in Firestore when its last day passes.
+      status: t.status == 'ACTIVE' && (t.endDate?.isBefore(DateUtils.dateOnly(DateTime.now())) ?? false)
+          ? 'FAILED'
+          : t.status,
     );
 
 SalaryRecord salaryRecordFromFS(FSSalaryRecord r) => SalaryRecord(
@@ -281,6 +294,7 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       packagePlans: s.packagePlans,
       offers: s.offers,
       vipSpendFrom: s.vipSpendFrom,
+      holidays: s.holidays,
     );
 
 // Assembles one AppData from Firestore, replicating every requester-based
@@ -451,7 +465,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     }
   }
 
-  final employees = employeesFS.map((e) => employeeFromFS(e, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner)).toList();
+  final employees = employeesFS.map((e) => employeeFromFS(e, branchNames: {for (final b in branchesFS) b.id: b.name}, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner)).toList();
 
   final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   final branches = branchesFS.map((b) {
@@ -496,7 +510,8 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     pendingPaymentRequestCount: pendingPaymentRequestsCounted,
     salesTargets: salesTargetsFS.map(salesTargetFromFS).toList(),
     commissions: commissionsFS.map(commissionRecordFromFS).toList(),
-    attendance: attendanceFS.map(attendanceFromFS).toList(),
+    // '' = leave the owner took off again: the same as no record.
+    attendance: attendanceFS.where((a) => a.status.isNotEmpty).map(attendanceFromFS).toList(),
     dashboard: dashboard,
     settings: settingsFromFS(settingsFS, whatsappReady: whatsappReady),
     clientPackages: clientPackages,

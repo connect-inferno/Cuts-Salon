@@ -66,10 +66,10 @@ void main() {
 
     expect(find.text('Ravi Kumar'), findsOneWidget);
 
-    // Dismissing with close does not trigger onChanged.
+    // Tapping outside the list does not trigger onChanged.
     await tester.tap(find.byKey(const Key('mgrField')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tapAt(const Offset(790, 590));
     await tester.pumpAndSettle();
     expect(calls, 0);
     expect(selected, 'e1');

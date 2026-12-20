@@ -74,6 +74,8 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(const MaterialApp(
           home: DsColumns(children: [SizedBox(height: 50), SizedBox(key: Key('b'), height: 50)])));
+      // The cards rise into place first.
+      await tester.pumpAndSettle();
       return tester.getTopLeft(find.byKey(const Key('b'))).dy;
     }
 

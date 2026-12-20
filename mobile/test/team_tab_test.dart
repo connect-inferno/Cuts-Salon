@@ -56,8 +56,8 @@ class _StubApp extends AppDataNotifier {
   }
 }
 
-Future<void> _pump(WidgetTester tester, {int staff = 2}) async {
-  tester.view.physicalSize = const Size(390, 844);
+Future<void> _pump(WidgetTester tester, {int staff = 2, double width = 390}) async {
+  tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
@@ -73,9 +73,15 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Not in yet'), findsOneWidget);
     expect(find.text('Late'), findsOneWidget);
-    // A late arrival is in: the chip and the header count them.
+    // A late arrival is in: the chip and the Attendance card count them.
     expect(find.text('In today'), findsOneWidget);
-    expect(find.textContaining('1 in today'), findsOneWidget);
+    expect(find.text('1 of 2 in today'), findsOneWidget);
+  });
+
+  testWidgets('fits the smallest phone', (tester) async {
+    await _pump(tester, width: 320);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Attendance'), findsOneWidget);
   });
 
   testWidgets('opens as a menu page, with a way back', (tester) async {
