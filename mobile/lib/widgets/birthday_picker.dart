@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'app_dialog.dart';
+import 'dropdown.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/birthday.dart';
@@ -53,12 +53,11 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     widget.onChanged(_month != null && _day != null ? birthdayKey(_month!, _day!) : null);
   }
 
-  Future<void> _pickDay(int maxDay) async {
+  Future<void> _pickDay(BuildContext field, int maxDay) async {
     FocusScope.of(context).unfocus();
     final picked = await _showBirthdayGridSheet<int>(
-      context: context,
+      field: field,
       title: 'Select day',
-      subtitle: _month == null ? 'Day of the month' : birthdayMonthNames[_month! - 1],
       columns: 7,
       aspectRatio: 1.15,
       selected: _day,
@@ -67,12 +66,11 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     if (picked != null) _set(day: picked);
   }
 
-  Future<void> _pickMonth() async {
+  Future<void> _pickMonth(BuildContext field) async {
     FocusScope.of(context).unfocus();
     final picked = await _showBirthdayGridSheet<int>(
-      context: context,
+      field: field,
       title: 'Select month',
-      subtitle: 'Birth month',
       columns: 3,
       aspectRatio: 2.25,
       selected: _month,
@@ -93,7 +91,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
             label: _day == null ? 'Day' : '$_day',
             hasValue: _day != null,
             icon: widget.compact ? null : PhosphorIconsRegular.cake,
-            onTap: () => _pickDay(maxDay),
+            onTap: (field) => _pickDay(field, maxDay),
           ),
         ),
         const SizedBox(width: 10),
@@ -121,7 +119,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
     required String label,
     required bool hasValue,
     IconData? icon,
-    required VoidCallback onTap,
+    required ValueChanged<BuildContext> onTap,
   }) {
     return Material(
       key: key,
@@ -131,8 +129,8 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
         side: const BorderSide(color: AppTheme.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
+      child: Builder(builder: (field) => InkWell(
+        onTap: () => onTap(field),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
@@ -158,22 +156,32 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 
   Future<T?> _showBirthdayGridSheet<T>({
-    required BuildContext context,
+    required BuildContext field,
     required String title,
-    required String subtitle,
     required int columns,
     required double aspectRatio,
     required T? selected,
     required List<({T value, String label})> items,
   }) {
-    return showDialog<T>(
-      context: context,
-      builder: (ctx) => AppDialog(title: title, subtitle: subtitle, child: GridView.builder(
+    return showDropdown<T>(
+      anchor: field,
+      title: title,
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 10),
+              child: Text(title, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+            ),
+            GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -209,7 +217,10 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
                     ),
                   );
                 },
-              )),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

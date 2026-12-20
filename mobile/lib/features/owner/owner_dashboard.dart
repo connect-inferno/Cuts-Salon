@@ -9,6 +9,7 @@ import '../../theme.dart';
 import '../../data/branch_menu.dart';
 import '../../data/app_data_provider.dart';
 import '../auth/auth_provider.dart';
+import '../closing/daily_closing_page.dart';
 import 'widgets/owner_dashboard_tab.dart';
 import 'widgets/owner_customers_employees_tab.dart';
 import 'widgets/owner_billing_inventory_expenses_tab.dart';
@@ -17,6 +18,7 @@ import 'widgets/owner_payment_requests_view.dart';
 import 'widgets/owner_profile_view.dart';
 import 'widgets/owner_whatsapp_page.dart';
 import 'widgets/owner_reports_page.dart';
+import '../../widgets/hiding_bars.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/desktop_menu.dart';
 import '../../widgets/app_page_header.dart' show AppPageAction;
@@ -27,6 +29,7 @@ import '../../widgets/branch_button.dart';
 import '../../data/models.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/pull_to_refresh.dart';
+import '../../widgets/whatsapp_send.dart';
 
 const double kOwnerMobileBreakpoint = 900;
 
@@ -67,6 +70,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   OwnerTab _activeTab = OwnerTab.dashboard;
   String? _preselectedCustomerId;
   Appointment? _billAppointment;
+  // What a shortcut asked Billing and Clients to open on; forgotten on
+  // leaving, so the bar's own buttons open them plain.
+  bool? _showHistory;
+  String _clientsFilter = 'All';
+  int _clientsOpened = 0;
   // null = the whole salon; set from Home's branch pill.
   String? _selectedBranchId;
 
@@ -95,7 +103,32 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
-    setState(() => _activeTab = tab);
+    setState(() {
+      _activeTab = tab;
+      if (tab != OwnerTab.billing) {
+        _billAppointment = null;
+        _preselectedCustomerId = null;
+        _showHistory = null;
+      }
+      if (tab != OwnerTab.clients && _clientsFilter != 'All') {
+        _clientsFilter = 'All';
+        _clientsOpened++;
+      }
+    });
+  }
+
+  /// Clients, showing just those the "due back" row counted.
+  void _openDueBack() {
+    setState(() {
+      _clientsFilter = 'Overdue';
+      _clientsOpened++;
+    });
+    _switchToTab(OwnerTab.clients);
+  }
+
+  void _openBilling({required bool history}) {
+    setState(() => _showHistory = history);
+    _switchToTab(OwnerTab.billing);
   }
 
   // ─── Drawer ───────────────────────────────────────────────────────────
@@ -156,13 +189,20 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   /// Products - retail stock - with "Add product" in its header. Opened from
   /// the drawer and from Home's low-stock row.
-  void _openProducts(BuildContext context) {
-    // The branch the page shows - always one, starting at the main branch -
-    // so its stock is what you see and update, and Add puts a product there.
-    final branches =
-        ref.read(appDataProvider).valueOrNull?.branches ?? const <Branch>[];
+  void _openProducts(BuildContext context, {bool lowFirst = false}) {
+    // The branch the page shows - always one - so its stock is what you see
+    // and update, and Add puts a product there. Starts at the main branch, or
+    // at one that's running low when the main one isn't (the menu's badge).
+    final data = ref.read(appDataProvider).valueOrNull;
+    final branches = data?.branches ?? const <Branch>[];
+    final main =
+        mainBranchId([for (final b in branches) (id: b.id, name: b.name)]);
+    bool low(String? id) =>
+        productsAt(data!.inventory, id).any((p) => p.isLowStock);
     final branch = ValueNotifier<String?>(
-      mainBranchId([for (final b in branches) (id: b.id, name: b.name)]),
+      branches.length < 2 || low(main)
+          ? main
+          : branches.where((b) => low(b.id)).firstOrNull?.id ?? main,
     );
     openAppSubPage(
       context,
@@ -182,7 +222,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         ),
       ],
       trailing: _branchPicker(branch, 'Show the products of', allowAll: false),
-      child: OwnerInventoryTab(products: true, branch: branch),
+      child: OwnerInventoryTab(products: true, branch: branch, lowFirst: lowFirst),
     );
   }
 
@@ -295,6 +335,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           title: 'Salon',
           items: [
             AppDrawerItem(
+              icon: PhosphorIconsRegular.coins,
+              label: 'Daily closing',
+              onTap: () => openDailyClosing(context),
+            ),
+            AppDrawerItem(
               icon: PhosphorIconsRegular.identificationBadge,
               label: 'Team',
               onTap: () => _openTeam(context),
@@ -353,7 +398,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                   ),
             ),
             AppDrawerItem(
-              icon: PhosphorIconsRegular.whatsappLogo,
+              icon: kWhatsAppIcon,
               label: 'WhatsApp',
               onTap:
                   () => go(
@@ -477,8 +522,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               (kind) => switch (kind) {
                 AttentionKind.payNotSet => _openTeam(context),
                 AttentionKind.dues => _openDues(context),
-                AttentionKind.lowStock => _openProducts(context),
-                AttentionKind.dueForVisit => _switchToTab(OwnerTab.clients),
+                AttentionKind.lowStock => _openProducts(context, lowFirst: true),
+                AttentionKind.dueForVisit => _openDueBack(),
               },
         ),
       ),
@@ -498,7 +543,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   void _openDues(BuildContext context) => openAppSubPage(
     context,
     title: 'Dues',
-    subtitle: 'What clients still owe, by client',
+    subtitle: 'Money due from clients',
     child: const DuesView(),
   );
 
@@ -527,11 +572,11 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       ),
       bodyBuilder: (ctx, drawerT, openMenu) {
         final pages = _buildPages(ctx, salonName, branches);
-        return Scaffold(
+        return HidingBars(page: _activeTab.index, child: Scaffold(
           backgroundColor: AppTheme.bgSurface,
           extendBody: isMobile,
           bottomNavigationBar: isMobile
-              ? _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu)
+              ? HidingBottomBar(child: _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu))
               : null,
           body: SafeArea(
             bottom: !isMobile,
@@ -557,7 +602,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                     ],
                   ),
           ),
-        );
+        ));
       },
     );
   }
@@ -570,7 +615,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     return [
       OwnerDashboardTab(
         key: const ValueKey('dashboard'),
-        onOpenBilling: () => _switchToTab(OwnerTab.billing),
+        onOpenBilling: () => _openBilling(history: false),
+        onOpenBills: () => _openBilling(history: true),
         // Attendance is a section of Team's settings, but it's also a daily
         // job, so Home keeps a one-tap route straight into it rather than
         // making the owner go Team -> gear -> Attendance every morning.
@@ -581,9 +627,9 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               subtitle: 'Today\'s clock-ins and shifts',
               child: const OwnerAttendanceTab(),
             ),
-        onOpenClients: () => _switchToTab(OwnerTab.clients),
+        onOpenDueBack: _openDueBack,
         onOpenServices: () => _openServices(context),
-        onOpenProducts: () => _openProducts(context),
+        onOpenProducts: () => _openProducts(context, lowFirst: true),
         onOpenTeam: () => _openTeam(context),
         onOpenDues: () => _openDues(context),
         onOpenReports:
@@ -621,10 +667,12 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         key: const ValueKey('billing'),
         preselectedCustomerId: _preselectedCustomerId,
         appointment: _billAppointment,
+        showHistory: _showHistory,
         onOpenNotifications: () => _openNotifications(context),
       ),
       OwnerCustomersTab(
-        key: const ValueKey('clients'),
+        key: ValueKey('clients-$_clientsOpened'),
+        initialFilter: _clientsFilter,
         onStartBill: _startBillFor,
         onOpenNotifications: () => _openNotifications(context),
       ),

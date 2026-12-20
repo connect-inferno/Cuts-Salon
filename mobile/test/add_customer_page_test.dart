@@ -161,11 +161,11 @@ void main() {
     expect(find.text('Name'), findsOneWidget);
     expect(find.text('Phone'), findsOneWidget);
     expect(find.text('+91'), findsOneWidget);
-    expect(find.text('Gender'), findsOneWidget);
+    expect(find.text('Gender (optional)'), findsOneWidget);
     expect(find.text('Female'), findsOneWidget);
     expect(find.text('Male'), findsOneWidget);
     expect(find.text('Other'), findsOneWidget);
-    expect(find.text('Birthday (day and month)'), findsOneWidget);
+    expect(find.text('Birthday, day and month (optional)'), findsOneWidget);
     expect(find.text('OK to send WhatsApp messages'), findsOneWidget);
     expect(find.text('Notes (optional)'), findsOneWidget);
     expect(find.text('Tell the client'), findsOneWidget);
@@ -216,7 +216,8 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save client'));
     await tester.pump();
 
-    expect(find.text('Please add the name and phone number.'), findsOneWidget);
+    expect(find.text("Enter the client's name"), findsOneWidget);
+    expect(find.text('Enter their mobile number'), findsOneWidget);
     expect(find.text('Name'), findsOneWidget);
   });
 
@@ -228,7 +229,8 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save client'));
     await tester.pump();
 
-    expect(find.text('Please add the phone number.'), findsOneWidget);
+    expect(find.text("Enter the client's name"), findsNothing);
+    expect(find.text('Enter their mobile number'), findsOneWidget);
   });
 
   testWidgets('whitespace is not accepted as a name', (tester) async {
@@ -240,7 +242,7 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save client'));
     await tester.pump();
 
-    expect(find.text('Please add the name.'), findsOneWidget);
+    expect(find.text("Enter the client's name"), findsOneWidget);
   });
 
   testWidgets('a new client is told what is kept, and can get it on WhatsApp', (tester) async {

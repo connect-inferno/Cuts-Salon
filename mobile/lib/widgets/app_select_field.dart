@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'app_dialog.dart';
+import 'dropdown.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../theme.dart';
 
-/// Option item displayed inside [showAppChoiceSheet] and [AppSelectField].
+/// Option item displayed inside [showAppChoices] and [AppSelectField].
 class AppChoiceOption<T> {
   final T value;
   final String label;
@@ -13,6 +13,9 @@ class AppChoiceOption<T> {
   final Color? iconColor;
   final Color? iconBackground;
 
+  /// Red: takes something away.
+  final bool danger;
+
   const AppChoiceOption({
     required this.value,
     required this.label,
@@ -20,45 +23,39 @@ class AppChoiceOption<T> {
     this.icon,
     this.iconColor,
     this.iconBackground,
+    this.danger = false,
   });
 }
 
-/// Opens a pop-up list to pick one choice from.
+/// A short list to pick one thing from, dropped down from [anchor] - a menu
+/// button or a field.
 ///
 /// Returns a record wrapping the chosen value so nullable `T` choices (e.g.
-/// `null` for "Unassigned") remain distinguishable from dismissing the sheet.
-Future<({T value})?> showAppChoiceSheet<T>({
-  required BuildContext context,
+/// `null` for "Unassigned") remain distinguishable from dismissing the list.
+Future<({T value})?> showAppChoices<T>({
+  required BuildContext anchor,
   required String title,
-  String? subtitle,
   required List<AppChoiceOption<T>> options,
   T? selected,
-}) {
-  return showDialog<({T value})>(
-    context: context,
-    builder: (ctx) => AppDialog(
+}) =>
+    showDropdown<({T value})>(
+      anchor: anchor,
       title: title,
-      subtitle: subtitle,
-      fills: true,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final (i, opt) in options.indexed) ...[
-                        if (i > 0) const SizedBox(height: 6),
-                        _ChoiceRow<T>(
-                          option: opt,
-                          isSelected: opt.value == selected,
-                          onTap: () => Navigator.pop(ctx, (value: opt.value)),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-    ),
-  );
-}
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final opt in options)
+              _ChoiceRow<T>(
+                option: opt,
+                isSelected: opt.value == selected,
+                onTap: () => Navigator.pop(ctx, (value: opt.value)),
+              ),
+          ],
+        ),
+      ),
+    );
 
 class _ChoiceRow<T> extends StatelessWidget {
   final AppChoiceOption<T> option;
@@ -73,23 +70,18 @@ class _ChoiceRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isSelected ? AppTheme.primaryLight.withValues(alpha: 0.75) : Colors.white;
-    final border = isSelected ? AppTheme.primarySoft : AppTheme.borderSubtle;
     final iconBg = option.iconBackground ??
         (isSelected ? AppTheme.primaryBlue.withValues(alpha: 0.12) : const Color(0xFFF3F4F6));
     final iconFg = option.iconColor ?? (isSelected ? AppTheme.primaryBlue : AppTheme.slateMedium);
 
     return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: border),
-      ),
+      color: isSelected ? AppTheme.primaryLight : Colors.white,
+      borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           child: Row(
             children: [
               if (option.icon != null) ...[
@@ -116,14 +108,14 @@ class _ChoiceRow<T> extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        color: AppTheme.slateDark,
+                        color: option.danger ? AppTheme.accentRed : AppTheme.slateDark,
                       ),
                     ),
                     if (option.subtitle != null && option.subtitle!.isNotEmpty) ...[
                       const SizedBox(height: 1),
                       Text(
                         option.subtitle!,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                       ),
@@ -143,13 +135,12 @@ class _ChoiceRow<T> extends StatelessWidget {
   }
 }
 
-/// Tappable field control that opens [showAppChoiceSheet] instead of a generic
+/// Tappable field control that opens [showAppChoices] instead of a generic
 /// Material dropdown popup menu.
 class AppSelectField<T> extends StatelessWidget {
   final String? label;
   final String hint;
   final String sheetTitle;
-  final String? sheetSubtitle;
   final T? value;
   final List<AppChoiceOption<T>> options;
   final ValueChanged<T> onChanged;
@@ -162,7 +153,6 @@ class AppSelectField<T> extends StatelessWidget {
     this.label,
     this.hint = 'Select',
     required this.sheetTitle,
-    this.sheetSubtitle,
     required this.value,
     required this.options,
     required this.onChanged,
@@ -191,10 +181,9 @@ class AppSelectField<T> extends StatelessWidget {
       child: InkWell(
         onTap: () async {
           FocusScope.of(context).unfocus();
-          final picked = await showAppChoiceSheet<T>(
-            context: context,
+          final picked = await showAppChoices<T>(
+            anchor: context,
             title: sheetTitle,
-            subtitle: sheetSubtitle,
             options: options,
             selected: value,
           );

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/birthday.dart';
@@ -80,7 +79,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
             if (withDays.isNotEmpty && todayList.isEmpty && weekList.isEmpty && monthList.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('No birthdays in the next 30 days.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                child: Text('No birthdays in the next 30 days. Ask clients when you bill them, and add it on their page.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
               ),
             if (missing.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -95,7 +94,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         child: Row(
                           children: [
-                            _neutralAvatar(missing[i].name),
+                            DsAvatar(missing[i].name, size: 40),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -142,18 +141,6 @@ class OwnerBirthdaysPage extends ConsumerWidget {
     );
   }
 
-  static Widget _neutralAvatar(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
-    return Container(
-      width: 40,
-      height: 40,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(color: Color(0xFFF1F2F4), shape: BoxShape.circle),
-      child: Text(initials, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-    );
-  }
-
   static Widget _heading(String title, int count) => Padding(
         padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
         child: Row(
@@ -178,7 +165,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(11)),
-            child: Icon(PhosphorIconsRegular.whatsappLogo, size: 19, color: color),
+            child: Icon(kWhatsAppIcon, size: 19, color: color),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -231,7 +218,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(
           children: [
-            _neutralAvatar(cust.name),
+            DsAvatar(cust.name, size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -255,17 +242,10 @@ class OwnerBirthdaysPage extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             if (days == 0)
-              ElevatedButton(
-                onPressed: () => _sendWish(context, ref, cust),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                ),
-                child: const Text('Wish on WhatsApp'),
+              WhatsAppButton(
+                phone: cust.phone,
+                label: 'Wish',
+                text: () => birthdayText(name: cust.name, salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName),
               )
             else
               Column(
@@ -288,10 +268,4 @@ class OwnerBirthdaysPage extends ConsumerWidget {
       ),
     );
   }
-
-  void _sendWish(BuildContext context, WidgetRef ref, Customer cust) => sendWhatsApp(
-        ScaffoldMessenger.of(context),
-        cust.phone,
-        birthdayText(name: cust.name, salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName),
-      );
 }

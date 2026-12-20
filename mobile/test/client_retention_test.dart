@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/owner/widgets/client_retention_report.dart';
+import 'package:mobile/features/owner/widgets/owner_customers_employees_tab.dart' show FollowUp, followUpFor;
 
 final _now = DateTime(2026, 10, 1, 12);
 
@@ -104,18 +105,25 @@ void main() {
   });
 
   group('follow-up groups', () {
-    test('green from 30 days, yellow from 45, red from 60', () {
+    test('green from 21 days, yellow from 45, red from 60', () {
       RecencyBand? band(int daysAgo) =>
           recencyBandFor(_client(visits: 2, lastVisitDaysAgo: daysAgo), _now);
 
       expect(band(0), RecencyBand.active);
-      expect(band(29), RecencyBand.active);
-      expect(band(30), RecencyBand.green);
+      expect(band(20), RecencyBand.active);
+      expect(band(21), RecencyBand.green);
       expect(band(44), RecencyBand.green);
       expect(band(45), RecencyBand.yellow);
       expect(band(59), RecencyBand.yellow);
       expect(band(60), RecencyBand.red);
       expect(band(400), RecencyBand.red);
+    });
+
+    test('Reports, the bell and the client list agree on who is due back', () {
+      for (var days = 0; days <= 90; days++) {
+        final c = _client(visits: 2, lastVisitDaysAgo: days);
+        expect(recencyBandFor(c, _now) != RecencyBand.active, followUpFor(c, _now) == FollowUp.overdue, reason: '$days days');
+      }
     });
 
     test('a client never billed is in no group', () {

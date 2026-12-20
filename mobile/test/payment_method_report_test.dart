@@ -203,7 +203,7 @@ void main() {
       ]);
 
       expect(
-        find.textContaining('still outstanding'),
+        find.textContaining('due on these bills'),
         findsOneWidget,
       );
     });

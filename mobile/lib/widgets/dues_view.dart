@@ -4,6 +4,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/app_data_provider.dart';
 import '../data/client_search.dart';
+import '../data/fuzzy_search.dart';
 import '../data/models.dart';
 import '../data/payment_requests_provider.dart';
 import '../data/text_case.dart';
@@ -113,7 +114,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
     final grandTotal = allDues.fold(0.0, (sum, d) => sum + d.total);
 
     final q = _searchController.text.trim().toLowerCase();
-    final dues = q.isEmpty ? allDues : allDues.where((d) => customerMatchesQuery(d.customer, q)).toList();
+    final dues = forgivingSearch(allDues, q, (d) => [d.customer.name], exact: (d) => customerMatchesQuery(d.customer, q));
 
     return SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -123,7 +124,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
           children: [
             if (grandTotal > 0) ...[
               Text(
-                '${_rupees(grandTotal)} to collect from ${allDues.length} client${allDues.length == 1 ? '' : 's'}',
+                '${_rupees(grandTotal)} due from ${allDues.length} client${allDues.length == 1 ? '' : 's'}',
                 style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium),
               ),
               const SizedBox(height: 14),
@@ -189,7 +190,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
         children: [
           Icon(PhosphorIconsRegular.checkCircle, size: 34, color: AppTheme.accentGreen),
           SizedBox(height: 10),
-          Text('Nobody owes anything', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+          Text('No dues', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           SizedBox(height: 4),
           Text('Bills paid with "Pay later" show up here.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ],
@@ -206,7 +207,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
           SizedBox(height: 10),
           Text('No client matches that search', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           SizedBox(height: 4),
-          Text('Only clients with an unpaid balance appear here.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+          Text('Only clients with dues appear here.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ],
       ),
     );
@@ -260,27 +261,29 @@ class _DuesViewState extends ConsumerState<DuesView> {
                       ],
                     ),
                   ),
-                  if (!widget.requestOnly && whatsappNumberOk(due.customer.phone))
-                    IconButton(
+                  if (!widget.requestOnly)
+                    WhatsAppButton(
+                      phone: due.customer.phone,
                       tooltip: 'Remind on WhatsApp',
-                      icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 20, color: AppTheme.primaryBlue),
-                      onPressed: () => sendWhatsApp(
-                        ScaffoldMessenger.of(context),
-                        due.customer.phone,
-                        dueReminderText(
-                          name: due.customer.name,
-                          amount: due.total,
-                          salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName,
-                        ),
+                      text: () => dueReminderText(
+                        name: due.customer.name,
+                        amount: due.total,
+                        salon: ref.read(appDataProvider).valueOrNull?.settings?.salonName,
                       ),
                     ),
-                  Text(
-                    _rupees(due.total),
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: dueAmber,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  const SizedBox(width: 4),
+                  // One width, so the WhatsApp buttons line up down the list.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 62),
+                    child: Text(
+                      _rupees(due.total),
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: dueAmber,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -346,7 +349,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
   }
 
   void _showCollectSheet(BuildContext context, WidgetRef ref, Bill bill, {required bool requestOnly}) {
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (ctx) => _CollectDueSheet(
         bill: bill,
@@ -470,7 +473,7 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
           ScaffoldMessenger.of(widget.parentContext).showSnackBar(
             SnackBar(
               content: Text(remaining > 0.009
-                  ? '${_rupees(amount)} recorded. ${_rupees(remaining)} still outstanding.'
+                  ? '${_rupees(amount)} recorded. ${_rupees(remaining)} still due.'
                   : '${_rupees(amount)} recorded. ${bill.invoiceNumber} is fully paid.'),
               backgroundColor: AppTheme.accentGreen,
             ),

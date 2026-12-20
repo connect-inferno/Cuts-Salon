@@ -277,5 +277,24 @@ void main() {
       expect(pnl[1].payroll, 400);
       expect(pnl[1].payrollEstimated, isTrue);
     });
+
+    test('one slip of two: the other stylist\'s commission still counts', () {
+      EmployeeProfile person(String id) => EmployeeProfile(
+            id: id, userId: id, email: '', name: id, phone: '', roleTitle: '', active: true,
+            baseSalary: 10000, serviceCommissionPct: 10, productCommissionPct: 0, branchId: 'b');
+      final p = computePnl(
+        months: [DateTime(2026, 12, 1)],
+        rollups: {
+          '2026-12': RollupStats.fromDoc({'sales': 24000, 'commission': 1700, 'byStaff': {'e1': 700, 'e2': 23300}}),
+        },
+        expenses: const [],
+        salaries: [
+          SalaryRecord(id: 's', employeeId: 'e1', month: 12, year: 2026, baseSalary: 10000, commissionEarned: 70, deductions: 0, totalPaid: 10070, status: 'DRAFT'),
+        ],
+        employees: [person('e1'), person('e2')],
+      ).single;
+      expect(p.payroll, 10070 + 1630);
+      expect(p.payrollEstimated, isTrue);
+    });
   });
 }

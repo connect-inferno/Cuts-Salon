@@ -96,7 +96,7 @@ class AccountAndLegalCard extends ConsumerWidget {
 /// swaps the route GoRouter owns underneath; a page pushed on top of it
 /// (this profile is one) would stay, showing an account no longer signed in.
 void _confirmLogout(BuildContext context, WidgetRef ref) {
-  showDialog(
+  showAppDialog(
     context: context,
     builder: (ctx) => AppDialog(
       title: 'Log out?',
@@ -136,7 +136,7 @@ void showChangePasswordDialog(BuildContext context, WidgetRef ref) {
   bool submitting = false;
   String? error;
 
-  showDialog(
+  showAppDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
@@ -238,7 +238,7 @@ void confirmSendMyResetEmail(BuildContext context, WidgetRef ref) {
     return;
   }
   bool sending = false;
-  showDialog(
+  showAppDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(

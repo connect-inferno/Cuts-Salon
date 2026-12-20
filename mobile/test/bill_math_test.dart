@@ -6,6 +6,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/data/bill_math.dart';
+import 'package:mobile/data/models.dart';
 
 void main() {
   test('the Instyle test bill comes out whole: 1300 - 10% + 18% GST = 1381', () {
@@ -24,6 +25,15 @@ void main() {
     expect(t.tax, 211);
     expect(t.total, 1385);
     expect(t.subTotal - t.discount + t.tax, t.total);
+  });
+
+  test('a split bill shows what is really still due, however often it is synced', () {
+    final bill = Bill(
+      id: 'b', invoiceNumber: 'INV-0053', customerId: 'c', branchId: 'x', subTotal: 480, discountAmount: 48,
+      taxAmount: 0, finalAmount: 432, paymentMethod: 'CASH', amountPaid: 200, status: 'COMPLETED', items: const []);
+    final synced = bill.withLaterPayments({'UPI': 100}).withLaterPayments({'UPI': 100});
+    expect(synced.amountDue, 132);
+    expect(synced.collectedByMethod, {'CASH': 200, 'UPI': 100});
   });
 
   test('no GST and no discount leaves the subtotal untouched', () {

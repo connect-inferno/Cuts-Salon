@@ -16,7 +16,7 @@ class InsightsData {
   /// 'YYYY-MM' -> that month's totals, for the last 12 months.
   final Map<String, RollupStats> months;
 
-  /// 'YYYY-MM-DD' -> that day's totals, for the last 30 days.
+  /// 'YYYY-MM-DD' -> that day's totals, for the last 31 days (so all of this month).
   final Map<String, RollupStats> days;
 
   /// When live rollups started (the earliest `liveSince`), or null if no
@@ -65,7 +65,7 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
   Future<InsightsData> _load(SalonFirestore fs, {bool fresh = false}) async {
     final now = DateTime.now();
     final from = DateTime(now.year, now.month - 11, 1);
-    final dayFrom = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 29));
+    final dayFrom = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 30));
 
     // Finished months come from the device's cache when this device last
     // read them after they ended (monthCachePlan). Day totals are always
@@ -147,6 +147,15 @@ class InsightsNotifier extends AutoDisposeAsyncNotifier<InsightsData> {
     state = await AsyncValue.guard(() => _load(fs));
   }
 }
+
+/// One finished month's day docs added up: what was collected by each method is
+/// only kept per day. Read when Reports steps back to that month.
+final pastMonthDaysProvider = FutureProvider.autoDispose.family<RollupStats, DateTime>((ref, month) async {
+  final app = SalonAuth.currentApp(ref.watch(authControllerProvider).salonId ?? '');
+  if (app == null) return RollupStats.empty;
+  final docs = await SalonFirestore(app).listDailyStatsSince(month, before: DateTime(month.year, month.month + 1, 1));
+  return RollupStats.sum(docs.values.map(RollupStats.fromDoc));
+});
 
 final insightsProvider =
     AsyncNotifierProvider.autoDispose<InsightsNotifier, InsightsData>(InsightsNotifier.new);

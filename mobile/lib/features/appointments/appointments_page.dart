@@ -10,12 +10,14 @@ import '../../data/branch_menu.dart';
 import '../../data/client_search.dart';
 import '../../data/models.dart';
 import '../../data/service_menu.dart';
+import '../../data/staff_leave.dart';
 import '../../data/text_case.dart';
 import '../../data/whatsapp_messages.dart';
 import '../../router.dart' show pushAppRoute;
 import '../../theme.dart';
 import '../../widgets/add_customer_page.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/app_page_header.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
@@ -49,16 +51,12 @@ String _allStaff(AppData? s, Appointment a) =>
     {a.employeeId, ...a.serviceIds.map(a.staffFor)}.map((id) => _staffName(s, id)).join(', ');
 
 /// Reminds the client of a booking, or asks after them once it's late.
-void _whatsAppBooking(ScaffoldMessengerState messenger, AppData? s, Customer client, Appointment a) {
+String _bookingMessage(AppData? s, Customer client, Appointment a) {
   final now = DateTime.now();
   final salon = s?.settings?.salonName;
-  sendWhatsApp(
-    messenger,
-    client.phone,
-    isLate(a, now)
-        ? lateBookingText(name: client.name, startAt: a.startAt, now: now, salon: salon)
-        : bookingText(name: client.name, startAt: a.startAt, services: a.serviceNames, now: now, salon: salon),
-  );
+  return isLate(a, now)
+      ? lateBookingText(name: client.name, startAt: a.startAt, now: now, salon: salon)
+      : bookingText(name: client.name, startAt: a.startAt, services: a.serviceNames, now: now, salon: salon);
 }
 
 String? _branchName(AppData s, String id) => s.branches.where((b) => b.id == id).firstOrNull?.name;
@@ -118,9 +116,11 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
     final upcoming = upcomingAppointments(all, DateTime.now()).length;
     final dayList = appointmentsOn(all, _day);
 
-    final calendar = DsCard(
+    // On a phone one week, so the day's bookings are in view; the month opens.
+    Widget calendar({required bool weekOnly}) => DsCard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: MonthCalendar(
+        weekOnly: weekOnly,
         selected: _day,
         marked: bookedDays(all),
         onSelect: (d) => setState(() => _day = d),
@@ -156,12 +156,10 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
             ],
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: LayoutBuilder(builder: (context, c) {
+            child: LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth >= 900;
               return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 80 + LiquidNavBar.barInset),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + LiquidNavBar.barInset),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: wide ? 1440 : 560),
@@ -169,7 +167,7 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox(width: 380, child: calendar),
+                              SizedBox(width: 380, child: calendar(weekOnly: false)),
                               const SizedBox(width: 24),
                               Expanded(flex: 3, child: day),
                               // The calendar shows one day; this is what's next on any day.
@@ -188,31 +186,12 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [calendar, const SizedBox(height: 20), day],
+                            children: [calendar(weekOnly: true), const SizedBox(height: 16), day],
                           ),
                   ),
                 ),
               );
-            })),
-                // "+ Book", floating above the nav bar as the design has it.
-                Positioned(
-                  right: 16,
-                  bottom: LiquidNavBar.barInset + 4,
-                  child: ElevatedButton.icon(
-                    key: const Key('bookAppointment'),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 3,
-                    ),
-                    onPressed: () => openAppointmentForm(context, day: _day),
-                    icon: const Icon(PhosphorIconsBold.plus, size: 16),
-                    label: const Text('Book'),
-                  ),
-                ),
-              ],
-            ),
+            }),
           ),
         ],
       ),
@@ -246,12 +225,27 @@ class _DayList extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Text(
+          child: Row(children: [Expanded(child: Text(
             '${isToday ? 'Today, ' : '${_weekdayNames[day.weekday - 1]}, '}${day.day} ${_monthNames[day.month - 1]}'
-            '${appointments.isEmpty ? '' : ' · ${appointments.length} booking${appointments.length == 1 ? '' : 's'}'}'
+            '${appointments.isEmpty ? '' : '\n${appointments.length} booking${appointments.length == 1 ? '' : 's'}'}'
             '${booked > 0 && booked < appointments.length ? ' ($booked to come)' : ''}',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: -0.2),
+          )),
+          const SizedBox(width: 10),
+          // In the line, not floating: it used to cover a booking's Call and WhatsApp.
+          ElevatedButton.icon(
+            key: const Key('bookAppointment'),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              elevation: 0,
+            ),
+            onPressed: onBook,
+            icon: const Icon(PhosphorIconsBold.plus, size: 15),
+            label: const Text('Book'),
           ),
+          ]),
         ),
         if (loading)
           const DsCard(child: Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))))
@@ -268,12 +262,9 @@ class _DayList extends ConsumerWidget {
                 const Icon(PhosphorIconsRegular.calendarBlank, size: 26, color: AppTheme.textMuted),
                 const SizedBox(height: 8),
                 const Text('Nothing booked for this day', style: TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
-                const SizedBox(height: 10),
-                TextButton.icon(
-                  onPressed: onBook,
-                  icon: const Icon(PhosphorIconsBold.plus, size: 15),
-                  label: const Text('Book for this day'),
-                ),
+                const SizedBox(height: 4),
+                const Text('Tap Book to add one. You can send it to the client on WhatsApp.',
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
               ],
             ),
           )
@@ -321,8 +312,16 @@ class MonthCalendar extends StatefulWidget {
   final DateTime selected;
   final Set<DateTime> marked;
   final ValueChanged<DateTime> onSelect;
+  /// Starts as the selected day's week; tapping the month's name opens it.
+  final bool weekOnly;
 
-  const MonthCalendar({super.key, required this.selected, required this.marked, required this.onSelect});
+  const MonthCalendar({
+    super.key,
+    required this.selected,
+    required this.marked,
+    required this.onSelect,
+    this.weekOnly = false,
+  });
 
   @override
   State<MonthCalendar> createState() => _MonthCalendarState();
@@ -331,7 +330,21 @@ class MonthCalendar extends StatefulWidget {
 class _MonthCalendarState extends State<MonthCalendar> {
   late DateTime _month = DateTime(widget.selected.year, widget.selected.month);
 
-  void _shift(int by) => setState(() => _month = DateTime(_month.year, _month.month + by));
+  bool _open = false;
+
+  bool get _week => widget.weekOnly && !_open;
+
+  @override
+  void didUpdateWidget(MonthCalendar old) {
+    super.didUpdateWidget(old);
+    if (widget.selected != old.selected) _month = DateTime(widget.selected.year, widget.selected.month);
+  }
+
+  void _shift(int by) {
+    final s = widget.selected;
+    if (_week) return widget.onSelect(DateTime(s.year, s.month, s.day + 7 * by));
+    setState(() => _month = DateTime(_month.year, _month.month + by));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +352,17 @@ class _MonthCalendarState extends State<MonthCalendar> {
     final offset = _month.weekday - 1; // blanks before the 1st (Monday = 0)
     final days = DateTime(_month.year, _month.month + 1, 0).day;
     final weeks = ((offset + days) / 7).ceil();
-    final onThisMonth = _month.year == today.year && _month.month == today.month;
+    final s = widget.selected;
+    final monday = DateTime(s.year, s.month, s.day - s.weekday + 1);
+    final showsToday = _week
+        ? !today.isBefore(monday) && today.isBefore(DateTime(monday.year, monday.month, monday.day + 7))
+        : _month.year == today.year && _month.month == today.month;
+    final title = Text(
+      '${_monthNames[_month.month - 1]} ${_month.year}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+    );
 
     return Column(
       children: [
@@ -347,12 +370,32 @@ class _MonthCalendarState extends State<MonthCalendar> {
           children: [
             const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                '${_monthNames[_month.month - 1]} ${_month.year}',
-                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-              ),
+              child: !widget.weekOnly
+                  ? title
+                  : Tooltip(
+                      message: _open ? 'Show one week' : 'Show the whole month',
+                      child: InkWell(
+                        key: const Key('calendarToggle'),
+                        onTap: () => setState(() {
+                          _open = !_open;
+                          _month = DateTime(s.year, s.month);
+                        }),
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          height: 44,
+                          child: Row(
+                            children: [
+                              Flexible(child: title),
+                              const SizedBox(width: 6),
+                              Icon(_open ? PhosphorIconsBold.caretUp : PhosphorIconsBold.caretDown,
+                                  size: 13, color: AppTheme.slateMedium),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
             ),
-            if (!onThisMonth)
+            if (!showsToday)
               TextButton(
                 onPressed: () {
                   setState(() => _month = DateTime(today.year, today.month));
@@ -361,12 +404,12 @@ class _MonthCalendarState extends State<MonthCalendar> {
                 child: const Text('Today'),
               ),
             IconButton(
-              tooltip: 'Previous month',
+              tooltip: _week ? 'Previous week' : 'Previous month',
               onPressed: () => _shift(-1),
               icon: const Icon(PhosphorIconsBold.caretLeft, size: 16, color: AppTheme.slateMedium),
             ),
             IconButton(
-              tooltip: 'Next month',
+              tooltip: _week ? 'Next week' : 'Next month',
               onPressed: () => _shift(1),
               icon: const Icon(PhosphorIconsBold.caretRight, size: 16, color: AppTheme.slateMedium),
             ),
@@ -384,20 +427,39 @@ class _MonthCalendarState extends State<MonthCalendar> {
           ],
         ),
         const SizedBox(height: 4),
-        for (var w = 0; w < weeks; w++)
-          Row(
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: Column(
             children: [
-              for (var c = 0; c < 7; c++)
-                Expanded(child: _cell(w * 7 + c - offset + 1, days, today)),
+              if (_week)
+                Row(
+                  children: [
+                    for (var c = 0; c < 7; c++)
+                      Expanded(child: _cell(DateTime(monday.year, monday.month, monday.day + c), today)),
+                  ],
+                )
+              else
+                for (var w = 0; w < weeks; w++)
+                  Row(
+                    children: [
+                      for (var c = 0; c < 7; c++)
+                        Expanded(child: _monthCell(w * 7 + c - offset + 1, days, today)),
+                    ],
+                  ),
             ],
           ),
+        ),
       ],
     );
   }
 
-  Widget _cell(int n, int days, DateTime today) {
-    if (n < 1 || n > days) return const SizedBox(height: 44);
-    final date = DateTime(_month.year, _month.month, n);
+  Widget _monthCell(int n, int days, DateTime today) =>
+      n < 1 || n > days ? const SizedBox(height: 44) : _cell(DateTime(_month.year, _month.month, n), today);
+
+  Widget _cell(DateTime date, DateTime today) {
+    final n = date.day;
     final selected = date == widget.selected;
     final isToday = date == today;
     final marked = widget.marked.contains(date);
@@ -412,7 +474,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$n ${_monthNames[_month.month - 1]}${marked ? ', has appointments' : ''}',
+      label: '$n ${_monthNames[date.month - 1]}${marked ? ', has appointments' : ''}',
       child: InkWell(
         onTap: () => widget.onSelect(date),
         customBorder: const CircleBorder(),
@@ -568,20 +630,8 @@ class AppointmentRow extends ConsumerWidget {
             ],
             if (contact) ...[
               const SizedBox(width: 4),
-              IconButton(
-                tooltip: 'Call ${client.name}',
-                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                padding: EdgeInsets.zero,
-                icon: const Icon(PhosphorIconsRegular.phone, size: 20, color: AppTheme.primaryBlue),
-                onPressed: () => callNumber(ScaffoldMessenger.of(context), client.phone),
-              ),
-              IconButton(
-                tooltip: 'WhatsApp ${client.name}',
-                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                padding: EdgeInsets.zero,
-                icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 20, color: AppTheme.primaryBlue),
-                onPressed: () => _whatsAppBooking(ScaffoldMessenger.of(context), s, client, a),
-              ),
+              CallButton(phone: client.phone, tooltip: 'Call ${client.name}'),
+              WhatsAppButton(phone: client.phone, tooltip: 'WhatsApp ${client.name}', text: () => _bookingMessage(s, client, a)),
             ],
             if (!inCard && showChevron) ...[
               const SizedBox(width: 4),
@@ -598,7 +648,7 @@ class AppointmentRow extends ConsumerWidget {
 /// The booking's details and what can be done with it: start the bill, edit,
 /// mark done, or cancel (asks first).
 void showAppointmentSheet(BuildContext context, Appointment a, {required void Function(Appointment) onStartBill}) {
-  showDialog<void>(
+  showAppDialog<void>(
     context: context,
     builder: (sheet) => Consumer(builder: (sheet, ref, _) {
       final s = ref.watch(appDataProvider).valueOrNull;
@@ -613,7 +663,7 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
 
       Future<void> setStatus(String status, String done) async {
         try {
-          await saveAppointment(ref, live.withStatus(status));
+          await saveAppointment(ref.read, live.withStatus(status));
           if (sheet.mounted) Navigator.pop(sheet);
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done), backgroundColor: AppTheme.accentGreen));
@@ -648,15 +698,11 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    tooltip: 'Call',
-                    icon: const Icon(PhosphorIconsRegular.phone, size: 22, color: Colors.white),
-                    onPressed: () => callNumber(ScaffoldMessenger.of(sheet), client.phone),
-                  ),
-                  IconButton(
+                  CallButton(phone: client.phone),
+                  WhatsAppButton(
+                    phone: client.phone,
                     tooltip: 'Send booking on WhatsApp',
-                    icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 22, color: Colors.white),
-                    onPressed: () => _whatsAppBooking(ScaffoldMessenger.of(sheet), s, client, live),
+                    text: () => _bookingMessage(s, client, live),
                   ),
                 ],
               )
@@ -712,8 +758,19 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
                 ),
                 const SizedBox(height: 6),
                 TextButton(
-                  onPressed: () => _confirmCancel(sheet, () => setStatus(kAppointmentCancelled, 'Booking cancelled.'),
-                      client?.name ?? 'this client'),
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final container = ProviderScope.containerOf(context);
+                    try {
+                      await saveAppointment(ref.read, live.withStatus(kAppointmentCancelled));
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppTheme.accentRed));
+                      return;
+                    }
+                    if (sheet.mounted) Navigator.pop(sheet);
+                    showUndo(messenger, 'Booking for ${client?.name ?? 'this client'} cancelled.',
+                        () => saveAppointment(container.read, live.withStatus(kAppointmentBooked)));
+                  },
                   style: TextButton.styleFrom(foregroundColor: AppTheme.accentRed, minimumSize: const Size.fromHeight(44)),
                   child: const Text('Cancel booking'),
                 ),
@@ -730,39 +787,11 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
   );
 }
 
-void _confirmCancel(BuildContext context, Future<void> Function() cancel, String name) {
-  var submitting = false;
-  showDialog<void>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialogState) => AppDialog(
-        title: 'Cancel this booking?',
-        subtitle: "$name's appointment stays in the book, marked cancelled.",
-        child: const Text(
-          'If they change their mind, open it and tap Book it again.',
-          style: TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
-        ),
-        actions: AppDialogActions(
-          cancelLabel: 'Keep it',
-          submitLabel: 'Cancel booking',
-          submitColor: AppTheme.accentRed,
-          submitting: submitting,
-          onSubmit: () async {
-            setDialogState(() => submitting = true);
-            Navigator.pop(ctx);
-            await cancel();
-          },
-        ),
-      ),
-    ),
-  );
-}
-
 // ─── Book / edit ──────────────────────────────────────────────────────────
 
 /// Opens the booking form: new (on [day]) or [editing] an existing booking.
 Future<void> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) =>
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       builder: (_) => AppDialog(
         title: editing == null ? 'Book appointment' : 'Edit appointment',
@@ -842,9 +871,10 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
     ];
   }
 
-  Future<void> _pickClient(AppData s) async {
+  Future<void> _pickClient(BuildContext field, AppData s) async {
     final c = await showSearchablePicker<Customer>(
       context: context,
+      anchor: field,
       title: 'Choose a client',
       items: s.customers,
       labelOf: (c) => c.name,
@@ -863,16 +893,17 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
   }
 
   /// One service done by someone else. Picking the main stylist undoes it.
-  Future<void> _pickServiceStaff(AppData s, String serviceId, String name) async {
-    final e = await _chooseStaff(s, 'Who will do $name?');
+  Future<void> _pickServiceStaff(BuildContext button, AppData s, String serviceId, String name) async {
+    final e = await _chooseStaff(button, s, 'Who will do $name?');
     if (e == null) return;
     setState(() => e.id == _employeeId ? _serviceStaff.remove(serviceId) : _serviceStaff[serviceId] = e.id);
   }
 
-  Future<EmployeeProfile?> _chooseStaff(AppData s, String title) {
+  Future<EmployeeProfile?> _chooseStaff(BuildContext button, AppData s, String title) {
     final multi = s.branches.length > 1;
     return showSearchablePicker<EmployeeProfile>(
       context: context,
+      anchor: button,
       title: title,
       items: _staff(s),
       labelOf: (e) => e.name,
@@ -944,7 +975,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
     }
     setState(() => _saving = true);
     try {
-      await saveAppointment(ref, a);
+      await saveAppointment(ref.read, a);
       if (!mounted) return;
       Navigator.pop(context);
       final client = _client(s, a.customerId);
@@ -1014,12 +1045,12 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _label('Client'),
-                _field(
+                Builder(builder: (field) => _field(
                   icon: PhosphorIconsRegular.magnifyingGlass,
                   text: client == null ? null : '${client.name} · ${client.phone}',
                   hint: 'Search client by name or phone',
-                  onTap: () => _pickClient(s),
-                ),
+                  onTap: () => _pickClient(field, s),
+                )),
                 _label('Date'),
                 _field(
                   icon: PhosphorIconsRegular.calendarBlank,
@@ -1090,12 +1121,12 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                             children: [
                               CircleAvatar(
                                 radius: 12,
-                                backgroundColor: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.bgMuted,
+                                backgroundColor: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.avatarColorsFor(e.name).$1,
                                 child: Text(e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
                                     style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
-                                        color: e.id == _employeeId ? Colors.white : AppTheme.slateMedium)),
+                                        color: e.id == _employeeId ? Colors.white : AppTheme.avatarColorsFor(e.name).$2)),
                               ),
                               const SizedBox(width: 6),
                               Text(e.name.split(' ').first,
@@ -1106,6 +1137,14 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                       ),
                   ],
                 ),
+                // Only a warning: they may have agreed to come in for this one.
+                for (final id in {
+                  if (staff != null) _employeeId,
+                  for (final e in _serviceStaff.entries)
+                    if (_serviceIds.contains(e.key)) e.value,
+                })
+                  if (ref.watch(dayOffProvider((staffId: id, day: _date))).valueOrNull case final off?)
+                    _warn('${_staffName(s, id)} is off that day (${offLabel(off).toLowerCase()}). You can still book.'),
                 // Two or more services: each can go to a different stylist.
                 // Untouched, they all stay with the main one.
                 if (staff != null && _serviceIds.length > 1) ...[
@@ -1130,7 +1169,12 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
                               ),
-                              TextButton(onPressed: () => _pickServiceStaff(s, id, names[i]), child: const Text('Change')),
+                              Builder(
+                                builder: (button) => TextButton(
+                                  onPressed: () => _pickServiceStaff(button, s, id, names[i]),
+                                  child: const Text('Change'),
+                                ),
+                              ),
                             ],
                           ),
                         ],

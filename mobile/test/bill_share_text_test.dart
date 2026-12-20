@@ -40,7 +40,7 @@ void main() {
     expect(paid, contains('Paid by UPI'));
     final owed = billShareText(_bill(paid: 300), '', ['Haircut', 'Hair spa'], '13 Nov 2026');
     expect(owed, isNot(contains('Thank you')));
-    expect(owed, contains('still to pay'));
+    expect(owed, contains('₹500 due'));
   });
 
   test("a GST-registered salon's bill carries its GSTIN", () {

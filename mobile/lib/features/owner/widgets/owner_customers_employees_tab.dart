@@ -7,12 +7,14 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
 import '../../../data/app_data_provider.dart';
+import '../../../widgets/hiding_bars.dart';
 import '../../../widgets/liquid_nav_bar.dart';
 import '../../../data/models.dart';
 import '../../../data/attendance_labels.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_search.dart';
+import '../../../data/fuzzy_search.dart';
 import '../../../data/vip.dart';
 import '../../../widgets/app_page_header.dart';
 import '../../../widgets/app_page_route.dart';
@@ -22,9 +24,10 @@ import '../../../widgets/dues_view.dart';
 import '../../../widgets/bill_history_view.dart' show showBillDetailSheet;
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/app_dialog.dart';
+import '../../../widgets/motion.dart';
 import '../../../widgets/app_select_field.dart';
 import '../../../widgets/birthday_picker.dart';
-import '../../../widgets/open_link.dart';
+import '../../../widgets/whatsapp_send.dart';
 import '../../../data/birthday.dart';
 import '../../auth/auth_provider.dart';
 import 'add_employee_page.dart';
@@ -38,6 +41,9 @@ import '../../../widgets/branch_button.dart';
 import '../../../widgets/ds.dart';
 import 'owner_payroll_view.dart';
 import 'staff_advances_page.dart' show StaffAdvancesCard;
+import 'salary_slips_card.dart';
+import 'staff_leave_page.dart';
+import '../../../data/staff_leave.dart';
 import '../../employee/stylist_work_view.dart' show StylistWorkRow;
 import 'client_retention_report.dart' show RecencyBand, RecencyBandInfo, recencyBandFor;
 import '../../../data/money.dart';
@@ -128,13 +134,6 @@ int daysSinceVisit(DateTime last, DateTime now) {
   return today.difference(lastDay).inDays;
 }
 
-/// The avatar flies from a list row into the pushed detail page. Off where
-/// list and detail share one screen (laptop), or two equal tags would clash.
-Widget _heroAvatar(String tag, bool on, Widget child) =>
-    on ? Hero(tag: tag, child: Material(type: MaterialType.transparency, child: child)) : child;
-
-String _initials(String name) => name.split(' ').where((n) => n.isNotEmpty).map((n) => n[0]).take(2).join();
-
 
 String _formatDate(DateTime? d) {
   if (d == null) return '-';
@@ -156,10 +155,15 @@ class OwnerCustomersTab extends StatefulWidget {
   final ValueChanged<Customer>? onStartBill;
   final VoidCallback? onOpenNotifications;
 
+  /// The filter it opens on ('Overdue' = Due back), for a row that counted
+  /// only those clients.
+  final String initialFilter;
+
   const OwnerCustomersTab({
     super.key,
     this.onStartBill,
     this.onOpenNotifications,
+    this.initialFilter = 'All',
   });
 
   @override
@@ -176,7 +180,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
 
   final _searchController = TextEditingController();
   Customer? _selectedCustomer;
-  String _activeFilter = 'All'; // 'All', 'VIP', 'Recent'
+  late String _activeFilter = widget.initialFilter;
   List<Bill>? _customerBills;
   bool _loadingBills = false;
 
@@ -295,14 +299,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _heroAvatar('client-${cust.id}', true, CircleAvatar(
-              radius: 17,
-              backgroundColor: AppTheme.bgMuted,
-              child: Text(
-                _initials(cust.name),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: AppTheme.slateMedium),
-              ),
-            )),
+            FlyingAvatar('client-${cust.id}', cust.name, size: 34),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -336,7 +333,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(color: AppTheme.accentAmberBg, borderRadius: BorderRadius.circular(8)),
-                            child: Text('Owes ${formatInr(owes)}',
+                            child: Text('${formatInr(owes)} due',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.accentAmber)),
                           )
                         else if (followUpFor(cust, now) == FollowUp.overdue)
@@ -429,7 +426,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
 
     return Tooltip(
       message: overdue
-          ? 'Due for a visit - last visit $days days ago, past the $kFollowUpDays-day mark'
+          ? 'Due back - last visit $days days ago, past the $kFollowUpDays-day mark'
           : 'Due in ${kFollowUpDays - days} day${kFollowUpDays - days == 1 ? '' : 's'} - last visit $days days ago',
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -447,7 +444,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
 
   void _confirmUnarchiveCustomer(BuildContext context, WidgetRef ref, Customer cust) {
     bool submitting = false;
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -491,7 +488,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
   void _confirmEraseCustomer(BuildContext context, WidgetRef ref, Customer cust) {
     final finishing = cust.erased;
     bool submitting = false;
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -620,13 +617,13 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
             iconBg: hasDue ? AppTheme.accentAmberBg : AppTheme.primaryLight,
             iconColor: hasDue ? dueAmber : AppTheme.primaryBlue,
             label: 'Dues',
-            subtitle: hasDue ? '${formatInr(totalOwed)} due' : 'All settled',
+            subtitle: hasDue ? formatInr(totalOwed) : 'All settled',
             subtitleColor: hasDue ? dueAmber : AppTheme.slateLight,
             subtitleWeight: hasDue ? FontWeight.w600 : FontWeight.w500,
             onTap: () => openAppSubPage(
               context,
               title: 'Dues',
-              subtitle: 'What clients still owe, by client',
+              subtitle: 'Money due from clients',
               child: const DuesView(),
             ),
           ),
@@ -636,8 +633,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
           child: _ClientQuickActionButton(
             key: const ValueKey('clientsBirthdaysButton'),
             icon: PhosphorIconsRegular.cake,
-            iconBg: AppTheme.primaryLight,
-            iconColor: AppTheme.primaryBlue,
+            iconBg: AppTheme.accentRoseBg,
+            iconColor: AppTheme.accentRose,
             label: 'Birthdays',
             subtitle: birthdaySub,
             subtitleColor: todayBirthdays > 0 ? AppTheme.primaryBlue : AppTheme.slateLight,
@@ -668,12 +665,10 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
       owed[b.customerId] = (owed[b.customerId] ?? 0) + b.amountDue;
     }
     _owed = owed;
-    final filteredCustomers = source.where((cust) {
-      final matchesSearch = customerMatchesQuery(cust, query);
-
-      if (!matchesSearch) return false;
+    final filteredCustomers =
+        forgivingSearch(source, query, (c) => [c.name], exact: (c) => customerMatchesQuery(c, query)).where((cust) {
       if (_activeFilter == 'Overdue') return followUpFor(cust, now) == FollowUp.overdue;
-      if (_activeFilter == 'Owes') return (_owed[cust.id] ?? 0) > 0;
+      if (_activeFilter == 'Dues') return (_owed[cust.id] ?? 0) > 0;
       if (_activeFilter == 'VIP') return isVipClient(cust, state.settings);
       return true;
     }).toList();
@@ -737,7 +732,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                       for (final (key, label) in const [
                         ('All', 'All'),
                         ('Overdue', 'Due back'),
-                        ('Owes', 'Owes'),
+                        ('Dues', 'Dues'),
                         ('VIP', 'VIP'),
                       ]) ...[
                         _buildFilterChip(
@@ -786,7 +781,12 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                       child: Text(
                         showingArchived
                             ? 'No archived customers.'
-                            : 'No customers match your search.',
+                            : query.isNotEmpty
+                                ? 'No client matches "${_searchController.text.trim()}". Try part of the name or the last 4 digits of the phone.'
+                                : _activeFilter == 'All'
+                                    ? 'No clients yet. Tap Add to save your first one.'
+                                    : 'No one here right now. Tap All to see every client.',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.slateLight, fontSize: 13),
                       ),
                     ),
@@ -804,12 +804,31 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                       children: [
                         for (int i = 0; i < filteredCustomers.length; i++) ...[
                           if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
-                          _buildCustomerNameRow(
-                            context,
-                            ref,
-                            filteredCustomers[i],
-                            showingArchived,
-                            now,
+                          SwipeRow(
+                            key: ValueKey(filteredCustomers[i].id),
+                            right: showingArchived || !whatsappNumberOk(filteredCustomers[i].phone)
+                                ? null
+                                : (
+                                    icon: kWhatsAppIcon,
+                                    label: 'WhatsApp',
+                                    color: AppTheme.whatsapp,
+                                    run: () => sendWhatsApp(ScaffoldMessenger.of(context), filteredCustomers[i].phone, ''),
+                                  ),
+                            left: showingArchived || filteredCustomers[i].phone.isEmpty
+                                ? null
+                                : (
+                                    icon: kCallIcon,
+                                    label: 'Call',
+                                    color: AppTheme.call,
+                                    run: () => callNumber(ScaffoldMessenger.of(context), filteredCustomers[i].phone),
+                                  ),
+                            child: _buildCustomerNameRow(
+                              context,
+                              ref,
+                              filteredCustomers[i],
+                              showingArchived,
+                              now,
+                            ),
                           ),
                         ],
                       ],
@@ -889,7 +908,11 @@ class OwnerCustomerDetailPage extends ConsumerStatefulWidget {
   // arrow, and nothing it does closes the screen underneath.
   final bool embedded;
 
-  const OwnerCustomerDetailPage({super.key, required this.customerId, this.onStartBill, this.embedded = false});
+  /// The tag of the row's circle that opened it; null = the client list's.
+  final String? avatarTag;
+
+  const OwnerCustomerDetailPage(
+      {super.key, required this.customerId, this.onStartBill, this.embedded = false, this.avatarTag});
 
   @override
   ConsumerState<OwnerCustomerDetailPage> createState() => _OwnerCustomerDetailPageState();
@@ -1001,7 +1024,7 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
     return SafeArea(
       child: Column(
         children: [
-          Container(
+          HidingHeader(child: Container(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
             child: Row(
               children: [
@@ -1025,15 +1048,15 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
                       onPressed: () => _exportClientData(cust),
                       icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 20, color: AppTheme.slateDark),
                     ),
-                  IconButton(
+                  Builder(builder: (button) => IconButton(
                     icon: const Icon(PhosphorIconsBold.dotsThree, size: 20, color: AppTheme.slateDark),
                     tooltip: 'Options for ${cust.name}',
-                    onPressed: () => _showCustomerOptions(context, ref, cust),
-                  ),
+                    onPressed: () => _showCustomerOptions(context, button, ref, cust),
+                  )),
                 ],
               ],
             ),
-          ),
+          )),
           Expanded(child: body),
           if (cust != null && !cust.erased && startBill != null)
             Padding(
@@ -1063,7 +1086,7 @@ void showClientBirthdayDialog(BuildContext context, WidgetRef ref, Customer cust
   String? birthday = parseBirthday(cust.birthday) == null ? null : cust.birthday;
   bool optIn = cust.whatsappOptIn;
   bool submitting = false;
-  showDialog(
+  showAppDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppDialog(
@@ -1123,126 +1146,67 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
   bool get loadingBills;
   ValueChanged<Customer>? get startBill;
 
-  void _showCustomerOptions(BuildContext context, WidgetRef ref, Customer cust) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: cust.name,
-        subtitle: cust.phone,
-        fills: true,
-        child: SingleChildScrollView(padding: const EdgeInsets.all(8), child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.receipt, color: AppTheme.primaryBlue),
-                  title: const Text('New bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    startBill?.call(cust);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.phone, color: Color(0xFF2F4E79)),
-                  title: const Text('Call', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _callClient(context, cust);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.whatsappLogo, color: Color(0xFF16A34A)),
-                  title: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _whatsappClient(context, cust);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.clockCounterClockwise, color: AppTheme.primaryBlue),
-                  title: const Text('All visits', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _showAllBillsDialog(context, cust, customerBills ?? []);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.pencilSimple, color: AppTheme.primaryBlue),
-                  title: const Text('Edit details', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  subtitle: const Text(
-                    'Name, phone, email, gender, birthday, WhatsApp',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _openEditClient(context, ref, cust);
-                  },
-                ),
-                // Removing (and later erasing) a client is the owner's call.
-                if (ref.read(authControllerProvider).isOwner) ...[
-                ListTile(
-                  leading: Icon(cust.isVip ? PhosphorIconsRegular.star : PhosphorIconsFill.star,
-                      color: const Color(0xFFD97706)),
-                  title: Text(cust.isVip ? 'Remove VIP' : 'Mark as VIP',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  subtitle: !cust.isVip && isVipClient(cust, ref.read(appDataProvider).valueOrNull?.settings)
-                      ? const Text('Already VIP by spend - this keeps it if they spend less', style: TextStyle(fontSize: 12))
-                      : null,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await ref.read(appDataProvider.notifier).setCustomerVip(cust.id, !cust.isVip);
-                    } catch (e) {
-                      messenger.showSnackBar(SnackBar(
-                        content: Text('Could not save: ${e.toString().replaceFirst('Exception: ', '')}'),
-                        backgroundColor: AppTheme.accentRed,
-                        behavior: SnackBarBehavior.floating,
-                      ));
-                    }
-                  },
-                ),
-                const Divider(height: 18, color: AppTheme.bgMuted),
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.archive, color: AppTheme.accentRed),
-                  title: const Text('Remove client', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.accentRed)),
-                  subtitle: const Text('Hides them from the app - billing history is kept', style: TextStyle(fontSize: 12)),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _confirmArchiveCustomer(context, ref, cust);
-                  },
-                ),
-                ],
-              ],
-            )),
-      ),
+  Future<void> _showCustomerOptions(BuildContext context, BuildContext button, WidgetRef ref, Customer cust) async {
+    Future<void> toggleVip() async {
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await ref.read(appDataProvider.notifier).setCustomerVip(cust.id, !cust.isVip);
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(
+          content: Text('Could not save: ${e.toString().replaceFirst('Exception: ', '')}'),
+          backgroundColor: AppTheme.accentRed,
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    }
+
+    AppChoiceOption<VoidCallback> row(IconData icon, String label, VoidCallback go,
+            {String? subtitle, Color? color, Color? tint, bool danger = false}) =>
+        AppChoiceOption(
+          value: go,
+          label: label,
+          subtitle: subtitle,
+          icon: icon,
+          iconColor: color ?? AppTheme.primaryBlue,
+          iconBackground: tint ?? AppTheme.primaryLight,
+          danger: danger,
+        );
+
+    final picked = await showAppChoices<VoidCallback>(
+      anchor: button,
+      title: 'Options for ${cust.name}',
+      options: [
+        row(PhosphorIconsRegular.receipt, 'New bill', () => startBill?.call(cust)),
+        row(kCallIcon, 'Call', () => callNumber(ScaffoldMessenger.of(context), cust.phone),
+            color: AppTheme.call, tint: AppTheme.callBg),
+        row(kWhatsAppIcon, 'WhatsApp', () => sendWhatsApp(ScaffoldMessenger.of(context), cust.phone, ''),
+            color: AppTheme.whatsapp, tint: AppTheme.whatsappBg),
+        row(PhosphorIconsRegular.clockCounterClockwise, 'All visits',
+            () => _showAllBillsDialog(context, cust, customerBills ?? [])),
+        row(PhosphorIconsRegular.pencilSimple, 'Edit details', () => _openEditClient(context, ref, cust),
+            subtitle: 'Name, phone, birthday, WhatsApp'),
+        // Removing (and later erasing) a client is the owner's call.
+        if (ref.read(authControllerProvider).isOwner) ...[
+          row(
+            cust.isVip ? PhosphorIconsRegular.star : PhosphorIconsFill.star,
+            cust.isVip ? 'Remove VIP' : 'Mark as VIP',
+            toggleVip,
+            subtitle: !cust.isVip && isVipClient(cust, ref.read(appDataProvider).valueOrNull?.settings)
+                ? 'Already VIP by spend - this keeps it if they spend less'
+                : null,
+            color: AppTheme.accentAmber,
+            tint: AppTheme.accentAmberBg,
+          ),
+          row(PhosphorIconsRegular.archive, 'Remove client', () => _archiveCustomer(context, ref, cust),
+              subtitle: 'Billing history is kept', color: AppTheme.accentRed, tint: AppTheme.accentRedBg, danger: true),
+        ],
+      ],
     );
+    if (picked != null && context.mounted) picked.value();
   }
 
   // These two used to only show a "Calling..." / "Opening messaging..."
   // snackbar and do nothing else, which read as a broken button.
-  void _callClient(BuildContext context, Customer cust) {
-    final number = cust.phone.replaceAll(RegExp(r'[^\d+]'), '');
-    if (number.isEmpty || !openLink('tel:$number')) {
-      _linkFailed(context, 'Could not start a call to ${cust.phone}.');
-    }
-  }
-
-  /// Opens a WhatsApp chat with the client from the staff member's own
-  /// WhatsApp - unrelated to the salon's automatic messages, and so not
-  /// gated on the client's WhatsApp consent.
-  void _whatsappClient(BuildContext context, Customer cust) {
-    final number = whatsappNumber(cust.phone);
-    if (number == null || !openLink('https://wa.me/$number')) {
-      _linkFailed(context, '${cust.phone} does not look like a WhatsApp number.');
-    }
-  }
-
-  void _linkFailed(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppTheme.accentRed, behavior: SnackBarBehavior.floating),
-    );
-  }
 
   /// Edit client: the Add client form, filled in (AddCustomerPage with
   /// existing). Name, phone, email, gender, birthday and WhatsApp consent.
@@ -1260,61 +1224,29 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 
   // Firestore blocks real customer deletes (see archiveCustomer) - this hides
   // the client everywhere without touching a single bill.
-  void _confirmArchiveCustomer(BuildContext context, WidgetRef ref, Customer cust) {
-    bool submitting = false;
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AppDialog(
-          title: 'Remove ${cust.name}?',
-          subtitle: 'They will no longer appear in the directory, search, or billing.',
-          child: const Text(
-            'Their past bills and visit history stay exactly as they are - nothing is deleted. '
-            'Bring them back any time from Clients > Archived.',
-            style: TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
-          ),
-          actions: AppDialogActions(
-            submitLabel: 'Remove',
-            submitColor: AppTheme.accentRed,
-            submitting: submitting,
-            onSubmit: () async {
-              setDialogState(() => submitting = true);
-              try {
-                await ref.read(appDataProvider.notifier).archiveCustomer(cust.id);
-                if (ctx.mounted) Navigator.pop(ctx);
-                // Close the detail page too when the removal happened there.
-                if (closesOnRemove && context.mounted && Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                }
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('${cust.name} removed from the directory.'), backgroundColor: AppTheme.accentGreen),
-                  );
-                }
-              } catch (e) {
-                setDialogState(() => submitting = false);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(e.toString()), backgroundColor: AppTheme.accentRed),
-                  );
-                }
-              }
-            },
-          ),
-        ),
-      ),
-    );
+  Future<void> _archiveCustomer(BuildContext context, WidgetRef ref, Customer cust) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(appDataProvider.notifier);
+    try {
+      await notifier.archiveCustomer(cust.id);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppTheme.accentRed));
+      return;
+    }
+    // Close the detail page too when the removal happened there.
+    if (closesOnRemove && context.mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    showUndo(messenger, '${cust.name} moved to Archived. Their bills are kept.', () => notifier.unarchiveCustomer(cust.id));
   }
 
   void _showAllBillsDialog(BuildContext context, Customer cust, List<Bill> bills) {
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => AppDialog(
         title: cust.name,
         subtitle: '${bills.length} visit${bills.length == 1 ? '' : 's'} in all',
         fills: bills.isNotEmpty,
         child: bills.isEmpty
-            ? const Text('No visits recorded yet.', style: TextStyle(fontSize: 14, color: AppTheme.slateLight))
+            ? const Text('No visits yet. Their bills show here once you bill them.', style: TextStyle(fontSize: 14, color: AppTheme.slateLight))
             : ListView.separated(
                             shrinkWrap: true,
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -1354,7 +1286,9 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 
     // Calculate dynamic stats
     final unpaid = (bills ?? const <Bill>[]).where((b) => !b.isFullyPaid).toList();
-    final outstanding = unpaid.fold<double>(0.0, (acc, b) => acc + b.amountDue);
+    // Their bills take a moment to load: their own balance until then, never ₹0.
+    final outstanding =
+        bills == null ? cust.outstandingBalance : unpaid.fold<double>(0.0, (acc, b) => acc + b.amountDue);
     final unpaidCount = unpaid.length;
     double totalSpent = cust.totalSpent;
     if (totalSpent <= 0 && bills != null && bills.isNotEmpty) {
@@ -1369,17 +1303,6 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
     final usual = bills == null ? null : usualStylist(bills, {for (final e in state.employees) e.id: e.name});
     final notes = (cust.notes ?? '').trim();
     final canEdit = ref.watch(authControllerProvider).canBill;
-    Widget round(IconData icon, String tip, VoidCallback onTap) => Material(
-          color: Colors.white,
-          shape: const CircleBorder(side: BorderSide(color: AppTheme.borderSubtle)),
-          child: IconButton(
-            icon: Icon(icon, size: 17, color: AppTheme.slateDark),
-            tooltip: tip,
-            onPressed: onTap,
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          ),
-        );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1387,13 +1310,11 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: AppTheme.bgMuted,
-              child: Text(
-                _initials(cust.name),
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: AppTheme.slateMedium),
-              ),
+            FlyingAvatar(
+              switch (widget) { OwnerCustomerDetailPage(:final avatarTag?) => avatarTag, _ => 'client-${cust.id}' },
+              cust.name,
+              size: 48,
+              on: switch (widget) { OwnerCustomerDetailPage(:final embedded) => !embedded, _ => false },
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1414,9 +1335,10 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
               ),
             ),
             const SizedBox(width: 8),
-            round(PhosphorIconsRegular.phone, 'Call', () => _callClient(context, cust)),
-            const SizedBox(width: 8),
-            round(PhosphorIconsRegular.chatText, 'WhatsApp', () => _whatsappClient(context, cust)),
+            CallButton(phone: cust.phone),
+            // The salon's own WhatsApp, not the automatic messages - so it
+            // doesn't ask for the client's WhatsApp consent.
+            WhatsAppButton(phone: cust.phone),
           ],
         ),
         const SizedBox(height: 16),
@@ -1431,14 +1353,14 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
             const SizedBox(width: 8),
             Expanded(
               child: _buildMetricTile(
-                label: unpaidCount > 1 ? 'Owes · $unpaidCount bills' : 'Owes',
+                label: unpaidCount > 1 ? 'Due · $unpaidCount bills' : 'Due',
                 value: formatInr(outstanding),
                 warn: outstanding > 0,
                 onTap: outstanding <= 0
                     ? null
                     : () => openAppSubPage(
                           context,
-                          title: 'Clear Balance',
+                          title: 'Dues',
                           subtitle: cust.name,
                           child: DuesView(initialQuery: cust.name),
                         ),
@@ -1507,7 +1429,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   runSpacing: 4,
                   children: [
                     _detailBit(PhosphorIconsRegular.cake, formatBirthday(cust.birthday) ?? 'No birthday'),
-                    _detailBit(PhosphorIconsRegular.whatsappLogo, cust.whatsappOptIn ? 'WhatsApp OK' : 'No WhatsApp consent'),
+                    _detailBit(kWhatsAppIcon, cust.whatsappOptIn ? 'WhatsApp OK' : 'No WhatsApp consent'),
                     if (cust.createdByName != null || cust.createdAt != null)
                       _detailBit(PhosphorIconsRegular.userPlus, _addedByLine(cust)),
                   ],
@@ -1697,7 +1619,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     final status = today?.status ?? '';
     // On a laptop, the person open beside the list is highlighted.
     final open = _twoPane && _selectedEmployee?.id == emp.id;
-    final branch = state.branches.length < 2 ? null : emp.branchName ?? state.branches.where((b) => b.id == emp.branchId).map((b) => b.name).firstOrNull;
+    final branch = state.branches.length < 2 ? null : emp.branchName;
 
     // This month's sales by them, from the loaded bills - only when those
     // reach back to the 1st, or a busy salon's figure would come up short.
@@ -1727,18 +1649,16 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 : status == 'LATE'
                     ? statusPill('Late', const Color(0xFFFEF3C7), const Color(0xFFB45309))
                     : status == 'ABSENT'
-                        ? statusPill('On leave', const Color(0xFFFEF3C7), const Color(0xFFB45309))
+                        ? statusPill('Absent', AppTheme.accentRedBg, AppTheme.accentRed)
                         : status == 'PRESENT'
                             ? statusPill('In today', const Color(0xFFE8F7EE), AppTheme.accentGreen)
-                            : statusPill('Not in yet', const Color(0xFFF1F2F4), AppTheme.slateLight);
+                            : statusPill(
+                                isOffStatus(status)
+                                    ? attendanceStatusLabel(status)
+                                    : holidayOn(state.settings, now) != null
+                                        ? 'Holiday'
+                                        : 'Not in yet', const Color(0xFFF1F2F4), AppTheme.slateLight);
 
-    final initials = emp.name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .take(2)
-        .map((p) => p[0].toUpperCase())
-        .join();
 
     return InkWell(
       onTap: () => _openEmployeeDetail(context, emp),
@@ -1748,16 +1668,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _heroAvatar('staff-${emp.id}', !_twoPane, Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(color: Color(0xFFF1F2F4), shape: BoxShape.circle),
-              child: Text(
-                initials.isEmpty ? '?' : initials,
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-              ),
-            )),
+            FlyingAvatar('staff-${emp.id}', emp.name, size: 40, on: !_twoPane),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1873,11 +1784,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 child: AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
               ),
               data: (state) {
-                final team = state.employees.where((e) => e.active).toList();
-                // Late arrivals are in too - same count as the "In today" chip.
-                final present = team
-                    .where((e) => const {'PRESENT', 'LATE'}.contains(_todayStatus(state, e.id)))
-                    .length;
+                final team = state.employees.where((e) => e.active && e.worksAt(_branchFilterId)).length;
                 return Container(
                   color: AppTheme.bgSurface,
                   child: Column(
@@ -1885,8 +1792,16 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                       AppPageHeader(
                         title: 'Team',
                         leading: AppPageLeading.back,
-                        subtitle:
-                            '${team.length} staff · $present in today',
+                        subtitle: '$team staff',
+                        // Narrower on the smallest phones, so "Team" still shows.
+                        trailing: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: _smallPhone ? 92 : double.infinity),
+                          child: BranchFilter(
+                            value: _branchFilterId,
+                            title: 'Show staff from',
+                            onChanged: (id) => setState(() => _branchFilterId = id),
+                          ),
+                        ),
                         actions: [
                           AppPageAction(
                             icon: PhosphorIconsBold.plus,
@@ -1918,7 +1833,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
       onTap: () => setState(() => _activeFilter = filterKey),
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: isSelected ? AppTheme.primaryLight : Colors.white,
           borderRadius: BorderRadius.circular(20),
@@ -1932,7 +1848,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                 color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
               ),
@@ -1942,7 +1858,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
               Text(
                 '$count',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: isSelected ? AppTheme.primaryBlue : AppTheme.textMuted,
                 ),
@@ -1954,69 +1870,45 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     );
   }
 
-  /// Branch scope, as a pill that opens a picker - the same control Home
-  /// uses, so "which branch" means and looks the same on both screens.
-  Widget _buildBranchSelectorPill(AppData state) {
-    final selected = state.branches.where((b) => b.id == _branchFilterId);
-    final label = selected.isNotEmpty ? selected.first.name : 'All branches';
-    final shown = _branchFilterId == null
-        ? state.employees.where((e) => e.active).length
-        : state.employees.where((e) => e.active && e.branchId == _branchFilterId).length;
+  bool get _smallPhone => MediaQuery.sizeOf(context).width < 360;
 
-    return Builder(builder: (pill) => InkWell(
-      onTap: () => pickBranch(
-        anchor: pill,
-        title: 'Show staff from',
-        branches: state.branches,
-        value: _branchFilterId,
-        onChanged: (id) => setState(() => _branchFilterId = id),
-        detailOf: (id) =>
-            '${state.employees.where((e) => e.active && (id == null || e.branchId == id)).length} staff',
-      ),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppTheme.borderSubtle),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(PhosphorIconsFill.mapPin, size: 14, color: AppTheme.primaryBlue),
-            const SizedBox(width: 7),
-            // Flexible, because this pill now shares its line with the Add
-            // Staff button: a long branch name has to give way rather than
-            // overflow the row.
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.slateDark,
+  /// One half of the Attendance | Payroll card.
+  Widget _teamJob(IconData icon, (Color, Color) tint, String label, String detail, VoidCallback onTap) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            child: Row(
+              children: [
+                if (!_smallPhone) ...[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(color: tint.$1, borderRadius: BorderRadius.circular(10)),
+                    child: Icon(icon, size: 18, color: tint.$2),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                // Shrinks rather than cutting a word off.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                        const SizedBox(height: 1),
+                        Text(detail, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-            const SizedBox(width: 6),
-            Text(
-              '$shown staff',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textMuted,
-              ),
-            ),
-            const SizedBox(width: 5),
-            const Icon(PhosphorIconsBold.caretDown, size: 11, color: AppTheme.slateLight),
-          ],
+          ),
         ),
-      ),
-    ));
-  }
+      );
 
   Widget _buildMobileStaffView(BuildContext context, WidgetRef ref, AppData state) {
     // One pass for all four chip counts - the roster rebuilds on every
@@ -2031,6 +1923,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     final team = <EmployeeProfile>[];
     final removed = <EmployeeProfile>[];
     for (final e in state.employees) {
+      // The branch narrows everything here, the chips' counts included.
+      if (!e.worksAt(_branchFilterId)) continue;
       if (!e.active) {
         removed.add(e);
         continue;
@@ -2047,13 +1941,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     final showingRemoved = _activeFilter == 'Removed';
 
     final q = _searchController.text.toLowerCase().trim();
-    final filteredEmployees = (showingRemoved ? removed : team).where((emp) {
-      if (_branchFilterId != null && emp.branchId != _branchFilterId) {
-        return false;
-      }
-      if (q.isNotEmpty && !emp.name.toLowerCase().contains(q) && !emp.roleTitle.toLowerCase().contains(q)) {
-        return false;
-      }
+    final filteredEmployees =
+        forgivingSearch(showingRemoved ? removed : team, q, (e) => [e.name, e.roleTitle]).where((emp) {
       if (showingRemoved) return true;
       if (_activeFilter == 'Present') {
         return const {'PRESENT', 'LATE'}.contains(_todayStatus(state, emp.id));
@@ -2069,11 +1958,35 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Branch scope only when there is more than one branch.
-          if (state.branches.length > 1) ...[
-            _buildBranchSelectorPill(state),
-            const SizedBox(height: 12),
-          ],
+          // Attendance and Payroll are daily/monthly team jobs, so they're
+          // on the page - they used to hide behind a "Team settings" gear.
+          DsCard(
+            padding: EdgeInsets.zero,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _teamJob(PhosphorIconsRegular.clockUser, (AppTheme.accentBlueBg, AppTheme.accentBlue), 'Attendance', '$presentCount of ${team.length} in today',
+                      () => openAppSubPage(
+                            context,
+                            title: 'Attendance',
+                            subtitle: "Your shift, and today's roster",
+                            child: const OwnerAttendanceTab(),
+                          )),
+                  const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+                  _teamJob(PhosphorIconsRegular.money, (AppTheme.tintTealBg, AppTheme.tintTeal), 'Payroll', 'Salary slips',
+                      () => openAppSubPage(
+                            context,
+                            title: 'Payroll',
+                            subtitle: 'Salary slips and commission payouts',
+                            child: const OwnerPayrollView(),
+                          )),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
           // Search only earns its row once the team is too long to scan;
           // kept while a search is typed so it can be cleared.
           if (team.length > 6 || q.isNotEmpty) ...[
@@ -2087,6 +2000,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18, color: AppTheme.slateLight),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
+                            tooltip: 'Clear search',
                             icon: const Icon(PhosphorIconsRegular.xCircle, size: 18, color: AppTheme.slateLight),
                             onPressed: () {
                               _searchController.clear();
@@ -2115,60 +2029,6 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           const SizedBox(height: 12),
           ],
 
-          // Attendance and Payroll are daily/monthly team jobs, so they're
-          // on the page - they used to hide behind a "Team settings" gear.
-          Row(
-            children: [
-              Expanded(
-                child: DsCard(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                  onTap: () => openAppSubPage(
-                    context,
-                    title: 'Attendance',
-                    subtitle: "Your shift, and today's roster",
-                    child: const OwnerAttendanceTab(),
-                  ),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(PhosphorIconsRegular.qrCode, size: 17, color: AppTheme.slateDark),
-                        SizedBox(width: 6),
-                        Text('Attendance', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DsCard(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                  onTap: () => openAppSubPage(
-                    context,
-                    title: 'Payroll',
-                    subtitle: 'Salary slips and commission payouts',
-                    child: const OwnerPayrollView(),
-                  ),
-                  child: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(PhosphorIconsRegular.money, size: 17, color: AppTheme.slateDark),
-                        SizedBox(width: 6),
-                        Text('Payroll', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // 4. Filter Chips
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -2211,7 +2071,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             Container(
               padding: const EdgeInsets.symmetric(vertical: 24),
               alignment: Alignment.center,
-              child: const Text('No one matches this.', style: TextStyle(color: AppTheme.slateLight, fontSize: 13)),
+              child: const Text('No one matches this. Try another name, or tap All.', style: TextStyle(color: AppTheme.slateLight, fontSize: 13)),
             )
           else
             Container(
@@ -2254,7 +2114,10 @@ const _monthNames = [
 class OwnerEmployeeDetailPage extends StatefulWidget {
   final String employeeId;
 
-  const OwnerEmployeeDetailPage({super.key, required this.employeeId});
+  /// The tag of the row's circle that opened it; null = the Team list's.
+  final String? avatarTag;
+
+  const OwnerEmployeeDetailPage({super.key, required this.employeeId, this.avatarTag});
 
   @override
   State<OwnerEmployeeDetailPage> createState() => _OwnerEmployeeDetailPageState();
@@ -2314,6 +2177,7 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
               padding: const EdgeInsets.all(8),
               child: IconButton(
                 icon: const Icon(PhosphorIconsRegular.arrowLeft, size: 20, color: AppTheme.slateDark),
+                tooltip: 'Back',
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -2349,34 +2213,17 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
           ),
         );
 
-    return Padding(
+    return HidingHeader(child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         children: [
           circleBtn(PhosphorIconsRegular.arrowLeft, 'Back to team', () => Navigator.of(context).pop()),
           const Spacer(),
-          if (emp.phone.isNotEmpty) ...[
-          circleBtn(PhosphorIconsRegular.phone, 'Call', () {
-            final number = emp.phone.replaceAll(RegExp(r'[^\d+]'), '');
-            if (number.isEmpty || !openLink('tel:$number')) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Could not start a call to ${emp.phone}.'), backgroundColor: AppTheme.accentRed),
-              );
-            }
-          }),
-          const SizedBox(width: 8),
-          circleBtn(PhosphorIconsRegular.chatText, 'Message on WhatsApp', () {
-            final number = whatsappNumber(emp.phone);
-            if (number == null || !openLink('https://wa.me/$number')) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Could not open WhatsApp for ${emp.name}.'), backgroundColor: AppTheme.accentRed),
-              );
-            }
-          }),
-          ],
+          CallButton(phone: emp.phone),
+          WhatsAppButton(phone: emp.phone),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -2387,7 +2234,6 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
 mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
   /// Everything about one person, in order - matches Staff Detail design.
   List<Widget> _detailSections(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
-    final monthName = _monthNames[DateTime.now().month - 1];
     return [
       _buildSelectedStaffCard(context, ref, state, emp),
       const SizedBox(height: 16),
@@ -2395,6 +2241,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       const SizedBox(height: 14),
       _buildPayCard(context, ref, state, emp),
       const SizedBox(height: 14),
+      // The owner isn't on payroll.
+      if (emp.role != 'OWNER') ...[
+        SalarySlipsCard(key: ValueKey('slips-${emp.id}'), employee: emp),
+        const SizedBox(height: 14),
+      ],
       if (emp.role == 'EMPLOYEE') ...[
         StylistWorkRow(employee: emp, state: state, owner: true),
         const SizedBox(height: 14),
@@ -2403,7 +2254,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       ],
       _buildAttendanceDots(context, state, emp),
       const SizedBox(height: 14),
-      _buildSalesTargetCard(context, ref, state, emp, monthName),
+      _buildSalesTargetCard(context, ref, state, emp),
       const SizedBox(height: 14),
       _buildRoleCard(state, emp),
       const SizedBox(height: 18),
@@ -2425,7 +2276,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     // reset-link email. See salon_auth.dart's sendPasswordResetEmail and
     // app_data_provider.dart's resetEmployeePassword.
     bool submitting = false;
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -2488,7 +2339,10 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     final isSelf = ref.read(authControllerProvider).userId == emp.id;
 
     bool submitting = false;
-    showDialog(
+    bool tried = false;
+    String? noPay(TextEditingController c) =>
+        tried && emp.payMissing && double.tryParse(c.text) == null ? 'Enter a number (0 is fine)' : null;
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -2496,11 +2350,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full name *',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: nameController, decoration: appDialogFieldDecoration(label: 'Full name *', error: tried && nameController.text.trim().isEmpty ? 'Enter their name' : null), onChanged: (_) => setDialogState(() {})),
               const SizedBox(height: 12),
-              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number',)),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: appDialogFieldDecoration(label: 'Phone number (optional)', hint: 'e.g. 98201 45678')),
               const SizedBox(height: 12),
-              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist role',)),
+              TextField(inputFormatters: kCapitalFirst, textCapitalization: TextCapitalization.sentences, controller: roleController, decoration: appDialogFieldDecoration(label: 'Stylist role (optional)', hint: 'e.g. Senior Stylist')),
               const SizedBox(height: 12),
               if (assignable.length > 1)
                 Padding(
@@ -2508,7 +2362,6 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   child: AppSelectField<String>(
                     label: 'Branch *',
                     sheetTitle: 'Select branch',
-                    sheetSubtitle: 'Primary branch for ${emp.name}',
                     icon: PhosphorIconsRegular.storefront,
                     value: branchId,
                     options: [
@@ -2523,13 +2376,18 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     onChanged: (val) => setDialogState(() => branchId = val),
                   ),
                 ),
-              TextField(controller: salaryController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Base salary (₹ per month)',)),
-              const SizedBox(height: 12),
+              TextField(controller: salaryController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Base salary (₹ per month)', error: noPay(salaryController)), onChanged: (_) => setDialogState(() {})),
+              const SizedBox(height: 14),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Commission', style: TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: TextField(controller: serviceCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Service commission %',))),
+                  Expanded(child: TextField(controller: serviceCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Services %', error: noPay(serviceCommController)), onChanged: (_) => setDialogState(() {}))),
                   const SizedBox(width: 10),
-                  Expanded(child: TextField(controller: productCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Product commission %',))),
+                  Expanded(child: TextField(controller: productCommController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Products %', error: noPay(productCommController)), onChanged: (_) => setDialogState(() {}))),
                 ],
               ),
               const SizedBox(height: 8),
@@ -2540,7 +2398,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Active', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                   subtitle: Text(
-                    isSelf ? "You can't deactivate your own account here - ask another owner, or use the Firebase Console." : 'Deactivated staff can no longer sign in or be billed against.',
+                    isSelf ? "You can't switch off your own account." : 'Switched off, they leave billing, bookings and the team list.',
                     style: const TextStyle(fontSize: 12),
                   ),
                   value: active,
@@ -2568,16 +2426,15 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             onSubmit: () async {
               final name = nameController.text.trim();
               final phone = phoneController.text.trim();
-              if (name.isEmpty || branchId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Name and branch are required.'), backgroundColor: AppTheme.accentRed),
-                );
+              if (name.isEmpty ||
+                  emp.payMissing &&
+                      [salaryController, serviceCommController, productCommController].any((c) => double.tryParse(c.text) == null)) {
+                setDialogState(() => tried = true);
                 return;
               }
-              if (emp.payMissing &&
-                  [salaryController, serviceCommController, productCommController].any((c) => double.tryParse(c.text) == null)) {
+              if (branchId == null) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Enter their salary and both commissions (0 is fine).'), backgroundColor: AppTheme.accentRed),
+                  const SnackBar(content: Text('Choose their branch first.'), backgroundColor: AppTheme.accentRed),
                 );
                 return;
               }
@@ -2645,14 +2502,16 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
   void _confirmRemoveFromTeam(BuildContext context, WidgetRef ref, EmployeeProfile emp) {
     final removing = emp.active;
     bool submitting = false;
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
           title: removing ? 'Remove ${emp.name}?' : 'Bring back ${emp.name}?',
           subtitle: removing
-              ? 'They will no longer be able to sign in, and won\'t appear in the team or billing.'
-              : 'They can sign in again with their old email and password.',
+              ? 'They won\'t appear in the team or billing${emp.email.isEmpty ? '' : ', and can\'t sign in'}.'
+              : emp.email.isEmpty
+                  ? null
+                  : 'They can sign in again with their old email and password.',
           child: Text(
             removing
                 ? 'Their past bills, commissions, attendance and salary slips stay exactly as they are. '
@@ -2746,7 +2605,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     DateTime endDate = DateTime.now().add(const Duration(days: 30));
 
     bool submitting = false;
-    showDialog(
+    bool tried = false;
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -2805,7 +2665,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               TextField(
                 controller: targetValueController,
                 keyboardType: TextInputType.number,
-                decoration: appDialogFieldDecoration(label: type == 'SERVICE_VOLUME' ? 'Target revenue (₹) *' : 'Target units *',),
+                onChanged: (_) => setDialogState(() {}),
+                decoration: appDialogFieldDecoration(
+                  label: type == 'SERVICE_VOLUME' ? 'Target revenue (₹) *' : 'Target units *',
+                  error: tried && (double.tryParse(targetValueController.text) ?? 0) <= 0 ? 'Enter a number above 0' : null,
+                ),
               ),
               const SizedBox(height: 12),
               // Two date fields, laid out by how much room there actually is.
@@ -2877,9 +2741,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             onSubmit: () async {
               final targetValue = double.tryParse(targetValueController.text);
               if (targetValue == null || targetValue <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Enter a valid target value.'), backgroundColor: AppTheme.accentRed),
-                );
+                setDialogState(() => tried = true);
                 return;
               }
               setDialogState(() => submitting = true);
@@ -2913,18 +2775,14 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
 
   Widget _buildSelectedStaffCard(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
     final branch = state.branches.length < 2 ? null : emp.branchName ?? (emp.role == 'OWNER' ? 'All branches' : null);
-    final parts = emp.name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
     return Row(
       children: [
-        _heroAvatar('staff-${emp.id}', this is _OwnerEmployeeDetailPageState, CircleAvatar(
-          radius: 27,
-          backgroundColor: const Color(0xFFF1F2F4),
-          child: Text(
-            initials,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
-          ),
-        )),
+        FlyingAvatar(
+          switch (widget) { OwnerEmployeeDetailPage(:final avatarTag?) => avatarTag, _ => 'staff-${emp.id}' },
+          emp.name,
+          size: 54,
+          on: widget is OwnerEmployeeDetailPage,
+        ),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -2942,6 +2800,12 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               ),
             ],
           ),
+        ),
+        IconButton(
+          key: const Key('editStaff'),
+          tooltip: 'Edit name, phone and pay',
+          onPressed: () => _showEditEmployeeDialog(context, ref, emp, state.branches),
+          icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 20, color: AppTheme.primaryBlue),
         ),
       ],
     );
@@ -3092,7 +2956,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     );
   }
 
-  Widget _buildSalesTargetCard(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp, String monthName) {
+  Widget _buildSalesTargetCard(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
     final activeTargets = state.salesTargets.where((t) => t.employeeId == emp.id && t.status == 'ACTIVE').toList();
     final target = activeTargets.isNotEmpty ? activeTargets.first : null;
 
@@ -3107,7 +2971,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 children: [
                   const Text('Sales target', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                   const SizedBox(height: 3),
-                  Text('No active sales target for $monthName', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                  Text('No sales target running', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
                 ],
               ),
             ),
@@ -3157,7 +3021,8 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           ),
           const SizedBox(height: 10),
           Text(
-            '${formatInr(targetAchieved)} of ${formatInr(targetGoal)} this month',
+            '${target.type == 'PRODUCT_SALES_COUNT' ? '${targetAchieved.round()} of ${targetGoal.round()} products' : '${formatInr(targetAchieved)} of ${formatInr(targetGoal)}'}'
+            ' by ${_formatDate(target.endDate)}',
             style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
           ),
         ],
@@ -3220,10 +3085,14 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
   }
 
   void _showScheduleSheet(BuildContext context, EmployeeProfile emp, AppData state) {
-    final recentAttendance = state.attendance.where((a) => a.employeeId == emp.id && a.date != null).toList()
+    // Leave booked ahead isn't history yet (Leave and holidays lists it).
+    final now = DateTime.now();
+    final recentAttendance = state.attendance
+        .where((a) => a.employeeId == emp.id && a.date != null && !a.date!.isAfter(now))
+        .toList()
       ..sort(compareAttendanceNewestFirst);
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => AppDialog(
         title: emp.name,
@@ -3454,7 +3323,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   }
 
   void _showAllHistoryModal(BuildContext context, List<AttendanceRecord> records, AppData state) {
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => AppDialog(
         title: 'Attendance history',
@@ -3466,7 +3335,9 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
           child: Consumer(
                       builder: (context, ref, _) {
                         final live = ref.watch(appDataProvider).valueOrNull ?? state;
-                        final all = [...live.attendance]..sort(compareAttendanceNewestFirst);
+                        final now = DateTime.now();
+                        final all = live.attendance.where((a) => a.date == null || !a.date!.isAfter(now)).toList()
+                          ..sort(compareAttendanceNewestFirst);
                         if (all.isEmpty) {
                           return const Center(child: NoRecentAttendance());
                         }
@@ -3501,10 +3372,10 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
       dotColor = const Color(0xFFEF4444);
       badgeBg = const Color(0xFFFEF2F2);
       badgeFg = const Color(0xFFDC2626);
-    } else if (rec.status == 'LEAVE') {
-      dotColor = const Color(0xFFF97316);
-      badgeBg = const Color(0xFFFFFBEB);
-      badgeFg = const Color(0xFFEA580C);
+    } else if (isOffStatus(rec.status)) {
+      dotColor = AppTheme.slateLight;
+      badgeBg = AppTheme.bgMuted;
+      badgeFg = AppTheme.slateMedium;
     }
 
     return Padding(
@@ -3606,7 +3477,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
       'PRESENT' => DsPill(rec?.clockIn != null && rec?.clockOut == null ? 'On shift' : 'Present', color: AppTheme.accentGreen),
       'LATE' => const DsPill('Late', color: AppTheme.accentAmber),
       'ABSENT' => const DsPill('Absent', color: AppTheme.accentRed),
-      _ => const DsPill('Not in yet'),
+      _ when isOffStatus(currentStatus) => DsPill(attendanceStatusLabel(currentStatus)),
+      _ => DsPill(holidayOn(state.settings, now) != null ? 'Holiday' : 'Not in yet'),
     };
     return Column(
       children: [
@@ -3644,12 +3516,11 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                     side: const BorderSide(color: AppTheme.borderSubtle),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: InkWell(
+                  child: Builder(builder: (button) => InkWell(
                     onTap: () async {
-                      final picked = await showAppChoiceSheet<String>(
-                        context: context,
-                        title: 'Mark attendance',
-                        subtitle: emp.name,
+                      final picked = await showAppChoices<String>(
+                        anchor: button,
+                        title: 'Mark attendance for ${emp.name}',
                         selected: currentStatus,
                         options: const [
                           AppChoiceOption(
@@ -3676,6 +3547,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                             iconColor: AppTheme.accentRed,
                             iconBackground: AppTheme.accentRedBg,
                           ),
+                          ...kLeaveOptions,
                         ],
                       );
                       if (picked != null) {
@@ -3694,7 +3566,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                         ],
                       ),
                     ),
-                  ),
+                  )),
                 ),
               ),
             ],
@@ -3734,7 +3606,12 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     final todayFormatted = 'Today, ${today.day} ${months[today.month - 1]}';
 
-    final recentAttendance = state.attendance.where((a) => state.employeeById(a.employeeId)?.worksAt(_branchId) ?? _branchId == null).toList()
+    // Leave booked ahead isn't history yet.
+    final recentAttendance = state.attendance
+        .where((a) =>
+            (a.date == null || !a.date!.isAfter(today)) &&
+            (state.employeeById(a.employeeId)?.worksAt(_branchId) ?? _branchId == null))
+        .toList()
       ..sort(compareAttendanceNewestFirst);
 
     return Container(
@@ -3779,6 +3656,21 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                     ),
                     icon: const Icon(PhosphorIconsRegular.qrCode, size: 18),
                     label: const Text('Show attendance QR for staff'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('openStaffLeave'),
+                    onPressed: () => openAppSubPage(
+                      context,
+                      title: 'Leave and holidays',
+                      subtitle: 'Days off for staff and the salon',
+                      child: const StaffLeavePage(),
+                    ),
+                    icon: const Icon(PhosphorIconsRegular.calendarX, size: 18),
+                    label: const Text('Leave and holidays'),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -3826,11 +3718,12 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       onTap: () {
                         setState(() {
                           for (final emp in staff) {
-                            _pendingRosterEdits[emp.id] = 'PRESENT';
+                            // Anyone on leave today stays on leave.
+                            if (!isOffStatus(_statusFor(state, emp.id))) _pendingRosterEdits[emp.id] = 'PRESENT';
                           }
                         });
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Everyone marked Present - tap Save attendance to keep it.'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 2)),
+                          const SnackBar(content: Text('Marked present - tap Save attendance to keep it.'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 2)),
                         );
                       },
                       borderRadius: BorderRadius.circular(20),

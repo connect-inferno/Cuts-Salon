@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'salon_directory.dart';
 
 // A tiny, separate Firebase project whose only job is answering "which
@@ -46,6 +47,18 @@ const String _directoryAppName = 'login-directory';
 
 Future<FirebaseApp> _directoryApp() =>
     firebaseAppNamed(_directoryAppName, forPlatform(_directoryOptions, _directoryAndroidOptions));
+
+/// Android's Firestore plugin looks up the `[DEFAULT]` app even when it is
+/// given a named one, and throws core/no-app without it, so every read fails.
+/// Nothing uses this app: it points at the directory, never at a salon.
+Future<void> createDefaultApp() async {
+  if (kIsWeb) return;
+  try {
+    await Firebase.initializeApp(options: forPlatform(_directoryOptions, _directoryAndroidOptions));
+  } catch (e) {
+    debugPrint('[Stylux] default Firebase app not created: $e');
+  }
+}
 
 /// The salon-saas-87b6a app, for calling its Cloud Functions (salon_qr.dart).
 Future<FirebaseApp> directoryApp() => _directoryApp();

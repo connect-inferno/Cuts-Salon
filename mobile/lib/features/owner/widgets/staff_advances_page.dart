@@ -60,7 +60,7 @@ class DeskTeamPage extends ConsumerWidget {
               if (staff.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('No stylists yet.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                  child: Text('No stylists yet. Add them in Team first.', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ),
               for (final (i, e) in staff.indexed)
                 InkWell(
@@ -71,7 +71,7 @@ class DeskTeamPage extends ConsumerWidget {
                       border: i == 0 ? null : const Border(top: BorderSide(color: AppTheme.borderSubtle)),
                     ),
                     child: Row(children: [
-                      DsAvatar(e.name, size: 40),
+                      FlyingAvatar('desk-staff-${e.id}', e.name, size: 40),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -119,7 +119,7 @@ class _DeskStaffPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           Row(children: [
-            DsAvatar(employee.name, size: 52),
+            FlyingAvatar('desk-staff-${employee.id}', employee.name, size: 52),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -202,7 +202,7 @@ class StaffAdvancesCard extends ConsumerWidget {
   }
 }
 
-Future<void> showGiveAdvance(BuildContext context, EmployeeProfile employee) => showDialog(
+Future<void> showGiveAdvance(BuildContext context, EmployeeProfile employee) => showAppDialog(
       context: context,
       builder: (_) => _AdvanceForm(taker: employee),
     );
@@ -289,7 +289,6 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
             key: const Key('advanceTaker'),
             label: 'Who took it',
             sheetTitle: 'Who took it',
-            sheetSubtitle: 'Select staff member',
             icon: PhosphorIconsRegular.user,
             value: _taker.id,
             options: [
@@ -308,7 +307,6 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
             key: const Key('advanceGiver'),
             label: 'Who gave it',
             sheetTitle: 'Who gave it',
-            sheetSubtitle: 'Paid out from',
             icon: PhosphorIconsRegular.wallet,
             value: _giverId,
             options: [

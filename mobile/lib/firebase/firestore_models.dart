@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../data/staff_leave.dart';
 import '../data/client_package.dart' show PackagePlan;
 import '../data/offer.dart' show Offer;
 import '../data/models.dart' show kBillCancelled;
@@ -735,7 +736,7 @@ class FSAttendanceRecord {
   final DateTime? date;
   final DateTime? clockIn;
   final DateTime? clockOut;
-  final String status; // PRESENT | LATE | ABSENT
+  final String status; // PRESENT | LATE | ABSENT | kOffStatuses (staff_leave.dart)
 
   /// Whether the owner has vouched for this day.
   ///
@@ -771,7 +772,7 @@ class FSAttendanceRecord {
       date: _ts(d['date']),
       clockIn: _ts(d['clockIn']),
       clockOut: _ts(d['clockOut']),
-      status: d['status'] ?? 'PRESENT',
+      status: effectiveStatus(d['status'] ?? 'PRESENT', _ts(d['clockIn'])),
       confirmed: d['confirmed'] == true,
       confirmedBy: d['confirmedBy'],
       confirmedAt: _ts(d['confirmedAt']),
@@ -1048,6 +1049,8 @@ class FSExpense {
   final String category;
   final DateTime? date;
   final String? notes;
+  final String method; // CASH | UPI
+  final String? branchId;
 
   FSExpense({
     required this.id,
@@ -1056,6 +1059,8 @@ class FSExpense {
     required this.category,
     this.date,
     this.notes,
+    this.method = 'CASH',
+    this.branchId,
   });
 
   factory FSExpense.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -1067,6 +1072,8 @@ class FSExpense {
       category: d['category'] ?? 'MISC',
       date: _ts(d['date']),
       notes: d['notes'],
+      method: d['method'] ?? 'CASH',
+      branchId: d['branchId'],
     );
   }
 
@@ -1076,6 +1083,8 @@ class FSExpense {
         'category': category,
         'date': date == null ? null : Timestamp.fromDate(date!),
         'notes': notes,
+        'method': method,
+        if (branchId != null) 'branchId': branchId,
       };
 }
 
@@ -1122,6 +1131,8 @@ class FSSettings {
   final List<Offer> offers;
   /// See SalonSettings.vipSpendFrom. Absent = 0 = off.
   final double vipSpendFrom;
+  /// Days the salon is closed (staff_leave.dart).
+  final List<SalonHoliday> holidays;
 
   FSSettings({
     required this.salonName,
@@ -1143,6 +1154,7 @@ class FSSettings {
     this.packagePlans = const [],
     this.offers = const [],
     this.vipSpendFrom = 0,
+    this.holidays = const [],
   });
 
   factory FSSettings.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -1180,6 +1192,10 @@ class FSSettings {
         for (final o in d['offers'] as List? ?? const []) Offer.fromMap(Map<String, dynamic>.from(o as Map)),
       ],
       vipSpendFrom: _num(d['vipSpendFrom']),
+      holidays: [
+        for (final h in d['holidays'] as List? ?? const [])
+          SalonHoliday.fromMap(Map<String, dynamic>.from(h as Map)),
+      ],
     );
   }
 

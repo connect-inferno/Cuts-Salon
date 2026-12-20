@@ -182,8 +182,9 @@ List<ReportKpi> monthScorecard({
 
 enum AdviceTone { good, fix, urgent }
 
-/// Where a piece of advice is acted on - Reports opens that section.
-enum AdviceTarget { takings, profit, team, clients, stock }
+/// Where a piece of advice is acted on - Reports opens that section ([dues]:
+/// the Dues page, [atRisk]: those clients).
+enum AdviceTarget { money, team, clients, services, dues, atRisk }
 
 class ReportAdvice {
   final AdviceTone tone;
@@ -263,14 +264,14 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
   final p = x.pnl;
   if (p != null && p.profit < 0 && !current) {
     out.add(ReportAdvice(AdviceTone.urgent, 'The month ended in a loss of ${formatInr(-p.profit)}',
-        'Costs were more than takings. Open Profit to see which cost is the biggest.', AdviceTarget.profit));
+        'Costs were more than takings. See which cost is the biggest under Profit & loss.', AdviceTarget.money));
   }
   if (x.owedOver30Days > 0) {
-    out.add(ReportAdvice(AdviceTone.urgent, '${formatInr(x.owedOver30Days)} has been owed for over a month',
-        'Old pay-later balances are the hardest to collect. Call these clients first.', AdviceTarget.clients));
+    out.add(ReportAdvice(AdviceTone.urgent, '${formatInr(x.owedOver30Days)} has been due for over a month',
+        'Old dues are the hardest to collect. Call these clients first.', AdviceTarget.dues));
   } else if (x.owed > 0 && cur.sales > 0 && x.owed > cur.sales * 0.1) {
-    out.add(ReportAdvice(AdviceTone.fix, '${formatInr(x.owed)} is still to be collected',
-        'That is more than a tenth of the month\'s takings sitting with clients.', AdviceTarget.clients));
+    out.add(ReportAdvice(AdviceTone.fix, '${formatInr(x.owed)} is still due from clients',
+        'That is more than a tenth of the month\'s takings.', AdviceTarget.dues));
   }
 
   // --- takings -------------------------------------------------------------
@@ -280,10 +281,10 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
     final rateChange = ((cur.sales / curDays) - (prev.sales / _daysIn(x.prevMonth))) / (prev.sales / _daysIn(x.prevMonth)) * 100;
     if (rateChange <= -10) {
       out.add(ReportAdvice(AdviceTone.fix, 'Takings are running ${(-rateChange).round()}% below $was',
-          'Per day, ${formatInr(cur.sales / curDays)} against ${formatInr(prev.sales / _daysIn(x.prevMonth))}.', AdviceTarget.takings));
+          'Per day, ${formatInr(cur.sales / curDays)} against ${formatInr(prev.sales / _daysIn(x.prevMonth))}.', AdviceTarget.money));
     } else if (rateChange >= 10) {
       out.add(ReportAdvice(AdviceTone.good, 'Takings are running ${rateChange.round()}% above $was',
-          'Per day, ${formatInr(cur.sales / curDays)} against ${formatInr(prev.sales / _daysIn(x.prevMonth))}.', AdviceTarget.takings));
+          'Per day, ${formatInr(cur.sales / curDays)} against ${formatInr(prev.sales / _daysIn(x.prevMonth))}.', AdviceTarget.money));
     }
   }
   final avg = cur.billCount == 0 ? 0.0 : cur.sales / cur.billCount;
@@ -292,24 +293,24 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
     final ch = (avg - prevAvg) / prevAvg * 100;
     if (ch <= -8) {
       out.add(ReportAdvice(AdviceTone.fix, 'The average bill fell to ${formatInr(avg)}',
-          'It was ${formatInr(prevAvg)} in $was. Offering one add-on service per client brings it back.', AdviceTarget.takings));
+          'It was ${formatInr(prevAvg)} in $was. Offering one add-on service per client brings it back.', AdviceTarget.money));
     } else if (ch >= 8) {
       out.add(ReportAdvice(AdviceTone.good, 'The average bill rose to ${formatInr(avg)}',
-          'Up from ${formatInr(prevAvg)} in $was.', AdviceTarget.takings));
+          'Up from ${formatInr(prevAvg)} in $was.', AdviceTarget.money));
     }
   }
   if (cur.hasBreakdown && discountPct(cur) >= 10) {
     out.add(ReportAdvice(AdviceTone.fix, '${formatInr(cur.discount)} went in discounts',
-        'That is ₹${discountPct(cur).round()} off every ₹100 of menu price. Check who is giving them and why.', AdviceTarget.takings));
+        'That is ₹${discountPct(cur).round()} off every ₹100 of menu price. Check who is giving them and why.', AdviceTarget.money));
   }
   if (cur.billCount >= 20 && cur.hasBreakdown) {
     final attach = productAttachPct(cur);
     if (attach < 10) {
       out.add(ReportAdvice(AdviceTone.fix, 'Only ${attach.round()} in 100 bills include a product',
-          'Products are extra money from a client already in the chair. Ask staff to suggest one at the counter.', AdviceTarget.takings));
+          'Products are extra money from a client already in the chair. Ask staff to suggest one at the counter.', AdviceTarget.money));
     } else if (attach >= 25) {
       out.add(ReportAdvice(AdviceTone.good, '${attach.round()} in 100 bills include a product',
-          'The team is selling products well.', AdviceTarget.takings));
+          'The team is selling products well.', AdviceTarget.money));
     }
   }
 
@@ -325,7 +326,7 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
     if (byDay[hi] >= 4 && byDay[lo] <= byDay[hi] / 3) {
       out.add(ReportAdvice(AdviceTone.fix, '${kWeekdayNames[lo]} is the quiet day',
           '${byDay[lo].round()} bills against ${byDay[hi].round()} on ${kWeekdayNames[hi]}s. A ${kWeekdayNames[lo]} offer could fill empty chairs.',
-          AdviceTarget.takings));
+          AdviceTarget.money));
     }
   }
 
@@ -342,7 +343,7 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
   }
   if (x.atRiskClients > 0) {
     out.add(ReportAdvice(AdviceTone.fix, '${people(x.atRiskClients)} not seen for two months or more',
-        'They may be going elsewhere. The Clients section has a ready WhatsApp message for each.', AdviceTarget.clients));
+        'They may be going elsewhere. There is a ready WhatsApp message for each.', AdviceTarget.atRisk));
   }
   if (x.whatsappReady && x.totalClients >= 10 && x.whatsappOptIn / x.totalClients < 0.5) {
     out.add(ReportAdvice(AdviceTone.fix, 'Only ${people(x.whatsappOptIn)} of ${x.totalClients} can get WhatsApp messages',
@@ -365,17 +366,17 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
   final serviceTotal = x.services.fold<double>(0, (s, e) => s + e.$2);
   if (x.services.length >= 3 && serviceTotal > 0 && x.services.first.$2 / serviceTotal >= 0.4) {
     out.add(ReportAdvice(AdviceTone.fix, '${x.services.first.$1} is ${(x.services.first.$2 / serviceTotal * 100).round()}% of service takings',
-        'The salon leans on one service. Promoting the next two spreads the risk.', AdviceTarget.team));
+        'The salon leans on one service. Promoting the next two spreads the risk.', AdviceTarget.services));
   }
 
   // --- stock ---------------------------------------------------------------
   if (x.productsRunningOut > 0) {
     out.add(ReportAdvice(AdviceTone.fix, '${people(x.productsRunningOut, 'product')} will run out within two weeks',
-        'Reorder before the shelf is empty.', AdviceTarget.stock));
+        'Reorder before the shelf is empty.', AdviceTarget.services));
   }
   if (x.idleStockCount > 0 && x.idleStockValue >= 1000) {
     out.add(ReportAdvice(AdviceTone.fix, '${formatInr(x.idleStockValue)} of stock has not sold in a month',
-        '${people(x.idleStockCount, 'product')} sitting on the shelf. Put them at the counter or stop reordering.', AdviceTarget.stock));
+        '${people(x.idleStockCount, 'product')} sitting on the shelf. Put them at the counter or stop reordering.', AdviceTarget.services));
   }
 
   int rank(AdviceTone t) => switch (t) { AdviceTone.urgent => 0, AdviceTone.fix => 1, AdviceTone.good => 2 };

@@ -11,6 +11,7 @@ import '../../data/app_data.dart';
 import '../../data/attendance_labels.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/staff_leave.dart';
 import '../../data/whatsapp_messages.dart';
 import '../../firebase/firestore_models.dart' show FSAttendanceRecord;
 import '../../firebase/salon_auth.dart';
@@ -19,6 +20,7 @@ import '../../theme.dart';
 import '../../widgets/ds.dart';
 import '../../widgets/whatsapp_send.dart';
 import '../auth/auth_provider.dart';
+import '../closing/daily_closing_page.dart';
 import '../owner/widgets/owner_birthdays_page.dart' show OwnerBirthdaysPage;
 
 typedef DeskToday = ({
@@ -33,8 +35,8 @@ bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month 
 /// Today at [branchId]: money taken on today's bills by method (package
 /// credit left out - no money changed hands), what the branch's clients still
 /// owe, and its clients with a birthday today.
-/// shortcut: a due cleared today on an older bill isn't in today's takings;
-/// read the payments ledger by date if the drawer count must include it.
+/// Old dues cleared today aren't in it: Daily closing is where all of the
+/// day's money is counted.
 DeskToday deskToday(AppData s, String branchId, DateTime now) {
   final taken = <String, double>{};
   var owed = 0.0;
@@ -65,7 +67,7 @@ final _teamTodayProvider =
     FutureProvider.autoDispose.family<Map<String, FSAttendanceRecord?>, String>((ref, ids) async {
   final app = SalonAuth.currentApp(ref.read(authControllerProvider).salonId ?? '');
   if (app == null || ids.isEmpty) return const {};
-  return SalonFirestore(app).todayAttendanceFor(ids.split(','));
+  return SalonFirestore(app).attendanceOn(ids.split(','));
 });
 
 class FrontDeskToday extends ConsumerWidget {
@@ -96,7 +98,7 @@ class FrontDeskToday extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Taken today', style: muted),
+              const Text("Paid on today's bills", style: muted),
               DsCountUp(
                 value: total.toDouble(),
                 format: formatInr,
@@ -128,8 +130,25 @@ class FrontDeskToday extends ConsumerWidget {
                       ),
                   ],
                 ),
+              const SizedBox(height: 10),
+              const Divider(height: 1, color: AppTheme.bgMuted),
+              InkWell(
+                key: const Key('deskClosing'),
+                onTap: () => openDailyClosing(context),
+                child: const SizedBox(
+                  height: 44,
+                  child: Row(children: [
+                    Expanded(
+                      child: Text('Daily closing: count the cash',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue)),
+                    ),
+                    Icon(Icons.chevron_right, size: 20, color: AppTheme.slateLight),
+                  ]),
+                ),
+              ),
               if (d.owed > 0) ...[
-                const SizedBox(height: 10),
                 const Divider(height: 1, color: AppTheme.bgMuted),
                 InkWell(
                   onTap: onOpenDues,
@@ -139,7 +158,7 @@ class FrontDeskToday extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            '${formatInr(d.owed)} owed by ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
+                            '${formatInr(d.owed)} due from ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentAmber),
                           ),
                         ),
@@ -172,9 +191,12 @@ class FrontDeskToday extends ConsumerWidget {
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: () => _wish(context, c, state.settings?.salonName),
-                  child: const Text('Wish on WhatsApp'),
+                // Sent from the desk's own WhatsApp - separate from the automatic
+                // wishes, which need the client's consent and the salon's switch.
+                WhatsAppButton(
+                  phone: c.phone,
+                  label: 'Wish',
+                  text: () => birthdayText(name: c.name, salon: state.settings?.salonName),
                 ),
               ],
             ),
@@ -183,11 +205,6 @@ class FrontDeskToday extends ConsumerWidget {
       ],
     );
   }
-
-  /// A wish typed and sent from the desk's own WhatsApp - separate from the
-  /// automatic ones, which need the client's consent and the salon's switch.
-  void _wish(BuildContext context, Customer c, String? salon) =>
-      sendWhatsApp(ScaffoldMessenger.of(context), c.phone, birthdayText(name: c.name, salon: salon));
 }
 
 /// The branch's stylists: on shift, left, or not in yet - so a walk-in can
@@ -231,6 +248,7 @@ class _TeamToday extends ConsumerWidget {
   }
 
   Widget _status(FSAttendanceRecord? r) {
+    if (isOffStatus(r?.status)) return DsPill(offLabel(r!.status));
     if (r?.clockIn == null) return const DsPill('Not in yet');
     if (r!.clockOut != null) return DsPill('Left ${formatClockTime(r.clockOut!)}');
     return DsPill('In since ${formatClockTime(r.clockIn!)}', color: AppTheme.accentGreen);

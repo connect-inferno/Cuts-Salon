@@ -113,6 +113,10 @@ flutter:
   # platform default font and the whole app would stop matching the Stitch
   # design's weights.
   fonts:
+    # One glyph: the real WhatsApp logo (simple-icons, CC0). See kWhatsAppIcon.
+    - family: Stylux Icons
+      fonts:
+        - asset: assets/fonts/StyluxIcons.ttf
     - family: Plus Jakarta Sans
       fonts:
         - asset: assets/fonts/PlusJakartaSans-400.ttf

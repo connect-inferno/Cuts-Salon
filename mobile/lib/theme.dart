@@ -24,9 +24,10 @@ class AppTheme {
   /// Standard iOS spring curve used across dock, spatial drawer, and routing.
   static const Cubic iosSpring = Cubic(0.32, 0.72, 0.0, 1.0);
   // Deep navy, professional: navy is the brand - buttons, the current tab,
-  // links, progress and selection - on cool slate neutrals, with amber / red
-  // (and a muted green for "paid") only for status. Colour is used flat and
-  // sparingly; depth comes from a fine border plus a very soft shadow
+  // links, progress and selection - on near-white neutrals. Icon tiles and
+  // name circles carry a few soft colours (picked 2026-12-19: navy alone
+  // looked dull); amber / red (and a muted green for "paid") are only for
+  // status. Depth comes from a fine border plus a very soft shadow
   // (cardShadow), never from gradients or coloured glows. The names are kept
   // from the original indigo design (primaryBlue is now navy) so every screen
   // picks the palette up from here.
@@ -61,38 +62,41 @@ class AppTheme {
   static const Color accentAmberBg = Color(0xFFFFFBEB);
   static const Color accentGold = Color(0xFFF59E0B);
 
-  // Icon tiles beside figures (see DsStat). All one quiet navy tint: four
-  // different hues on one card read as busy rather than informative.
-  static const Color statViolet = Color(0xFF1E3A5F);
-  static const Color statTeal = Color(0xFF1E3A5F);
-  static const Color tintTeal = Color(0xFF1E3A5F);
-  static const Color tintTealBg = Color(0xFFEEF2F7);
-  static const Color tintBlue = Color(0xFF1E3A5F);
-  static const Color tintBlueBg = Color(0xFFEEF2F7);
-  static const Color tintAmber = Color(0xFF1E3A5F);
-  static const Color tintAmberBg = Color(0xFFEEF2F7);
-  static const Color tintRose = Color(0xFF1E3A5F);
-  static const Color tintRoseBg = Color(0xFFEEF2F7);
+  // The two contact buttons, in the colours people already know.
+  static const Color whatsapp = Color(0xFF1FA855);
+  static const Color whatsappBg = Color(0xFFE3F6EA);
+  static const Color call = Color(0xFF2563EB);
+  static const Color callBg = Color(0xFFE6EEFD);
 
-  // Icon-tile colours (once blue / violet / orange / rose). All the same
-  // quiet navy now: a rainbow of tiles read as a generic dashboard. The
-  // names stay so every screen picks this up without edits.
-  static const Color accentBlue = primaryBlue;
-  static const Color accentBlueBg = primaryLight;
-  static const Color accentViolet = primaryBlue;
-  static const Color accentVioletBg = primaryLight;
-  static const Color accentOrange = primaryBlue;
-  static const Color accentOrangeBg = primaryLight;
-  static const Color accentRose = primaryBlue;
-  static const Color accentRoseBg = primaryLight;
+  // Soft colours for icon tiles, one per kind of thing: teal money, blue
+  // people and time, orange spending, violet stock, rose birthdays. Only on
+  // small tiles and name circles - buttons, links and tabs stay navy.
+  static const Color tintTeal = Color(0xFF0F766E);
+  static const Color tintTealBg = Color(0xFFE0F5F1);
+  static const Color accentBlue = Color(0xFF2456B8);
+  static const Color accentBlueBg = Color(0xFFE6EEFD);
+  static const Color accentViolet = Color(0xFF6D3FC0);
+  static const Color accentVioletBg = Color(0xFFF0EAFB);
+  static const Color accentOrange = Color(0xFFA8480A);
+  static const Color accentOrangeBg = Color(0xFFFFF1E3);
+  static const Color accentRose = Color(0xFFA8315B);
+  static const Color accentRoseBg = Color(0xFFFCE8EF);
 
-  /// Initials avatars: navy and slate only, picked by name so a person
-  /// keeps the same shade everywhere.
+  // On the navy takings card.
+  static const Color onNavyMuted = Color(0xFFC9D5E5);
+  static const Color onNavyLine = Color(0xFF7FB2F0);
+  static const Color onNavyGood = Color(0xFF86EFAC);
+  static const Color onNavyBad = Color(0xFFFCA5A5);
+  static const Color onNavyDue = Color(0xFFFFC46B);
+
+  /// Name circles, picked by name so a person keeps the same colour
+  /// everywhere.
   static const List<(Color, Color)> avatarPalette = [
-    (Color(0xFFEEF2F7), Color(0xFF1E3A5F)),
-    (Color(0xFFE3E9F1), Color(0xFF172E4C)),
-    (Color(0xFFEEEEEC), Color(0xFF3F3F46)),
-    (Color(0xFFE7E7E4), Color(0xFF27272A)),
+    (accentBlueBg, accentBlue),
+    (tintTealBg, tintTeal),
+    (accentRoseBg, accentRose),
+    (accentOrangeBg, accentOrange),
+    (accentVioletBg, accentViolet),
   ];
 
   /// A person's avatar colours - stable for a given name.
@@ -117,6 +121,10 @@ class AppTheme {
         BoxShadow(color: slateDark.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2)),
         BoxShadow(color: slateDark.withValues(alpha: 0.05), blurRadius: 16, offset: const Offset(0, 4)),
       ];
+
+  /// The ring on a button the keyboard is on. Touch never shows it.
+  static WidgetStateProperty<BorderSide?> _focusRing(Color color) => WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused) ? BorderSide(color: color, width: 2) : null);
 
   static ThemeData get lightTheme {
     final baseTextTheme = ThemeData.light().textTheme.apply(
@@ -144,6 +152,15 @@ class AppTheme {
       useMaterial3: true,
       scaffoldBackgroundColor: bgSurface,
       splashFactory: InkRipple.splashFactory,
+      // Where the keyboard is, on rows and cards.
+      focusColor: primaryBlue.withValues(alpha: 0.14),
+      expansionTileTheme: const ExpansionTileThemeData(
+        expansionAnimationStyle: AnimationStyle(
+          duration: Duration(milliseconds: 250),
+          reverseDuration: Duration(milliseconds: 180),
+          curve: Curves.easeInOutCubic,
+        ),
+      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryBlue,
         primary: primaryBlue,
@@ -218,6 +235,7 @@ class AppTheme {
           // primary action.
           elevation: WidgetStateProperty.all(0),
           shadowColor: WidgetStateProperty.all(Colors.transparent),
+          side: _focusRing(onNavyLine),
           shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(buttonPadding),
           textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: 0.1)),
@@ -233,6 +251,7 @@ class AppTheme {
             return primaryBlue;
           }),
           foregroundColor: WidgetStateProperty.all(Colors.white),
+          side: _focusRing(onNavyLine),
           shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(buttonPadding),
           textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: 0.1)),
@@ -250,6 +269,7 @@ class AppTheme {
           }),
           overlayColor: WidgetStateProperty.all(primaryBlue.withValues(alpha: 0.04)),
           side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.focused)) return const BorderSide(color: primaryBlue, width: 2);
             if (states.contains(WidgetState.hovered) || states.contains(WidgetState.pressed)) {
               return const BorderSide(color: primaryBlue, width: 1.3);
             }
@@ -264,6 +284,7 @@ class AppTheme {
         style: ButtonStyle(
           foregroundColor: WidgetStateProperty.all(primaryBlue),
           overlayColor: WidgetStateProperty.all(primaryLight),
+          side: _focusRing(primaryBlue),
           shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
           padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
           textStyle: WidgetStateProperty.all(_pjs(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -273,6 +294,7 @@ class AppTheme {
         style: ButtonStyle(
           foregroundColor: WidgetStateProperty.all(slateMedium),
           overlayColor: WidgetStateProperty.all(primaryLight),
+          side: _focusRing(primaryBlue),
           shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
         ),
       ),

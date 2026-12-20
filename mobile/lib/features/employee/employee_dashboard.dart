@@ -1,5 +1,6 @@
 import '../owner/widgets/staff_advances_page.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/hiding_bars.dart';
 import '../../widgets/desktop_menu.dart';
 import '../../widgets/app_dialog.dart';
 
@@ -13,13 +14,15 @@ import '../../data/salary_provider.dart';
 import '../../data/models.dart';
 import '../../data/attendance_labels.dart';
 import '../../data/attendance_shift.dart';
+import '../../data/staff_leave.dart';
 import '../../widgets/load_older_attendance.dart';
 import '../../data/client_search.dart';
+import '../../data/fuzzy_search.dart';
 import '../auth/auth_provider.dart';
+import '../closing/daily_closing_page.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_page_header.dart';
 import '../../widgets/app_page_switcher.dart';
-import '../../widgets/app_settings_page.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/account_security.dart';
 import '../../widgets/attendance_qr_scanner.dart';
@@ -139,6 +142,10 @@ enum EmployeeTab { home, work, clients, earnings }
 
 class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   EmployeeTab _activeTab = EmployeeTab.home;
+  // What a shortcut asked Billing and Clients to open on; forgotten on leaving.
+  bool? _showHistory;
+  String _clientsFilter = 'All';
+  int _clientsOpened = 0;
   // The front desk (RECEPTIONIST) gets the owner's Billing and Clients in
   // the "My work" and "Clients" slots - same screens, locked to their
   // branch - and keeps Home (their own shift) and Earnings (their own pay).
@@ -188,44 +195,27 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
-    setState(() => _activeTab = tab);
+    setState(() {
+      _activeTab = tab;
+      if (tab != EmployeeTab.work) {
+        _billAppointment = null;
+        _billFor = null;
+        _showHistory = null;
+      }
+      if (tab != EmployeeTab.clients && _clientsFilter != 'All') {
+        _clientsFilter = 'All';
+        _clientsOpened++;
+      }
+    });
   }
 
-  // ─── Settings ─────────────────────────────────────────────────────────
-
-  /// Everything about *me*, on one screen - the same gear, in the same
-  /// place, behaving the same way as the owner's.
-  void _openMyAccountSettings(BuildContext context, EmployeeProfile profile, AppData state) {
-    final now = DateTime.now();
-    final presentThisMonth = state.attendance
-        .where((a) =>
-            a.employeeId == profile.id &&
-            a.date != null &&
-            a.date!.month == now.month &&
-            a.date!.year == now.year &&
-            (a.status == 'PRESENT' || a.status == 'LATE'))
-        .length;
-
-    openAppSettings(
-      context,
-      title: 'My Account',
-      subtitle: profile.name,
-      sections: [
-        AppSettingsSection(
-          icon: PhosphorIconsRegular.userCircle,
-          label: 'Profile',
-          description: 'Your contact details and password.',
-          builder: (_) => _EmployeeProfileTab(profile: profile, state: state),
-        ),
-        AppSettingsSection(
-          icon: PhosphorIconsRegular.calendarCheck,
-          label: 'Attendance',
-          description:
-              '$presentThisMonth day${presentThisMonth == 1 ? '' : 's'} logged this month. Clock in and out from Home.',
-          builder: (_) => _EmployeeAttendanceTab(profile: profile, state: state),
-        ),
-      ],
-    );
+  /// Clients, showing just those the "due back" row counted.
+  void _openDueBack() {
+    setState(() {
+      _clientsFilter = 'Overdue';
+      _clientsOpened++;
+    });
+    _switchToTab(EmployeeTab.clients);
   }
 
   /// Client-side money, from the counter's point of view.
@@ -256,8 +246,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             NeedsAttentionCard(
               onOpen: (kind) => switch (kind) {
                 AttentionKind.dues => openAppSubPage(context,
-                    title: 'Dues', subtitle: 'What clients still owe, by client', child: const DuesView()),
-                AttentionKind.dueForVisit => _switchToTab(EmployeeTab.clients),
+                    title: 'Dues', subtitle: 'Money due from clients', child: const DuesView()),
+                AttentionKind.dueForVisit => _openDueBack(),
                 // Owner-only rows; her data never produces them.
                 AttentionKind.payNotSet || AttentionKind.lowStock => null,
               },
@@ -327,10 +317,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           .map((n) => n[0].toUpperCase())
           .take(2)
           .join(),
-      onLogout: () {
-        closeMenu();
-        ref.read(authControllerProvider.notifier).logout();
-      },
+      // Password, legal and log out (which asks first) are on her profile.
+      onProfileTap: () => go('Profile', 'Your details and password',
+          (live) => _EmployeeProfileTab(profile: profile, state: live)),
       openPage: openPage,
       sections: [
         if (!isModal)
@@ -368,6 +357,11 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             title: 'Front desk',
             items: [
               AppDrawerItem(
+                icon: PhosphorIconsRegular.coins,
+                label: 'Daily closing',
+                onTap: () => openDailyClosing(context),
+              ),
+              AppDrawerItem(
                 icon: PhosphorIconsRegular.ticket,
                 label: 'Packages & offers',
                 onTap: () {
@@ -404,17 +398,13 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
               onTap: () => go('Attendance', 'Your shift history',
                   (live) => _EmployeeAttendanceTab(profile: profile, state: live)),
             ),
+            // Targets count a stylist's own work; the front desk has none.
+            if (!_desk)
             AppDrawerItem(
               icon: PhosphorIconsRegular.chartLineUp,
               label: 'Sales Targets',
               onTap: () => go('Sales Targets', 'Targets set by your owner',
                   (live) => _EmployeeTargetTab(profile: profile, state: live)),
-            ),
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.userCircle,
-              label: 'Profile',
-              onTap: () => go('Profile', 'Your details and password',
-                  (live) => _EmployeeProfileTab(profile: profile, state: live)),
             ),
           ],
         ),
@@ -504,11 +494,11 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
       ),
       bodyBuilder: (ctx, drawerT, openMenu) {
         final pages = _buildPages(ctx, empProfile, state);
-        return Scaffold(
+        return HidingBars(page: _activeTab.index, child: Scaffold(
           backgroundColor: AppTheme.bgSurface,
           extendBody: isMobile,
           bottomNavigationBar: isMobile
-              ? _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu)
+              ? HidingBottomBar(child: _buildNavBar(ctx, drawerProgress: drawerT, onOpenMenu: openMenu))
               : null,
           body: SafeArea(
             bottom: !isMobile,
@@ -529,7 +519,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                     ],
                   ),
           ),
-        );
+        ));
       },
     );
   }
@@ -590,15 +580,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             badgeCount: _desk ? bellCount(state) : 0,
             onTap: () => _openNotifications(context),
           ),
-          appSettingsAction(
-            tooltip: 'My account',
-            onTap: () => _openMyAccountSettings(context, profile, state),
-          ),
         ],
         child: _EmployeeDashboardTab(
           profile: profile,
           state: state,
-          onOpenWork: () => _switchToTab(EmployeeTab.work),
+          onOpenWork: () {
+            setState(() => _showHistory = false);
+            _switchToTab(EmployeeTab.work);
+          },
           desk: _desk,
           onOpenAppointments: () => _switchToTab(EmployeeTab.earnings),
           onStartBill: _startBillFromAppointment,
@@ -610,6 +599,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           child: OwnerBillingTab(
             preselectedCustomerId: _billFor,
             appointment: _billAppointment,
+            showHistory: _showHistory,
             onOpenNotifications: () => _openNotifications(context),
           ),
         )
@@ -631,8 +621,9 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
       ),
       if (_desk)
         PullToRefresh(
-          key: const ValueKey('clients'),
+          key: ValueKey('clients-$_clientsOpened'),
           child: OwnerCustomersTab(
+            initialFilter: _clientsFilter,
             onStartBill: _startBillFor,
             onOpenNotifications: () => _openNotifications(context),
           ),
@@ -903,11 +894,12 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           if (desk) ...[
             Row(
               children: [
-                Expanded(child: _buildShortcut(icon: PhosphorIconsRegular.receipt, label: 'New bill', onTap: onOpenWork)),
+                Expanded(child: _buildShortcut(icon: PhosphorIconsRegular.receipt, colors: (AppTheme.tintTealBg, AppTheme.tintTeal), label: 'New bill', onTap: onOpenWork)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildShortcut(
                     icon: PhosphorIconsRegular.calendarPlus,
+                    colors: (AppTheme.accentBlueBg, AppTheme.accentBlue),
                     label: 'Book',
                     onTap: () => openAppointmentForm(context, day: DateTime.now()),
                   ),
@@ -916,6 +908,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 Expanded(
                   child: _buildShortcut(
                     icon: PhosphorIconsRegular.wallet,
+                    colors: (AppTheme.accentOrangeBg, AppTheme.accentOrange),
                     label: 'Expense',
                     onTap: () => showAddExpenseDialog(context, ref),
                   ),
@@ -923,7 +916,8 @@ class _EmployeeDashboardTab extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
+            IntrinsicHeight(child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 stat('Clients today', '$todayCustomers'),
                 const SizedBox(width: 10),
@@ -933,7 +927,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                       note: b.missed > 0 ? '${b.missed} not billed or cancelled' : null);
                 }),
               ],
-            ),
+            )),
             const SizedBox(height: 12),
             FrontDeskToday(
               state: state,
@@ -941,7 +935,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
               onOpenDues: () => openAppSubPage(
                 context,
                 title: 'Dues',
-                subtitle: 'What clients still owe, by client',
+                subtitle: 'Money due from clients',
                 child: const DuesView(),
               ),
             ),
@@ -1090,7 +1084,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
     return current.firstOrNull;
   }
 
-  Widget _buildShortcut({required IconData icon, required String label, required VoidCallback onTap}) {
+  Widget _buildShortcut({required IconData icon, required (Color, Color) colors, required String label, required VoidCallback onTap}) {
     return DsCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
@@ -1099,8 +1093,8 @@ class _EmployeeDashboardTab extends ConsumerWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, size: 18, color: AppTheme.slateDark),
+            decoration: BoxDecoration(color: colors.$1, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 18, color: colors.$2),
           ),
           const SizedBox(height: 8),
           Text(label,
@@ -1337,7 +1331,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
     final (fg, bg) = switch (rec.status) {
       'LATE' => (AppTheme.accentAmber, AppTheme.accentAmberBg),
       'ABSENT' => (AppTheme.accentRed, AppTheme.accentRedBg),
-      'LEAVE' => (AppTheme.slateMedium, AppTheme.bgSurface),
+      'LEAVE' || 'UNPAID_LEAVE' || 'WEEK_OFF' => (AppTheme.slateMedium, AppTheme.bgSurface),
       _ => (AppTheme.accentGreen, AppTheme.accentGreenBg),
     };
     final times = punchTimesLabel(rec);
@@ -1365,7 +1359,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
   }
 
   void _showFullHistory(BuildContext context, List<AttendanceRecord> history) {
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => AppDialog(
         title: 'Attendance history',
@@ -1478,10 +1472,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
     final mine = state.customers.where((c) => myBills.containsKey(c.id)).toList();
     final returningCount = mine.where((c) => (myBills[c.id]?.length ?? 0) > 1).length;
 
-    final filtered = mine.where((c) {
-      final matches = customerMatchesQuery(c, q);
-      if (!matches) return false;
-
+    final filtered = forgivingSearch(mine, q, (c) => [c.name], exact: (c) => customerMatchesQuery(c, q)).where((c) {
       // "Returning" means returning *to this stylist* now, which is the
       // only sense of it this page can honestly claim.
       if (_filter == 'Returning') return (myBills[c.id]?.length ?? 0) > 1;
@@ -1526,7 +1517,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                 onTap: () => openAppSubPage(
                   context,
                   title: 'Dues',
-                  subtitle: 'What clients still owe',
+                  subtitle: 'Money due from clients',
                   child: const DuesView(requestOnly: true),
                 ),
               ),
@@ -1607,7 +1598,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
                 children: [
                   for (int i = 0; i < filtered.length; i++) ...[
                     if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.bgMuted),
-                    _clientRow(context, filtered[i], i, myBills[filtered[i].id] ?? const []),
+                    _clientRow(context, filtered[i], myBills[filtered[i].id] ?? const []),
                   ],
                 ],
               ),
@@ -1700,12 +1691,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
     );
   }
 
-  Widget _clientRow(BuildContext context, Customer c, int idx, List<Bill> myBills) {
-    const avatarBgs = [AppTheme.primaryLight, Color(0xFFFEF3C7), AppTheme.bgMuted, AppTheme.primarySoft, AppTheme.bgMuted];
-    const avatarFgs = [AppTheme.primaryBlue, Color(0xFFD97706), Color(0xFF3E5F8A), Color(0xFF2F4E79), Color(0xFF3E5F8A)];
-    final bg = avatarBgs[idx % avatarBgs.length];
-    final fg = avatarFgs[idx % avatarFgs.length];
-
+  Widget _clientRow(BuildContext context, Customer c, List<Bill> myBills) {
     return InkWell(
       onTap: () => openAppSubPage(
         context,
@@ -1721,16 +1707,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: Text(
-              c.name.isNotEmpty ? c.name[0].toUpperCase() : 'C',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: fg),
-            ),
-          ),
+          DsAvatar(c.name),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1997,7 +1974,9 @@ class _EmployeeSalaryTab extends ConsumerWidget {
     final monthAttendance = state.attendance.where((a) => a.date != null && a.date!.month == now.month && a.date!.year == now.year).toList();
     final lateDays = monthAttendance.where((a) => a.status == 'LATE').length;
     final penaltyRate = state.settings?.lateAttendancePenalty ?? 0;
-    final deductions = lateDays * penaltyRate;
+    final unpaidDays = monthAttendance.where((a) => a.status == kUnpaidLeave).length;
+    final deductions =
+        lateDays * penaltyRate + unpaidLeaveCut(profile.baseSalary, unpaidDays, year: now.year, month: now.month);
     final estimatedNet = profile.baseSalary + pendingCommission - deductions;
 
     final displayBase = profile.baseSalary;
@@ -2030,6 +2009,9 @@ class _EmployeeSalaryTab extends ConsumerWidget {
       'July', 'August', 'September', 'October', 'November', 'December'
     ];
     final currentMonthName = monthFullNames[now.month - 1];
+
+    final onCommission =
+        profile.serviceCommissionPct > 0 || profile.productCommissionPct > 0 || displayPendingComm > 0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, LiquidNavBar.barInset),
@@ -2140,9 +2122,9 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-
-                // Pending Commission Row
+                // Commission rows only for someone who is on commission.
+                if (onCommission) const SizedBox(height: 12),
+                if (onCommission)
                 Row(
                   children: [
                     Container(
@@ -2230,6 +2212,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
           const SizedBox(height: 16),
 
           // 3. Two Metric Cards Row (Service Commission & Retail Commission)
+          if (onCommission)
           Row(
             children: [
               Expanded(
@@ -2375,7 +2358,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          if (onCommission) const SizedBox(height: 18),
 
           // 4. Payout History Section
           Row(
@@ -3157,11 +3140,13 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        _buildStatCol('Attendance', '${attendancePct.toStringAsFixed(0)}%', AppTheme.accentGreen),
+                        _buildStatCol('Attendance', monthAttendance.isEmpty ? '—' : '${attendancePct.toStringAsFixed(0)}%', AppTheme.slateDark),
+                        if (!ref.watch(authControllerProvider).isReceptionist) ...[
                         Container(width: 1, height: 32, color: AppTheme.borderSubtle),
                         _buildStatCol('Target', target == null ? '—' : '${(target.progressFraction * 100).toStringAsFixed(0)}%', AppTheme.primaryBlue),
                         Container(width: 1, height: 32, color: AppTheme.borderSubtle),
                         _buildStatCol('Commission', '${profile.serviceCommissionPct.toStringAsFixed(0)}%', AppTheme.slateDark),
+                        ],
                       ],
                     ),
                   ],

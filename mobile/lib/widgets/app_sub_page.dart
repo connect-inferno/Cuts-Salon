@@ -7,9 +7,7 @@ import 'app_page_header.dart';
 /// Pushes [child] as a full page with the standard back header.
 ///
 /// Used for the drawer's destinations - Inventory, Expenses, Reports,
-/// Branches - which are real places rather than settings. Anything that
-/// configures or supports a section belongs inside that section's settings
-/// (see [AppSettingsPage]), not behind another push from here.
+/// Branches.
 Future<T?> openAppSubPage<T>(
   BuildContext context, {
   required String title,

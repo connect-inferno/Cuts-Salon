@@ -9,6 +9,7 @@ import '../../widgets/ds.dart';
 import '../../widgets/install_app.dart';
 import '../../widgets/open_link.dart';
 import '../legal/legal_pages.dart';
+import '../../widgets/whatsapp_send.dart';
 
 /// Menu > Help & support, for every role: reach the Stylux team, short
 /// answers, add the app to the home screen, and the legal pages.
@@ -44,7 +45,7 @@ class HelpSupportPage extends StatelessWidget {
           child: Column(
             children: [
               DsListRow(
-                leading: const _Icon(PhosphorIconsRegular.whatsappLogo),
+                leading: const _Icon(kWhatsAppIcon, color: AppTheme.whatsapp, tint: AppTheme.whatsappBg),
                 title: 'WhatsApp us',
                 subtitle: 'Fastest. We reply in working hours.',
                 onTap: () => _open(context, 'https://wa.me/$kSupportWhatsApp?text=${Uri.encodeComponent(_message)}'),
@@ -110,8 +111,8 @@ const _answers = [
         'Allow the camera when the phone asks.',
   ),
   (
-    'How do I collect money a client owes?',
-    'Clients > Dues shows everyone who owes. Tap the client, then Collect, '
+    'How do I collect dues?',
+    'Clients > Dues lists every client with money due. Tap the client, then Collect, '
         'and choose Cash or UPI.',
   ),
   (
@@ -211,16 +212,18 @@ class _InstallSteps extends StatelessWidget {
 /// A small navy icon tile, like the rest of the app's rows.
 class _Icon extends StatelessWidget {
   final IconData icon;
+  final Color color;
+  final Color tint;
 
-  const _Icon(this.icon);
+  const _Icon(this.icon, {this.color = AppTheme.primaryBlue, this.tint = AppTheme.primaryLight});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 36,
       height: 36,
-      decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(10)),
-      child: Icon(icon, size: 19, color: AppTheme.primaryBlue),
+      decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(10)),
+      child: Icon(icon, size: 19, color: color),
     );
   }
 }

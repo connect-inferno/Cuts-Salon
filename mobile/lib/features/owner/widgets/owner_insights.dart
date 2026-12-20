@@ -341,13 +341,13 @@ class DuesAgingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = computeDuesAging(bills, customers, DateTime.now());
     return InsightCard(
-      title: 'Money owed',
-      subtitle: 'Pay-later balances by how long they have been unpaid',
+      title: 'Dues',
+      subtitle: 'Money due from clients, by how old the bill is',
       headline: formatInr(a.total),
       headlineCaption: 'total due',
       headlineColor: a.total > 0 ? AppTheme.accentAmber : null,
       child: a.total <= 0
-          ? const InsightEmpty('Nothing owed - every bill is paid.')
+          ? const InsightEmpty('No dues - every bill is paid.')
           : HBarList([
               HBarItem('Up to 7 days', a.days0to7, formatInr(a.days0to7), color: kChartNavySoft),
               HBarItem('8 - 30 days', a.days8to30, formatInr(a.days8to30), color: AppTheme.accentAmber),
@@ -403,7 +403,7 @@ class StaffProductivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final attach = month.billCount == 0 ? 0.0 : month.billsWithProduct / month.billCount * 100;
-    final withSales = staff.where((s) => s.sales > 0 || s.daysPresent > 0).toList();
+    final withSales = staff.where((s) => s.sales > 0 || s.daysPresent > 0 || s.leaveDays > 0).toList();
     return InsightCard(
       title: 'Team productivity',
       subtitle: 'Takings, hours on shift and punctuality, $monthLabel',
@@ -424,6 +424,7 @@ class StaffProductivityCard extends StatelessWidget {
                     if (s.salesPerHour != null) '${formatInr(s.salesPerHour!)}/hr on shift',
                     '${s.daysPresent} day${s.daysPresent == 1 ? '' : 's'} in',
                     if (s.lateDays > 0) '${s.lateDays} late',
+                    if (s.leaveDays > 0) '${s.leaveDays} on leave',
                   ].join(' · '),
                 ),
             ]),

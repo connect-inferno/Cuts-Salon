@@ -69,6 +69,7 @@ class PackagePlan {
 class ClientPackage {
   final String id;
   final String customerId;
+  final String branchId;
   final double paidAmount;
   final double creditValue;
   final double balance;
@@ -85,6 +86,7 @@ class ClientPackage {
     required this.paymentMethod,
     required this.expiresAt,
     this.soldAt,
+    this.branchId = '',
   });
 
   bool isUsableAt(DateTime now) => balance > 0.009 && now.isBefore(expiresAt);
@@ -92,6 +94,7 @@ class ClientPackage {
   ClientPackage withBalance(double value) => ClientPackage(
         id: id,
         customerId: customerId,
+        branchId: branchId,
         paidAmount: paidAmount,
         creditValue: creditValue,
         balance: value,

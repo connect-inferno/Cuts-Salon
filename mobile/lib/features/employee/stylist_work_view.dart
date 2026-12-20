@@ -179,23 +179,19 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
           ],
           if (widget.canSendEarnings && whatsappNumberOk(widget.profile.phone)) ...[
             const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: () => sendWhatsApp(
-                ScaffoldMessenger.of(context),
-                widget.profile.phone,
-                earningsText(
-                  name: widget.profile.name,
-                  period: _periodLabels[_period].toLowerCase(),
-                  services: serviceCount,
-                  products: productCount,
-                  billed: takings,
-                  commission: commission,
-                  advances: advancesSince(ref.read(staffAdvancesProvider).valueOrNull ?? const [], widget.profile.id, start),
-                  salon: widget.state.settings?.salonName,
-                ),
+            WhatsAppButton(
+              phone: widget.profile.phone,
+              text: () => earningsText(
+                name: widget.profile.name,
+                period: _periodLabels[_period].toLowerCase(),
+                services: serviceCount,
+                products: productCount,
+                billed: takings,
+                commission: commission,
+                advances: advancesSince(ref.read(staffAdvancesProvider).valueOrNull ?? const [], widget.profile.id, start),
+                salon: widget.state.settings?.salonName,
               ),
-              icon: const Icon(PhosphorIconsRegular.whatsappLogo, size: 18),
-              label: Text('Send ${_periodLabels[_period].toLowerCase()}\'s figures on WhatsApp'),
+              label: 'Send ${_periodLabels[_period].toLowerCase()}\'s figures on WhatsApp',
             ),
           ],
           const SizedBox(height: 18),

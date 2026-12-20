@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/app_select_field.dart';
+import '../../../widgets/hiding_bars.dart';
 import '../../../widgets/app_dialog.dart';
 
 import '../../support/help_page.dart';
@@ -11,6 +13,8 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/attendance_labels.dart';
+import '../../../data/staff_leave.dart';
 import '../../../theme.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
@@ -45,7 +49,8 @@ class OwnerDashboardTab extends ConsumerWidget {
   // Where the four metric cards go when tapped. Each one answers half a
   // question ("4 bills today") and the page behind it answers the rest
   // ("which four"), so a card that does nothing is a dead end.
-  final VoidCallback? onOpenClients;
+  final VoidCallback? onOpenDueBack;
+  final VoidCallback? onOpenBills;
   final VoidCallback? onOpenReports;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenProfile;
@@ -66,7 +71,8 @@ class OwnerDashboardTab extends ConsumerWidget {
     super.key,
     required this.onOpenBilling,
     required this.onOpenAttendance,
-    this.onOpenClients,
+    this.onOpenDueBack,
+    this.onOpenBills,
     this.onOpenReports,
     this.onOpenNotifications,
     this.onOpenProfile,
@@ -160,7 +166,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     Widget circleBtn({
       required IconData icon,
       required String tip,
-      required VoidCallback onTap,
+      required ValueChanged<BuildContext> onTap,
       int badge = 0,
     }) =>
         Tooltip(
@@ -172,14 +178,14 @@ class OwnerDashboardTab extends ConsumerWidget {
                 color: Colors.white,
                 shape: const CircleBorder(side: BorderSide(color: AppTheme.borderSubtle)),
                 clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onTap,
+                child: Builder(builder: (button) => InkWell(
+                  onTap: () => onTap(button),
                   child: SizedBox(
                     width: 42,
                     height: 42,
                     child: Icon(icon, size: 19, color: AppTheme.slateDark),
                   ),
-                ),
+                )),
               ),
               if (badge > 0)
                 Positioned(
@@ -202,7 +208,7 @@ class OwnerDashboardTab extends ConsumerWidget {
 
     return SafeArea(
       bottom: false,
-      child: LayoutBuilder(
+      child: HidingHeader(child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 960;
           return Center(
@@ -220,16 +226,17 @@ class OwnerDashboardTab extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _greeting(ref),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.slateDark,
-                                  letterSpacing: -0.5,
-                                  height: 1.15,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _greeting(ref),
+                                  style: const TextStyle(
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.slateDark,
+                                    letterSpacing: -0.5,
+                                    height: 1.15,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -246,14 +253,14 @@ class OwnerDashboardTab extends ConsumerWidget {
                         circleBtn(
                           icon: PhosphorIconsRegular.qrCode,
                           tip: 'Show a QR to a client',
-                          onTap: () => _chooseQr(context),
+                          onTap: (button) => _chooseQr(context, button),
                         ),
                         const SizedBox(width: 8),
                         circleBtn(
                           icon: PhosphorIconsRegular.bell,
                           tip: 'Notifications',
                           badge: bell,
-                          onTap: () => onOpenNotifications?.call(),
+                          onTap: (_) => onOpenNotifications?.call(),
                         ),
                       ],
                     ),
@@ -267,34 +274,29 @@ class OwnerDashboardTab extends ConsumerWidget {
             ),
           );
         },
-      ),
+      )),
     );
   }
 
-  void _chooseQr(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: 'Show a QR code',
-        fills: true,
-        child: SingleChildScrollView(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final kind in QrKind.values)
-                ListTile(
-                  key: Key('homeQr_${kind.name}'),
-                  leading: Icon(kind.icon, color: AppTheme.primaryBlue),
-                  title: Text(kind.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(kind.caption),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    openAppSubPage(context, title: kind.title, subtitle: kind.caption, child: QrDisplayView(kind: kind));
-                  },
-                ),
-            ],
-          )),
-      ),
+  Future<void> _chooseQr(BuildContext context, BuildContext button) async {
+    final picked = await showAppChoices<QrKind>(
+      anchor: button,
+      title: 'Show a QR code',
+      options: [
+        for (final kind in QrKind.values)
+          AppChoiceOption(
+            value: kind,
+            label: kind.title,
+            subtitle: kind.caption,
+            icon: kind.icon,
+            iconColor: kind == QrKind.payment ? AppTheme.tintTeal : AppTheme.accentOrange,
+            iconBackground: kind == QrKind.payment ? AppTheme.tintTealBg : AppTheme.accentOrangeBg,
+          ),
+      ],
     );
+    if (picked == null || !context.mounted) return;
+    final kind = picked.value;
+    openAppSubPage(context, title: kind.title, subtitle: kind.caption, child: QrDisplayView(kind: kind));
   }
 
   /// "Glow Studio · Tue, 8 Dec".
@@ -345,7 +347,7 @@ class OwnerDashboardTab extends ConsumerWidget {
         AttentionKind.payNotSet => onOpenTeam,
         AttentionKind.dues => onOpenDues,
         AttentionKind.lowStock => onOpenProducts,
-        AttentionKind.dueForVisit => onOpenClients,
+        AttentionKind.dueForVisit => onOpenDueBack,
       }?.call(),
     );
     Widget column(List<Widget> children) =>
@@ -408,14 +410,14 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   /// The jobs this page is opened for, under the takings card.
   Widget _buildQuickActions(BuildContext context, WidgetRef ref) {
-    Widget small(IconData icon, String label, VoidCallback onPressed) => Expanded(
+    Widget small(IconData icon, Color color, String label, VoidCallback onPressed) => Expanded(
           child: SizedBox(
             height: 48,
             child: OutlinedButton.icon(
               onPressed: onPressed,
-              style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
-              icon: Icon(icon, size: 17),
-              label: Text(label),
+              style: OutlinedButton.styleFrom(backgroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+              icon: Icon(icon, size: 19, color: color),
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
             ),
           ),
         );
@@ -433,22 +435,24 @@ class OwnerDashboardTab extends ConsumerWidget {
         const SizedBox(height: 10),
         Row(
           children: [
-            small(PhosphorIconsRegular.wallet, 'Expense', () => showAddExpenseDialog(context, ref)),
+            small(PhosphorIconsFill.wallet, AppTheme.accentOrange, 'Expense', () => showAddExpenseDialog(context, ref)),
             const SizedBox(width: 10),
-            small(PhosphorIconsRegular.userCheck, 'Attendance', onOpenAttendance),
+            small(PhosphorIconsFill.userCheck, AppTheme.accentBlue, 'Attendance', onOpenAttendance),
           ],
         ),
       ],
     );
   }
 
-  /// Today's takings, on a white card with a thin navy accent line, and the
+  /// Today's takings, on a solid navy card - the one strong block of
+  /// colour on the page - and the
   /// two jobs this page is opened for right under the figure.
   Widget _buildTodaySummary(BuildContext context, WidgetRef ref, DashboardSummary dashboard, AppData state) {
     final bills = dashboard.todayBillCount;
     final clients = dashboard.todayCustomersCount;
     final trend = _lastSevenDays(state);
     return DsCard(
+      color: AppTheme.primaryBlue,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,33 +460,39 @@ class OwnerDashboardTab extends ConsumerWidget {
           Row(
             children: [
               const Expanded(
-                child: Text("Today's takings", style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                child: Text("Today's takings", style: TextStyle(fontSize: 13, color: AppTheme.onNavyMuted)),
               ),
               Text(
                 '$bills bill${bills == 1 ? '' : 's'} · $clients client${clients == 1 ? '' : 's'}',
-                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                style: const TextStyle(fontSize: 12, color: AppTheme.onNavyMuted),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: DsCountUp(
+          // The comparison drops under the figure when both don't fit.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                DsCountUp(
                   value: dashboard.todaySales,
                   format: _formatCurrency,
                   style: const TextStyle(
                     fontSize: 34,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.slateDark,
+                    color: Colors.white,
                     letterSpacing: -1.2,
                     height: 1.15,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              _buildDeltaPill(dashboard.todaySales, trend.length >= 2 ? trend[trend.length - 2] : 0),
-            ],
+                _buildDeltaPill(dashboard.todaySales, trend.length >= 2 ? trend[trend.length - 2] : 0),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           // Last 7 days' takings, today last.
@@ -501,13 +511,13 @@ class OwnerDashboardTab extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: ago == 0 ? FontWeight.w700 : FontWeight.w400,
-                    color: ago == 0 ? AppTheme.slateDark : AppTheme.textMuted,
+                    color: ago == 0 ? Colors.white : AppTheme.onNavyMuted,
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, color: AppTheme.borderSubtle),
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.16)),
           const SizedBox(height: 12),
           _buildMoneyIn(dashboard),
           const SizedBox(height: 12),
@@ -544,7 +554,7 @@ class OwnerDashboardTab extends ConsumerWidget {
   Widget _buildDeltaPill(double today, double yesterday) {
     final diff = today - yesterday;
     final up = diff >= 0;
-    final color = diff == 0 ? AppTheme.slateLight : (up ? AppTheme.accentGreen : AppTheme.accentRed);
+    final color = diff == 0 ? AppTheme.onNavyMuted : (up ? AppTheme.onNavyGood : AppTheme.onNavyBad);
     final label = diff == 0
         ? 'Same as yesterday'
         : '${up ? '+' : '-'}${_formatCurrency(diff.abs())} vs yesterday';
@@ -708,18 +718,6 @@ class OwnerDashboardTab extends ConsumerWidget {
         ),
       );
 
-  Widget _neutralAvatar(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    final initials = parts.isEmpty ? '?' : parts.take(2).map((p) => p[0].toUpperCase()).join();
-    return Container(
-      width: 38,
-      height: 38,
-      alignment: Alignment.center,
-      decoration: const BoxDecoration(color: Color(0xFFF1F2F4), shape: BoxShape.circle),
-      child: Text(initials, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-    );
-  }
-
   Widget _statusBadge(String label, {required Color bg, required Color fg}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
@@ -784,7 +782,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     if (recent.isEmpty) return const [];
     return [
       const SizedBox(height: 20),
-      _homeSectionHeader('Recent bills', 'All bills', onOpenBilling),
+      _homeSectionHeader('Recent bills', 'All bills', onOpenBills),
       DsCard(
         padding: EdgeInsets.zero,
         child: Column(
@@ -808,7 +806,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       child: Row(
         children: [
-          _neutralAvatar(name),
+          DsAvatar(name),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -847,7 +845,7 @@ class OwnerDashboardTab extends ConsumerWidget {
               const SizedBox(height: 4),
               bill.isFullyPaid
                   ? _statusBadge('Paid', bg: const Color(0xFFECFDF5), fg: const Color(0xFF16794B))
-                  : _statusBadge('Due ${_formatCurrency(bill.amountDue)}', bg: const Color(0xFFFEF3C7), fg: const Color(0xFF92400E)),
+                  : _statusBadge('${_formatCurrency(bill.amountDue)} due', bg: const Color(0xFFFEF3C7), fg: const Color(0xFF92400E)),
             ],
           ),
         ],
@@ -903,13 +901,15 @@ class OwnerDashboardTab extends ConsumerWidget {
                             fg: const Color(0xFF92400E),
                           ),
                         'ABSENT' => _statusBadge('Absent', bg: const Color(0xFFFEE2E2), fg: const Color(0xFFB91C1C)),
-                        _ => _statusBadge('Not in yet', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
+                        final s? when isOffStatus(s) =>
+                          _statusBadge(attendanceStatusLabel(s), bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
+                        _ => _statusBadge(holidayOn(state.settings, now) != null ? 'Holiday' : 'Not in yet', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
                       };
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
                   child: Row(
                     children: [
-                      _neutralAvatar(emp.name),
+                      DsAvatar(emp.name),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -975,8 +975,9 @@ class OwnerDashboardTab extends ConsumerWidget {
   void _showDailyTargetDialog(BuildContext context, WidgetRef ref, double current) {
     final controller = TextEditingController(text: current > 0 ? current.round().toString() : '');
     var saving = false;
+    var bad = false;
 
-    showDialog(
+    showAppDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppDialog(
@@ -992,13 +993,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                       // the card claim the goal was met at the first rupee.
                       final value = raw.isEmpty ? 0.0 : double.tryParse(raw);
                       if (value == null || value < 0) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enter a number, or leave it empty to clear the target.'),
-                            backgroundColor: AppTheme.accentRed,
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
+                        setDialogState(() => bad = true);
                         return;
                       }
                       setDialogState(() => saving = true);
@@ -1025,8 +1020,11 @@ class OwnerDashboardTab extends ConsumerWidget {
             controller: controller,
             keyboardType: TextInputType.number,
             autofocus: true,
-            decoration: const InputDecoration(
+            onChanged: (_) => setDialogState(() => bad = false),
+            decoration: InputDecoration(
               labelText: 'Target (₹)',
+              errorText: bad ? 'Enter a number, or leave it empty to clear the target.' : null,
+              errorMaxLines: 2,
               helperText: 'Leave it empty to show your daily average instead.',
               helperMaxLines: 2,
             ),
@@ -1045,7 +1043,10 @@ class OwnerDashboardTab extends ConsumerWidget {
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           onPressed: edit,
-          style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8)),
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          ),
           icon: const Icon(PhosphorIconsRegular.target, size: 16),
           label: const Text('Set a daily target'),
         ),
@@ -1060,7 +1061,7 @@ class OwnerDashboardTab extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DsProgressBar(value: (actual / target).clamp(0.0, 1.0)),
+            DsProgressBar(value: (actual / target).clamp(0.0, 1.0), onNavy: true),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -1072,11 +1073,11 @@ class OwnerDashboardTab extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: reached ? FontWeight.w600 : FontWeight.w400,
-                      color: reached ? AppTheme.accentGreen : AppTheme.slateLight,
+                      color: reached ? AppTheme.onNavyGood : AppTheme.onNavyMuted,
                     ),
                   ),
                 ),
-                const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue)),
+                const Text('Edit', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
               ],
             ),
           ],
@@ -1097,14 +1098,14 @@ class OwnerDashboardTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+              Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.onNavyMuted)),
               const SizedBox(height: 2),
               Text(
                 _formatCurrency(v),
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: color ?? AppTheme.slateDark,
+                  color: color ?? Colors.white,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1125,19 +1126,19 @@ class OwnerDashboardTab extends ConsumerWidget {
             figure('Cash', dashboard.todayCash),
             figure('UPI', dashboard.todayUpi),
             if (card > 0) figure('Card', card),
-            figure('To collect', pending, color: pending > 0 ? AppTheme.accentAmber : null),
+            figure('Due', pending, color: pending > 0 ? AppTheme.onNavyDue : null),
           ],
         ),
         if (notes.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text(notes.join('  ·  '), style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+          Text(notes.join('  ·  '), style: const TextStyle(fontSize: 12, color: AppTheme.onNavyMuted)),
         ],
       ],
     );
   }
 }
 
-/// A small area sparkline: navy line, soft navy fill fading down, a dot on
+/// A small area sparkline: light blue line and a soft fill on the navy card, a dot on
 /// today's value. Draws a flat baseline when every day is zero.
 class _SparklinePainter extends CustomPainter {
   final List<double> values;
@@ -1172,20 +1173,20 @@ class _SparklinePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppTheme.primaryBlue.withValues(alpha: 0.14), AppTheme.primaryBlue.withValues(alpha: 0.0)],
+          colors: [AppTheme.onNavyLine.withValues(alpha: 0.22), AppTheme.onNavyLine.withValues(alpha: 0.0)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       line,
       Paint()
-        ..color = AppTheme.primaryBlue
+        ..color = AppTheme.onNavyLine
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
     final last = point(n - 1);
     canvas.drawCircle(last, 4.5, Paint()..color = Colors.white);
-    canvas.drawCircle(last, 3, Paint()..color = AppTheme.primaryBlue);
+    canvas.drawCircle(last, 3, Paint()..color = AppTheme.onNavyLine);
   }
 
   @override

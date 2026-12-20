@@ -5,6 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/fuzzy_search.dart';
 import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
 import '../../../data/branch_menu.dart';
@@ -155,7 +156,7 @@ class MenuRail extends StatelessWidget {
 /// prices, or any amount typed. Null means they backed out.
 Future<double?> askServicePrice(BuildContext context, SalonService svc) {
   final controller = TextEditingController();
-  return showDialog<double>(
+  return showAppDialog<double>(
     context: context,
     builder: (ctx) {
       void done() {
@@ -491,14 +492,12 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
   List<InventoryItem> _sorted(Iterable<InventoryItem> items) =>
       [...items]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-  bool _matches(InventoryItem p, String query) =>
-      p.name.toLowerCase().contains(query) || p.category.toLowerCase().contains(query);
+  List<InventoryItem> _matching(List<InventoryItem> items, String query) =>
+      forgivingSearch(items, query, (p) => [p.name, p.category]);
 
   Widget _buildSearchResults(List<InventoryItem> shelf, List<SalonService> shown, String query) {
-    final products = _sorted(shelf.where((p) => _matches(p, query)));
-    final services = shown
-        .where((s) => s.name.toLowerCase().contains(query) || (s.categoryName?.toLowerCase().contains(query) ?? false))
-        .toList();
+    final products = _sorted(_matching(shelf, query));
+    final services = forgivingSearch(shown, query, (s) => [s.name, s.categoryName ?? '']);
     if (services.isEmpty && products.isEmpty) {
       return _Empty('${shelf.isEmpty ? 'No service' : 'Nothing'} matches "${_search.text.trim()}"');
     }
@@ -602,7 +601,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
   /// "Add products": every product A-Z with its stock and a quantity.
   Widget _buildProductList(AppData state, String query) {
     final shelf = productsAt(state.inventory, widget.branchId);
-    final items = _sorted(shelf.where((p) => _matches(p, query)));
+    final items = _sorted(_matching(shelf, query));
     if (shelf.isEmpty) return const _Empty('No products here yet.');
     if (items.isEmpty) return _Empty('No product matches "${_search.text.trim()}"');
     return ListView(

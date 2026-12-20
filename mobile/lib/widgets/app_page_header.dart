@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../theme.dart';
+import 'motion.dart';
+import 'hiding_bars.dart';
 
 /// The one header every page in the app wears.
 ///
@@ -86,6 +88,22 @@ class AppPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On a phone "Products", its branch and Add don't fit one line: the branch
+    // goes under the title.
+    final tucked = trailing != null && subtitle == null && below == null && MediaQuery.sizeOf(context).width < 480;
+    final heading = Text(
+      title,
+      style: TextStyle(
+        // "Appointments" beside a branch, on the smallest phones.
+        fontSize: MediaQuery.sizeOf(context).width < 360 ? 16 : 18,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.slateDark,
+        letterSpacing: -0.3,
+        height: 1.2,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Container(
       decoration: BoxDecoration(
         color: color,
@@ -95,7 +113,7 @@ class AppPageHeader extends StatelessWidget {
       ),
       child: SafeArea(
         bottom: false,
-        child: Padding(
+        child: HidingHeader(child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
           child: Row(
             // With a line under the title (Home's branch chip), the icons
@@ -109,18 +127,11 @@ class AppPageHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.slateDark,
-                        letterSpacing: -0.3,
-                        height: 1.2,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    // "Products" beside a long branch name: smaller, not cut.
+                    if (trailing != null && !tucked)
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: heading)
+                    else
+                      heading,
                     if (subtitle != null && subtitle!.isNotEmpty)
                       Text(
                         subtitle!,
@@ -134,17 +145,19 @@ class AppPageHeader extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     if (below != null) ...[const SizedBox(height: 6), below!],
+                    // Its own padding would set it in from the title.
+                    if (tucked) Transform.translate(offset: const Offset(-8, 0), child: trailing!),
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              if (trailing != null && !tucked) ...[const SizedBox(width: 8), trailing!],
               for (final action in actions) ...[
                 const SizedBox(width: 4),
                 _AppHeaderIconButton(action: action),
               ],
             ],
           ),
-        ),
+        )),
       ),
     );
   }
@@ -197,8 +210,9 @@ class _AppHeaderIconButton extends StatelessWidget {
             child: InkWell(
               onTap: action.onTap,
               customBorder: const StadiumBorder(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 40),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -228,7 +242,7 @@ class _AppHeaderIconButton extends StatelessWidget {
           height: 44,
           child: Badge(
             isLabelVisible: action.badgeCount > 0,
-            label: Text('${action.badgeCount}', style: const TextStyle(fontSize: 12)),
+            label: PopBadge(action.badgeCount),
             backgroundColor: AppTheme.accentRed,
             alignment: const AlignmentDirectional(0.5, -0.5),
             child: Center(child: Icon(action.icon, size: 21, color: AppTheme.slateDark)),

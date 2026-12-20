@@ -14,6 +14,10 @@ import 'package:mobile/data/insights_provider.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/data/report_summary.dart';
 import 'package:mobile/data/salary_provider.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile/router.dart' show openedPage;
+import 'package:mobile/features/owner/widgets/client_retention_report.dart' show RecencyBand;
+import 'package:mobile/features/owner/widgets/follow_up_page.dart';
 import 'package:mobile/features/owner/widgets/owner_reports_page.dart';
 
 final _now = DateTime.now();
@@ -46,7 +50,7 @@ Customer _c(String id, {int daysAgo = 40, double owed = 0}) => Customer(
   lastVisitAt: _now.subtract(Duration(days: daysAgo)),
 );
 
-AppData _data({required bool empty}) => AppData(
+AppData _data({required bool empty, List<Customer>? customers}) => AppData(
   branches: [
     Branch(
       id: 'b1',
@@ -66,10 +70,10 @@ AppData _data({required bool empty}) => AppData(
     ),
   ],
   employees: empty ? const [] : [_e('e1', 'Priya Sharma'), _e('e2', 'Rahul')],
-  customers:
+  customers: customers ?? (
       empty
           ? const []
-          : [_c('1', owed: 1200), _c('2', daysAgo: 50), _c('3', daysAgo: 5)],
+          : [_c('1', owed: 1200), _c('2', daysAgo: 70), _c('3', daysAgo: 5)]),
   categories: [ServiceCategory(id: 'cat1', name: 'Hair')],
   services: [
     SalonService(id: 's1', name: 'Haircut', price: 300, categoryId: 'cat1'),
@@ -170,6 +174,11 @@ class _NoExpenses extends ExpensesNotifier {
   ];
 }
 
+class _BrokenExpenses extends ExpensesNotifier {
+  @override
+  Future<List<Expense>> build() async => throw Exception('offline');
+}
+
 class _NoSalaries extends SalaryRecordsNotifier {
   @override
   Future<List<SalaryRecord>> build() async => const [];
@@ -179,6 +188,7 @@ Future<void> _pump(
   WidgetTester tester,
   double width, {
   bool empty = false,
+  bool expensesFail = false,
 }) async {
   tester.view.physicalSize = Size(width, 1600);
   tester.view.devicePixelRatio = 1;
@@ -188,10 +198,16 @@ Future<void> _pump(
       overrides: [
         appDataProvider.overrideWith(() => _StubApp(_data(empty: empty))),
         insightsProvider.overrideWith(() => _StubInsights(empty)),
-        expensesProvider.overrideWith(_NoExpenses.new),
+        pastMonthDaysProvider.overrideWith((ref, m) async => RollupStats.fromDoc({'collected_UPI': 4321})),
+        expensesProvider.overrideWith(expensesFail ? _BrokenExpenses.new : _NoExpenses.new),
         salaryRecordsProvider.overrideWith(_NoSalaries.new),
       ],
-      child: const MaterialApp(home: Scaffold(body: OwnerReportsTab())),
+      child: MaterialApp.router(
+        routerConfig: GoRouter(routes: [
+          GoRoute(path: '/', builder: (_, _) => const Scaffold(body: OwnerReportsTab())),
+          GoRoute(path: '/page', builder: (_, state) => openedPage(state.extra)!),
+        ]),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -247,7 +263,6 @@ void main() {
 
   testWidgets('takings answer compares with last month', (tester) async {
     await _pump(tester, 1180);
-    await _open(tester, ReportSection.takings, wide: true);
     expect(find.text('₹58,000'), findsWidgets);
     // The running month compares per day, the same way the Overview does.
     expect(
@@ -256,38 +271,43 @@ void main() {
     );
   });
 
-  testWidgets('overview opens first with the scorecard and what to work on', (
+  testWidgets('money opens first with the figures and what to work on', (
     tester,
   ) async {
     await _pump(tester, 360);
-    expect(find.textContaining('figures better'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reportsMoreFigures')));
     await tester.pumpAndSettle();
     expect(find.text('Average bill'), findsOneWidget);
     expect(find.text('What to work on'), findsOneWidget);
-    // Tapping a finding opens the section it is about.
-    final advice = find.textContaining('bills include a product');
+    // Tapping a finding opens what it counted: the one client at risk.
+    final advice = find.textContaining('not seen for two months');
     await tester.ensureVisible(advice);
     await tester.tap(advice);
     await tester.pumpAndSettle();
-    expect(find.text('Takings by month'), findsOneWidget);
+    expect(find.text('Clients to call back'), findsOneWidget);
+    expect(find.byType(FollowUpRow), findsOneWidget);
+    expect(find.text('Client with a fairly long name 2'), findsOneWidget);
   });
 
   testWidgets('profit is takings without GST minus costs', (tester) async {
     await _pump(tester, 1180);
-    await _open(tester, ReportSection.profit, wide: true);
     // 58,000 - 3,000 GST - 5,000 products - 15,000 rent - 6,000 commission.
     expect(find.text('₹29,000'), findsWidgets);
-    expect(find.textContaining("Payroll hasn't been run"), findsOneWidget);
+    expect(find.textContaining("Some salary slips"), findsOneWidget);
   });
 
   testWidgets('expenses says what was spent and on what', (tester) async {
     await _pump(tester, 1746);
-    await _open(tester, ReportSection.expenses, wide: true);
-    expect(find.text('₹15,000'), findsWidgets);
-    expect(find.text('₹26 of every ₹100 taken went on these.'), findsOneWidget);
-    expect(find.text('None in ${reportMonthName(_lastMonth)}'), findsNWidgets(2));
-    expect(find.textContaining('Rent · 2 '), findsOneWidget);
+    expect(find.text('₹15,000'), findsOneWidget);
+    expect(find.text('Rent'), findsOneWidget);
+    expect(find.text('None in ${reportMonthName(_lastMonth)}'), findsOneWidget);
+  });
+
+  testWidgets('costs that failed to load never show as profit', (tester) async {
+    await _pump(tester, 1180, expensesFail: true);
+    expect(find.text('Profit & loss'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('₹44,000'), findsNothing);
   });
 
   testWidgets('team names the top earner and lists services by name', (
@@ -296,6 +316,7 @@ void main() {
     await _pump(tester, 1180);
     await _open(tester, ReportSection.team, wide: true);
     expect(find.text('Priya Sharma'), findsWidgets);
+    await _open(tester, ReportSection.services, wide: true);
     expect(find.text('Haircut'), findsOneWidget);
     expect(find.text('Removed service'), findsOneWidget);
   });
@@ -319,5 +340,34 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('₹56,000'), findsWidgets);
+    // How clients paid follows the month, not the last 30 days.
+    expect(find.text('₹4,321'), findsOneWidget);
+  });
+
+  // It used to stop at 15 under a "See all 40".
+  testWidgets('a long follow-up list is short in Reports and whole on its page', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final many = [for (var i = 100; i < 140; i++) _c('$i', daysAgo: 70)];
+    expect(clientsToCallBack(many, _now)[RecencyBand.red], hasLength(40));
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appDataProvider.overrideWith(() => _StubApp(_data(empty: true, customers: many)))],
+      child: const MaterialApp(home: Scaffold(body: FollowUpPage(band: RecencyBand.red))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('At risk 40'), findsOneWidget);
+    expect(tester.widgetList(find.byType(FollowUpRow)).length, lessThan(40), reason: 'built as they scroll');
+
+    final last = find.text('Client with a fairly long name 139');
+    await tester.scrollUntilVisible(last, 400, scrollable: find.byType(Scrollable).first);
+    expect(last, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(find.byType(TextField), -400, scrollable: find.byType(Scrollable).first);
+    await tester.enterText(find.byType(TextField), '98765127');
+    await tester.pumpAndSettle();
+    expect(find.byType(FollowUpRow), findsOneWidget);
   });
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/app_data_provider.dart';
 import '../data/models.dart';
@@ -10,6 +9,7 @@ import '../theme.dart';
 import 'birthday_picker.dart';
 import 'ds.dart';
 import 'open_link.dart';
+import 'whatsapp_send.dart';
 
 /// Add or edit client page.
 class AddCustomerPage extends ConsumerStatefulWidget {
@@ -54,6 +54,8 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
 
   @override
   void dispose() {
+    _nameFocus.dispose();
+    _phoneFocus.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _notesController.dispose();
@@ -67,20 +69,18 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       .map((w) => w[0].toUpperCase() + w.substring(1))
       .join(' ');
 
+  /// Save was tapped: from then on, what's missing is said under its box.
+  bool _tried = false;
+  final _nameFocus = FocusNode();
+  final _phoneFocus = FocusNode();
+
   Future<void> _submit() async {
     final name = _tidy(_nameController.text);
     final phone = _phoneController.text.trim();
-    final missing = [
-      if (name.isEmpty) 'name',
-      if (phone.isEmpty) 'phone number',
-    ];
-    if (missing.isNotEmpty) {
-      final list = missing.length == 1
-          ? missing.first
-          : '${missing.sublist(0, missing.length - 1).join(', ')} and ${missing.last}';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Please add the $list.'), backgroundColor: AppTheme.accentRed),
-      );
+    if (name.isEmpty || phone.isEmpty) {
+      setState(() => _tried = true);
+      // Scrolls the box into view too.
+      (name.isEmpty ? _nameFocus : _phoneFocus).requestFocus();
       return;
     }
 
@@ -133,8 +133,10 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isMobile ? double.infinity : 540),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + MediaQuery.of(context).padding.bottom),
+        // The button stays in view; only the fields scroll.
+        child: Column(children: [
+          Expanded(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -145,14 +147,16 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                   children: [
                     _field(
                       controller: _nameController,
+                      focus: _nameFocus,
                       label: 'Name',
                       hint: 'Full name',
+                      error: _tried && _nameController.text.trim().isEmpty ? "Enter the client's name" : null,
                       textCapitalization: TextCapitalization.words,
                     ),
                     const SizedBox(height: 14),
                     _phoneField(),
                     const SizedBox(height: 14),
-                    const Text('Gender', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+                    const Text('Gender (optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
                     const SizedBox(height: 6),
                     Container(
                       height: 42,
@@ -168,7 +172,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                     ),
                     const SizedBox(height: 14),
                     const Text(
-                      'Birthday (day and month)',
+                      'Birthday, day and month (optional)',
                       style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                     ),
                     const SizedBox(height: 6),
@@ -197,9 +201,14 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                 const SizedBox(height: 14),
                 _privacyNotice(),
               ],
-              const SizedBox(height: 14),
-              SizedBox(
+            ],
+          ),
+          )),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + MediaQuery.of(context).padding.bottom),
+            child: SizedBox(
                 height: 50,
+                width: double.infinity,
                 child: ElevatedButton(
                   onPressed: _submitting ? null : _submit,
                   child: _submitting
@@ -211,14 +220,14 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                       : Text(widget.isEdit ? 'Save changes' : 'Save client'),
                 ),
               ),
-            ],
           ),
-        ),
+        ]),
       ),
     );
   }
 
   Widget _phoneField() {
+    final missing = _tried && _phoneController.text.trim().isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -229,7 +238,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.borderSubtle),
+            border: Border.all(color: missing ? AppTheme.accentRed : AppTheme.borderSubtle),
           ),
           clipBehavior: Clip.antiAlias,
           child: Row(
@@ -247,6 +256,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
               Expanded(
                 child: TextField(
                   controller: _phoneController,
+                  focusNode: _phoneFocus,
                   keyboardType: TextInputType.phone,
                   onChanged: (_) => setState(() {}),
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
@@ -265,6 +275,12 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
             ],
           ),
         ),
+        if (missing)
+          const Padding(
+            padding: EdgeInsets.only(left: 14, top: 6),
+            child: Text('Enter their mobile number',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.accentRed)),
+          ),
       ],
     );
   }
@@ -332,11 +348,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
             onTap: number == null
                 ? null
                 : () {
-                    if (!openLink('https://wa.me/$number?text=${Uri.encodeComponent(text)}')) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("Couldn't open WhatsApp on this device")),
-                      );
-                    }
+                    sendWhatsApp(ScaffoldMessenger.of(context), number, text);
                   },
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -344,9 +356,9 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    PhosphorIconsRegular.chatText,
+                    kWhatsAppIcon,
                     size: 15,
-                    color: number == null ? AppTheme.textMuted : AppTheme.slateDark,
+                    color: number == null ? AppTheme.textMuted : AppTheme.whatsapp,
                   ),
                   const SizedBox(width: 7),
                   Flexible(
@@ -375,6 +387,8 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     TextCapitalization textCapitalization = TextCapitalization.none,
     TextInputAction action = TextInputAction.next,
     int maxLines = 1,
+    String? error,
+    FocusNode? focus,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -388,6 +402,8 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
         TextField(
           inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst,
           controller: controller,
+          focusNode: focus,
+          onChanged: (_) => _tried ? setState(() {}) : null,
           keyboardType: maxLines > 1 ? TextInputType.multiline : TextInputType.text,
           maxLines: maxLines,
           minLines: maxLines,
@@ -396,6 +412,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
           decoration: InputDecoration(
             hintText: hint,
+            errorText: error,
             hintStyle: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
             filled: true,
             fillColor: Colors.white,

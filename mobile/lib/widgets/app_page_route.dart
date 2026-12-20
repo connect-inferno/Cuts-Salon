@@ -16,7 +16,7 @@ class AppSlidePageRoute<T> extends PageRouteBuilder<T> {
       : super(
           pageBuilder: (context, animation, secondaryAnimation) => page,
           transitionDuration: const Duration(milliseconds: 280),
-          reverseTransitionDuration: const Duration(milliseconds: 240),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
           transitionsBuilder: AppSlideTransitionPage._spatial,
         );
 }
@@ -26,7 +26,7 @@ class AppSlideTransitionPage<T> extends CustomTransitionPage<T> {
   const AppSlideTransitionPage({required super.child, super.key})
       : super(
           transitionDuration: const Duration(milliseconds: 280),
-          reverseTransitionDuration: const Duration(milliseconds: 240),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
           transitionsBuilder: _spatial,
         );
 

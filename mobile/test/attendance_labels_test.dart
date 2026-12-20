@@ -53,7 +53,7 @@ void main() {
     expect(attendanceStatusLabel('PRESENT'), 'Present');
     expect(attendanceStatusLabel('LATE'), 'Late');
     expect(attendanceStatusLabel('ABSENT'), 'Absent');
-    expect(attendanceStatusLabel('LEAVE'), 'Leave');
+    expect(attendanceStatusLabel('LEAVE'), 'Paid leave');
   });
 
   test('newest day first, later clock-in first within a day', () {

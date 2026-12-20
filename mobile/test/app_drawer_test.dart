@@ -5,8 +5,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:mobile/widgets/app_drawer.dart';
 
 void main() {
-  testWidgets('salon on top, the person and log out at the bottom', (tester) async {
-    var loggedOut = false;
+  testWidgets('salon on top, the person, opening their profile, at the bottom', (tester) async {
     var profile = false;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -16,7 +15,6 @@ void main() {
           userName: 'Amit Lad',
           userRole: 'Owner',
           avatarInitials: 'AL',
-          onLogout: () => loggedOut = true,
           onProfileTap: () => profile = true,
           sections: [
             AppDrawerSection(title: 'Operations', items: [
@@ -35,26 +33,6 @@ void main() {
 
     await tester.tap(find.byKey(const Key('drawerProfile')));
     expect(profile, isTrue);
-    await tester.tap(find.byKey(const Key('drawerLogout')));
-    expect(loggedOut, isTrue);
-  });
-
-  testWidgets('no log out icon when the page has none to offer (the owner logs out from Profile)', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: AppDrawer(
-          isModal: false,
-          title: 'Amits Salon',
-          userName: 'Amit Lad',
-          userRole: 'Owner',
-          avatarInitials: 'AL',
-          onProfileTap: () {},
-          sections: const [],
-        ),
-      ),
-    ));
-    expect(find.byKey(const Key('drawerLogout')), findsNothing);
-    expect(find.byKey(const Key('drawerProfile')), findsOneWidget);
   });
 
   testWidgets('SpatialDrawerShell opens frosted modal drawer without missing Material or overflow', (tester) async {

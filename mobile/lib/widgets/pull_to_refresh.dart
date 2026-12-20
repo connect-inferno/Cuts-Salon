@@ -39,6 +39,7 @@ class PullToRefresh extends ConsumerWidget {
             // Loaded by their own pages (Reports, Expenses, Payroll, the bell):
             // only one that is open reloads now, the rest when next opened.
             ref.invalidate(insightsProvider);
+            ref.invalidate(pastMonthDaysProvider);
             ref.invalidate(expensesProvider);
             ref.invalidate(salaryRecordsProvider);
             ref.invalidate(paymentRequestsProvider);
@@ -51,7 +52,10 @@ class PullToRefresh extends ConsumerWidget {
       // the physics changed, so short pages can still be pulled.
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(
-          physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+          physics: 
+              // The phone's own give at the end of a list: iPhone's rubber band,
+              // Android's stretch.
+              AlwaysScrollableScrollPhysics(parent: ScrollConfiguration.of(context).getScrollPhysics(context)),
         ),
         child: child,
       ),

@@ -9,6 +9,7 @@ import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/open_link.dart';
 import 'owner_whatsapp_page.dart';
+import '../../../widgets/whatsapp_send.dart';
 
 /// Settings > Business: a short pointer to Menu > WhatsApp, where the
 /// owner runs the automatic messages (owner_whatsapp_page.dart). Until
@@ -33,8 +34,8 @@ class OwnerWhatsAppCard extends ConsumerWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: BoxDecoration(color: AppTheme.accentGreenBg, borderRadius: BorderRadius.circular(10)),
-            child: const Icon(PhosphorIconsFill.whatsappLogo, size: 19, color: Color(0xFF16A34A)),
+            decoration: BoxDecoration(color: AppTheme.whatsappBg, borderRadius: BorderRadius.circular(10)),
+            child: const Icon(kWhatsAppIcon, size: 19, color: AppTheme.whatsapp),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -249,8 +250,8 @@ class WhatsAppNotSetUpCard extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10)),
-                child: const Icon(PhosphorIconsFill.whatsappLogo, size: 18, color: Color(0xFF16A34A)),
+                decoration: BoxDecoration(color: AppTheme.whatsappBg, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(kWhatsAppIcon, size: 18, color: AppTheme.whatsapp),
               ),
               const SizedBox(width: 12),
               const Expanded(
@@ -282,10 +283,9 @@ class WhatsAppNotSetUpCard extends StatelessWidget {
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: () => _open(context, 'https://wa.me/$kSupportWhatsApp?text=${Uri.encodeComponent(message)}'),
-                  icon: const Icon(PhosphorIconsFill.whatsappLogo, size: 17),
+                  icon: const Icon(kWhatsAppIcon, size: 17),
                   label: const Text('WhatsApp us'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),

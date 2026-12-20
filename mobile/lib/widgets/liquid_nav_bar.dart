@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'motion.dart';
 
 /// A single destination on [LiquidNavBar].
 class LiquidNavItem {
@@ -100,8 +101,8 @@ class LiquidNavBar extends StatelessWidget {
                           child: Stack(
                             children: [
                               AnimatedPositioned(
-                                duration: disableAnim ? Duration.zero : const Duration(milliseconds: 400),
-                                curve: AppTheme.iosSpring,
+                                duration: disableAnim ? Duration.zero : const Duration(milliseconds: 280),
+                                curve: Curves.easeInOutCubic,
                                 left: clampedIndex * tabWidth,
                                 top: 0,
                                 bottom: 0,
@@ -112,29 +113,7 @@ class LiquidNavBar extends StatelessWidget {
                                   child: Container(
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(25),
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: isDark
-                                            ? [
-                                                Colors.white.withValues(alpha: 0.15),
-                                                Colors.white.withValues(alpha: 0.05),
-                                              ]
-                                            : [
-                                                Colors.white.withValues(alpha: 0.94),
-                                                const Color(0xFFF8FAFC).withValues(alpha: 0.72),
-                                              ],
-                                      ),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.96),
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.05),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
+                                      color: isDark ? Colors.white.withValues(alpha: 0.12) : AppTheme.primaryLight,
                                     ),
                                   ),
                                 ),
@@ -251,7 +230,7 @@ class _SpringNavTabState extends State<_SpringNavTab> {
             children: [
               Badge(
                 isLabelVisible: item.badgeCount > 0,
-                label: Text('${item.badgeCount}', style: const TextStyle(fontSize: 11)),
+                label: PopBadge(item.badgeCount),
                 backgroundColor: const Color(0xFFDC2626),
                 child: Icon(
                   active ? item.activeIcon : item.icon,
