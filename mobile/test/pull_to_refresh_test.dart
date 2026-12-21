@@ -47,6 +47,28 @@ void main() {
     expect(pulls(), 1);
   });
 
+  testWidgets('the spinner comes out under the header, not over it', (tester) async {
+    await _pump(
+      tester,
+      Column(
+        children: [
+          const SizedBox(height: 120, child: Text('Header')),
+          Expanded(child: ListView(children: const [Text('Row 1'), Text('Row 2')])),
+        ],
+      ),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Row 1')));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+    }
+    final spinner = find.byType(RefreshProgressIndicator);
+    expect(spinner, findsOneWidget);
+    expect(tester.getTopLeft(spinner).dy, greaterThanOrEqualTo(120));
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('sideways scrolling (filter chips) does not reload', (tester) async {
     final pulls = await _pump(
       tester,
