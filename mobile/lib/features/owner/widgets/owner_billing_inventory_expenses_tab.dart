@@ -112,10 +112,34 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// Service or product id -> who did / sold it, when not the "Done by"
   /// stylist. Used only while the bill has two or more lines.
   final Map<String, String> _lineStaff = {};
+  /// How many times a service is on this bill (absent = once).
+  final Map<String, int> _serviceQty = {};
+  /// Service id -> the other stylists who did it with the line's own. The
+  /// price is split evenly, one bill line each, so each gets commission on
+  /// their share.
+  final Map<String, List<String>> _sharedWith = {};
 
   bool get _manyLines => _selectedServiceIds.length + _selectedProductQuantities.length > 1;
 
-  String _staffFor(String id) => (_manyLines ? _lineStaff[id] : null) ?? _selectedEmployeeId!;
+  String _staffFor(String id) => _lineStaff[id] ?? _selectedEmployeeId!;
+
+  /// A name tapped in a service's stylist list: on the line -> off it (never
+  /// the last one), off it -> sharing it.
+  void _toggleLineStaff(String id, String e) {
+    final shared = _sharedWith[id] ?? [];
+    if (e != _staffFor(id) && !shared.contains(e)) {
+      _sharedWith[id] = [...shared, e];
+      return;
+    }
+    if (shared.isEmpty) return;
+    if (e == _staffFor(id)) {
+      final next = shared.removeAt(0);
+      next == _selectedEmployeeId ? _lineStaff.remove(id) : _lineStaff[id] = next;
+    } else {
+      shared.remove(e);
+    }
+    if (shared.isEmpty) _sharedWith.remove(id);
+  }
   // Spend the client's package credit on this bill, when they have some.
   bool _usePackage = true;
   double _discountPercent = 0.0;
@@ -186,6 +210,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     _selectedProductQuantities.clear();
     _servicePrices.clear();
     _customRates.clear();
+    _serviceQty.clear();
+    _sharedWith.clear();
     _lineStaff
       ..clear()
       ..addAll(a.serviceStaff);
@@ -208,11 +234,21 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           continue;
         }
         id = svc.id;
-        _selectedServiceIds.add(id);
+        // A second line of one service is a stylist sharing it (one
+        // stylist's repeats are a single line with a quantity).
+        if (!_selectedServiceIds.add(id)) {
+          if (staff.contains(i.employeeId)) (_sharedWith[id] ??= []).add(i.employeeId);
+          continue;
+        }
+        if (i.quantity > 1) _serviceQty[id] = i.quantity;
+        // Shared lines each carry a share; the service's price is their sum.
+        final price = bill.items
+            .where((o) => o.type == 'SERVICE' && o.serviceId == i.serviceId)
+            .fold(0.0, (sum, o) => sum + o.unitPrice);
         if (svc.priceVaries) {
-          _servicePrices[id] = i.unitPrice;
-        } else if (i.unitPrice != svc.price) {
-          _customRates[id] = (price: i.unitPrice, reason: 'As on ${bill.invoiceNumber}');
+          _servicePrices[id] = price;
+        } else if (price != svc.price) {
+          _customRates[id] = (price: price, reason: 'As on ${bill.invoiceNumber}');
         }
       } else {
         final prod = _shelf(state).where((p) => p.id == i.inventoryItemId).firstOrNull;
@@ -557,7 +593,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     double subtotal = 0.0;
     for (final id in _selectedServiceIds) {
       final svc = _menu(state).where((s) => s.id == id);
-      if (svc.isNotEmpty) subtotal += _customRates[id]?.price ?? _servicePrices[id] ?? svc.first.price;
+      if (svc.isNotEmpty) subtotal += (_customRates[id]?.price ?? _servicePrices[id] ?? svc.first.price) * (_serviceQty[id] ?? 1);
     }
     for (final entry in _selectedProductQuantities.entries) {
       final prod = _shelf(state).where((p) => p.id == entry.key);
@@ -992,6 +1028,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           bool gone(String id, _) => !_selectedServiceIds.contains(id) && !_selectedProductQuantities.containsKey(id);
           _customRates.removeWhere(gone);
           _lineStaff.removeWhere(gone);
+          _serviceQty.removeWhere(gone);
+          _sharedWith.removeWhere(gone);
         }),
       );
 
@@ -1000,6 +1038,77 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
   /// "by amit" under a line, when the bill has two or more: tap to give
   /// that service or product to someone else (their commission, their sale).
+  /// Under a service line, one quiet row: who did it ("by Ravi & Meena" -
+  /// tap a name in the list to add or take them off) and "Add again" for
+  /// the rare repeat, which becomes a - 2 + counter.
+  Widget _serviceStaffRow(BuildContext context, AppData state, SalonService svc) {
+    final id = svc.id;
+    final qty = _serviceQty[id] ?? 1;
+    final people = _selectedEmployeeId == null ? const <String>[] : [_staffFor(id), ...?_sharedWith[id]];
+    final lit = people.length > 1 || (people.isNotEmpty && people.first != _selectedEmployeeId);
+    Widget chip(Key key, String label, Color bg, Color fg, IconData? icon, VoidCallback onTap) => InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(9, 3, 7, 3),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: fg)),
+              ),
+              if (icon != null) ...[const SizedBox(width: 4), Icon(icon, size: 10, color: fg)],
+            ]),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (people.isNotEmpty)
+            Builder(
+              builder: (anchor) => chip(
+                Key('lineStaff_$id'),
+                // Full name alone; first names once shared, so two fit.
+                'by ${people.take(people.length > 2 ? 1 : 2).map((e) => state.employeeById(e)?.name ?? 'Stylist').map((n) => people.length > 1 ? n.split(' ').first : n).join(' & ')}'
+                    '${people.length > 2 ? ' + ${people.length - 1} more' : ''}',
+                lit ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
+                lit ? AppTheme.primaryBlue : AppTheme.slateMedium,
+                PhosphorIconsBold.caretDown,
+                () {
+                  // Read live, so the ticks follow each tap while it's open.
+                  bool on(EmployeeProfile e) => e.id == _staffFor(id) || (_sharedWith[id]?.contains(e.id) ?? false);
+                  showSearchablePicker<EmployeeProfile>(
+                    context: context,
+                    anchor: anchor,
+                    title: 'Who did ${svc.name}?',
+                    items: _billableStaff,
+                    labelOf: (e) => e.name,
+                    subtitleOf: (e) => on(e) ? 'On this service' : 'Tap to add',
+                    trailingBuilder: (e, _) =>
+                        on(e) ? const Icon(PhosphorIconsBold.check, size: 16, color: AppTheme.primaryBlue) : null,
+                    onPick: (e) => setState(() => _toggleLineStaff(id, e.id)),
+                  );
+                },
+              ),
+            ),
+          if (qty > 1)
+            _quantityStepper(id, svc.name, qty, _customRates[id]?.price ?? _servicePrices[id] ?? svc.price,
+                onSet: (q) => q == 1 ? _serviceQty.remove(id) : _serviceQty[id] = q)
+          else
+            chip(Key('addAgain_$id'), 'Add again', Colors.transparent, AppTheme.slateMedium, null,
+                () => setState(() => _serviceQty[id] = 2)),
+        ],
+      ),
+    );
+  }
+
   Widget _lineStaffButton(BuildContext context, AppData state, String id, String name) {
     final who = state.employeeById(_staffFor(id));
     final changed = _staffFor(id) != _selectedEmployeeId;
@@ -1082,13 +1191,15 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               subtitle: _customRates[svc.id] == null
                   ? priceName(svc, _servicePrices[svc.id])
                   : 'Usually ${formatInr(svc.price)} - ${_customRates[svc.id]!.reason}',
-              below: _manyLines && _selectedEmployeeId != null ? _lineStaffButton(context, state, svc.id, svc.name) : null,
-              amount: _customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price,
+              below: _serviceStaffRow(context, state, svc),
+              amount: (_customRates[svc.id]?.price ?? _servicePrices[svc.id] ?? svc.price) * (_serviceQty[svc.id] ?? 1),
               onRemove: () => setState(() {
                 _selectedServiceIds.remove(svc.id);
                 _servicePrices.remove(svc.id);
                 _customRates.remove(svc.id);
                 _lineStaff.remove(svc.id);
+                _serviceQty.remove(svc.id);
+                _sharedWith.remove(svc.id);
               }),
               // A price settled on the bill can be settled again.
               onEditPrice: svc.priceVaries
@@ -1108,7 +1219,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               below: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _quantityStepper(prod, _selectedProductQuantities[prod.id]!, unitPrice: _customRates[prod.id]?.price),
+                  _quantityStepper(prod.id, prod.name, _selectedProductQuantities[prod.id]!, _customRates[prod.id]?.price ?? prod.price,
+                      max: prod.stockCount, onSet: (q) => _selectedProductQuantities[prod.id] = q),
                   if (_manyLines && _selectedEmployeeId != null) _lineStaffButton(context, state, prod.id, prod.name),
                 ],
               ),
@@ -1209,6 +1321,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           _servicePrices.remove(svc.id);
           _customRates.remove(svc.id);
           _lineStaff.remove(svc.id);
+          _serviceQty.remove(svc.id);
+          _sharedWith.remove(svc.id);
         });
         return;
       }
@@ -1434,21 +1548,20 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
   /// − 2 + × ₹250 under a product on the bill. Minus stops at 1 (the line's
   /// × removes it) and plus at the stock on hand, as the picker does.
-  Widget _quantityStepper(InventoryItem prod, int quantity, {double? unitPrice}) {
+  Widget _quantityStepper(String id, String name, int quantity, double unitPrice,
+      {int? max, required void Function(int) onSet}) {
     Widget step(IconData icon, String label, VoidCallback? onTap) => IconButton(
-          key: Key('qty${label}_${prod.id}'),
-          tooltip: '$label ${prod.name}',
+          key: Key('qty${label}_$id'),
+          tooltip: '$label $name',
           onPressed: onTap,
           constraints: const BoxConstraints.tightFor(width: 44, height: 44),
           icon: Icon(icon, size: 14, color: onTap == null ? AppTheme.borderStrong : AppTheme.primaryBlue),
         );
-    void set(int q) => setState(() => _selectedProductQuantities[prod.id] = q);
+    void set(int q) => setState(() => onSet(q));
     // Scales down a touch on a 320px phone rather than overflowing. (No
     // shift left to line up with the name: it pushed the minus outside its
     // tappable area once scaled.)
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: FittedBox(
+    return FittedBox(
        fit: BoxFit.scaleDown,
        alignment: Alignment.centerLeft,
        child: Row(
@@ -1456,15 +1569,14 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         children: [
           step(PhosphorIconsBold.minus, 'Less', quantity <= 1 ? null : () => set(quantity - 1)),
           Text('$quantity',
-              key: Key('qty_${prod.id}'),
+              key: Key('qty_$id'),
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-          step(PhosphorIconsBold.plus, 'More', quantity >= prod.stockCount ? null : () => set(quantity + 1)),
-          Text('× ${formatInr(unitPrice ?? prod.price)}',
+          step(PhosphorIconsBold.plus, 'More', max != null && quantity >= max ? null : () => set(quantity + 1)),
+          Text('× ${formatInr(unitPrice)}',
               maxLines: 1,
               style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
         ],
        ),
-      ),
     );
   }
 
@@ -1831,16 +1943,24 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     setState(() => _submitting = true);
     try {
       final items = [
-        ..._selectedServiceIds.map(
-          (id) => BillItemInput(
-            type: 'SERVICE',
-            serviceId: id,
-            employeeId: _staffFor(id),
-            quantity: 1,
-            unitPrice: _customRates[id]?.price ?? _servicePrices[id],
-            priceOverrideReason: _customRates[id]?.reason,
-          ),
-        ),
+        for (final id in _selectedServiceIds)
+          ...servicesShared(
+            [_staffFor(id), ...?_sharedWith[id]],
+            _customRates[id]?.price ?? _servicePrices[id] ?? _menu(state).firstWhere((s) => s.id == id).price,
+          ).map((share) => BillItemInput(
+                type: 'SERVICE',
+                serviceId: id,
+                employeeId: share.employeeId,
+                quantity: _serviceQty[id] ?? 1,
+                // One stylist: unchanged (null = the menu price).
+                unitPrice: _sharedWith[id] == null ? _customRates[id]?.price ?? _servicePrices[id] : share.price,
+                priceOverrideReason: _sharedWith[id] == null
+                    ? _customRates[id]?.reason
+                    : [
+                        if (_customRates[id] != null) _customRates[id]!.reason,
+                        'Shared by ${[_staffFor(id), ..._sharedWith[id]!].map((e) => state.employeeById(e)?.name ?? 'Stylist').join(' & ')}',
+                      ].join(' - '),
+              )),
         ..._selectedProductQuantities.entries.map(
           (e) => BillItemInput(
             type: 'PRODUCT',
@@ -1933,6 +2053,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         _servicePrices.clear();
         _customRates.clear();
         _lineStaff.clear();
+        _serviceQty.clear();
+        _sharedWith.clear();
         _usePackage = true;
         _partPaymentController.clear();
         _upiNowController.clear();

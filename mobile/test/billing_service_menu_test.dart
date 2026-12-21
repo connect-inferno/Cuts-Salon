@@ -433,16 +433,20 @@ void main() {
       );
       expect(find.text('by Ravi'), findsOneWidget);
       expect(find.text('by Meena'), findsOneWidget);
-      // Give Mens Cut to Meena too, then back to Ravi.
+      // Share Mens Cut with Meena, then take her off - the list stays open
+      // for both taps.
       await tester.tap(find.byKey(const Key('lineStaff_1')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Meena').last);
       await tester.pumpAndSettle();
-      expect(find.text('by Meena'), findsNWidgets(2));
-      await tester.tap(find.byKey(const Key('lineStaff_1')));
+      expect(find.text('by Ravi & Meena'), findsOneWidget);
+      expect(find.text('On this service'), findsNWidgets(2));
+      await tester.tap(find.text('Meena').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ravi').last);
+      expect(find.text('On this service'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
+      expect(find.text('On this service'), findsNothing);
       // A product sold by Meena.
       await tester.ensureVisible(find.byKey(const Key('addProducts')));
       await tester.tap(find.byKey(const Key('addProducts')));
@@ -489,13 +493,63 @@ void main() {
       expect((stub.method, stub.discount, stub.credit), ('CASH', 50.0, 200.0));
     });
 
-    testWidgets('one service has no per-line stylist', (tester) async {
+    testWidgets('a service twice, shared by two stylists, bills each their half', (tester) async {
+      final data = _data(moreStaff: [_stylist('e2', 'Meena')]);
+      final stub = _Stub(data);
+      await _pump(tester, data, stub: stub, client: 'c1');
+      await _openPicker(tester);
+      await tester.tap(find.text('Mens Cut'));
+      await tester.pumpAndSettle();
+      await _done(tester);
+      // Rare, so tucked away: "Add again" turns into a counter.
+      expect(find.byKey(const Key('qty_1')), findsNothing);
+      await tester.tap(find.byKey(const Key('addAgain_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('₹600'), findsWidgets);
+      await tester.tap(find.byKey(const Key('lineStaff_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meena').last);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.text('by Ravi & Meena'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Create bill').last);
+      await tester.tap(find.text('Create bill').last);
+      await tester.pumpAndSettle();
+      expect([for (final i in stub.billed!) (i.serviceId, i.employeeId, i.quantity, i.unitPrice)],
+          [('1', 'e1', 2, 150.0), ('1', 'e2', 2, 150.0)]);
+      expect(stub.billed!.first.priceOverrideReason, 'Shared by Ravi & Meena');
+    });
+
+    testWidgets('editing a shared service opens it as one line with both stylists', (tester) async {
+      final data = _data(moreStaff: [_stylist('e2', 'Meena')]);
+      final stub = _Stub(data);
+      BillItem half(String staff) => BillItem(
+            id: 'l$staff', type: 'SERVICE', serviceId: '1', serviceName: 'Mens Cut', quantity: 1, unitPrice: 150,
+            discountAmount: 0, employeeId: staff, calculatedCommission: 0);
+      final bill = Bill(
+        id: 'old', invoiceNumber: 'INV-0008', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
+        taxAmount: 0, finalAmount: 300, paymentMethod: 'CASH', amountPaid: 300,
+        status: 'COMPLETED', createdAt: DateTime(2026, 12, 10, 15),
+        items: [half('e1'), half('e2')],
+      );
+      await _pump(tester, data, stub: stub, editing: bill);
+      expect(find.text('Mens Cut'), findsOneWidget);
+      expect(find.text('by Ravi & Meena'), findsOneWidget);
+      await tester.ensureVisible(find.text('Save corrected bill'));
+      await tester.tap(find.text('Save corrected bill'));
+      await tester.pumpAndSettle();
+      expect([for (final i in stub.billed!) (i.employeeId, i.unitPrice)], [('e1', 150.0), ('e2', 150.0)]);
+    });
+
+    testWidgets('one service shows who did it', (tester) async {
       await _pump(tester, _data(moreStaff: [_stylist('e2', 'Meena')]));
       await _openPicker(tester);
       await tester.tap(find.text('Mens Cut'));
       await tester.pumpAndSettle();
       await _done(tester);
-      expect(find.textContaining('by '), findsNothing);
+      expect(find.text('by Ravi'), findsOneWidget);
     });
 
     testWidgets('picked services show on the bill with the payment choices', (tester) async {

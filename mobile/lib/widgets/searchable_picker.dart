@@ -46,6 +46,9 @@ Future<T?> showSearchablePicker<T>({
   /// Where a click outside the dropdown landed, once it has closed - so the
   /// card next to [anchor] can open on that same click.
   ValueChanged<Offset>? onTapOutside,
+  /// Choosing several: a tap calls this and the list stays open (ticks
+  /// redrawn), closed by tapping outside. The result is then null.
+  ValueChanged<T>? onPick,
 }) {
   final screen = MediaQuery.sizeOf(context);
   final inPlace = screen.width >= 900 || grid || _isShort(items, onCreate);
@@ -65,6 +68,7 @@ Future<T?> showSearchablePicker<T>({
       allTitle: allTitle,
       trailingBuilder: trailingBuilder,
       grid: grid,
+      onPick: onPick,
     );
   if (anchor == null || !inPlace) return showAppDialog<T>(context: context, builder: (_) => sheet());
   return showDropdown<T>(
@@ -94,6 +98,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
   final Widget? Function(T item, bool isSelected)? trailingBuilder;
   final bool grid;
   final bool dropdown;
+  final ValueChanged<T>? onPick;
 
   const _SearchablePickerSheet({
     required this.title,
@@ -111,6 +116,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
     this.trailingBuilder,
     this.grid = false,
     this.dropdown = false,
+    this.onPick,
   });
 
   @override
@@ -120,6 +126,8 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
 class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
   final _searchController = TextEditingController();
   String _query = '';
+
+  void _tap(T item) => widget.onPick == null ? Navigator.pop(context, item) : setState(() => widget.onPick!(item));
 
   @override
   void dispose() {
@@ -184,7 +192,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
     return _riseIn(
       index,
       InkWell(
-        onTap: () => Navigator.pop(context, item),
+        onTap: () => _tap(item),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
           child: Row(
@@ -383,7 +391,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
       ),
       child: InkWell(
         customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        onTap: () => Navigator.pop(context, item),
+        onTap: () => _tap(item),
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Column(

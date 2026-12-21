@@ -39,7 +39,7 @@ Future<T?> pushAppRoute<T>(BuildContext context, Widget page, {String? menuLabel
   final beside = PageBesideMenu(
     label: menuLabelOf(context) ?? menuLabel,
     // Pull down to refresh on every page, under its header.
-    child: HidingBars(child: PullToRefresh(edgeOffset: 72, child: page)),
+    child: HidingBars(child: PullToRefresh(child: page)),
   );
   final id = _openedPages.length;
   _openedPages[id] = beside;

@@ -321,6 +321,15 @@ fills in ~10 days, so anything summed from them under-reports.
   `priceOverrideReason` (typed, or "Client's rate"), which `createBill`
   already requires for a changed price. Bill items accept any field, so no
   rules change.
+- **A service twice, or shared by stylists** (each New Bill service line has
+  a "by <stylist>" chip and an "Add again" chip): "Add again" sets
+  `_serviceQty` (the line's `quantity`; the counter shows only past 1). The
+  chip's list stays open (`showSearchablePicker(onPick:)`) to tick several
+  stylists (`_sharedWith`). A shared service is saved as one bill line per
+  stylist with the price split evenly (`servicesShared` in `bill_math.dart`,
+  first gets the odd rupee) and reason "Shared by A & B", so commission
+  follows each half. Edit joins them back into one line. Known limit: the
+  receipt shows the halves, and Reports' service counts count each.
 - **The ready-made menu:** `assets/menus/cuts.json` is the printed Cuts menu.
   `AppDataNotifier.loadSalonMenu` adds only what's missing
   (`menuEntriesToAdd`), so it can be re-run, and sets
@@ -525,6 +534,8 @@ fills in ~10 days, so anything summed from them under-reports.
 - **Pull down to refresh** is on every page: `PullToRefresh` wraps each tab
   and, in `router.dart`, every pushed page. Don't add another
   `RefreshIndicator`; a new on-demand provider goes in its invalidate list.
+  It measures where the list starts so the spinner comes out under the
+  header, and makes every list bounce (rubber band) on all platforms.
 - **Bars slide away on a phone** (`widgets/hiding_bars.dart`): scrolling down
   hides the header and the bottom menu, scrolling up (or changing tab) brings
   them back. `AppPageHeader` does it by itself; a hand-made header needs
@@ -798,17 +809,15 @@ filter by `branchId` (`SalonFirestore._billsIn`), needing the
 `bills (branchId, createdAt)` and `(customerId, branchId, createdAt)`
 indexes. Bill items and payments are still readable by any active staff.
 
-**Staff leave (`feat/staff-leave`) - rules deployed to `test-salon-ee06a`
-only on 2026-12-19** (279 rules tests passed first). Additive: the owner may
+**Staff leave (`feat/staff-leave`) - rules deployed to all five salons on
+2026-12-20** (rules tests passed first). Additive: the owner may
 create a LEAVE / UNPAID_LEAVE / WEEK_OFF attendance record for any date, never
-with clock times. Deploy to every salon (`scripts/deploy-salons.sh rules`)
-before this app reaches `main`, or booking leave ahead is refused there.
+with clock times.
 
-**Daily closing (`feat/staff-leave`) - rules deployed to `test-salon-ee06a`
-only on 2026-12-19** (286 rules tests passed first). Additive: a
+**Daily closing (`feat/staff-leave`) - rules deployed to all five salons on
+2026-12-20** (rules tests passed first). Additive: a
 receptionist's expense may carry `method` and her `branchId`, and she may read
-expenses with her `branchId`. Deploy to every salon before this app reaches
-`main`, or the front desk can't log an expense or open Daily closing.
+expenses with her `branchId`. The app that uses both can merge any time after.
 
 ## Daily closing
 

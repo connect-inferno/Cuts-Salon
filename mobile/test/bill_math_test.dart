@@ -47,4 +47,12 @@ void main() {
     expect(t.discount, 200);
     expect(t.total, 0);
   });
+
+  test('a shared service splits evenly and adds back to the price', () {
+    final shares = servicesShared(['ravi', 'sam'], 301);
+    expect(shares.map((s) => s.employeeId), ['ravi', 'sam']);
+    expect(shares.map((s) => s.price), [151, 150]);
+    expect(servicesShared(['a', 'b', 'c'], 500).fold<double>(0, (sum, s) => sum + s.price), 500);
+    expect(servicesShared(['a'], 250).single.price, 250);
+  });
 }

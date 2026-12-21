@@ -16,25 +16,46 @@ import '../theme.dart';
 /// empty list is exactly when someone pulls to see if anything new came
 /// in - so scroll views without their own physics get always-scrollable
 /// physics here.
-class PullToRefresh extends ConsumerWidget {
+class PullToRefresh extends ConsumerStatefulWidget {
   final Widget child;
 
   /// What a pull does. Defaults to reloading the salon's data; tests pass
   /// their own.
   final Future<void> Function()? onRefresh;
 
-  /// How far down the spinner starts: past a page's own header.
-  final double edgeOffset;
-
-  const PullToRefresh({super.key, required this.child, this.onRefresh, this.edgeOffset = 0});
+  const PullToRefresh({super.key, required this.child, this.onRefresh});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PullToRefresh> createState() => _PullToRefreshState();
+}
+
+class _PullToRefreshState extends ConsumerState<PullToRefresh> {
+  // Where the list being pulled starts, below this page's header. The
+  // spinner comes out of that edge, into the gap the pull opens.
+  double _listTop = 0;
+
+  bool _isVertical(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    // Measured when a drag starts (never mid-layout), so headers of any
+    // height - or none - need no number here.
+    if (n is ScrollStartNotification) {
+      final list = n.context?.findRenderObject();
+      final me = context.findRenderObject();
+      if (list is RenderBox && me is RenderBox && list.attached && me.attached) {
+        final top = list.localToGlobal(Offset.zero, ancestor: me).dy;
+        if ((top - _listTop).abs() > 0.5) setState(() => _listTop = top);
+      }
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return RefreshIndicator(
       color: AppTheme.primaryBlue,
       backgroundColor: Colors.white,
-      edgeOffset: edgeOffset == 0 ? 0 : edgeOffset + MediaQuery.paddingOf(context).top,
-      onRefresh: onRefresh ??
+      edgeOffset: _listTop,
+      onRefresh: widget.onRefresh ??
           () {
             // Loaded by their own pages (Reports, Expenses, Payroll, the bell):
             // only one that is open reloads now, the rest when next opened.
@@ -47,17 +68,15 @@ class PullToRefresh extends ConsumerWidget {
           },
       // Any vertical scroll in the page, not only the outermost one - some
       // tabs nest their list one level down.
-      notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+      notificationPredicate: _isVertical,
       // The app's own scroll behaviour (scrollbars, drag devices) with only
-      // the physics changed, so short pages can still be pulled.
+      // the physics changed: short pages can still be pulled, and every
+      // platform gets the rubber band (Android's stretch hid the gap).
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(
-          physics: 
-              // The phone's own give at the end of a list: iPhone's rubber band,
-              // Android's stretch.
-              AlwaysScrollableScrollPhysics(parent: ScrollConfiguration.of(context).getScrollPhysics(context)),
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         ),
-        child: child,
+        child: widget.child,
       ),
     );
   }

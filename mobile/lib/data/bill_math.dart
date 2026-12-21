@@ -41,3 +41,14 @@ BillTotals computeBillTotals({required double subTotal, double discount = 0, dou
     total: (taxable + tax).roundToDouble(),
   );
 }
+
+/// One service done by several stylists: [price] split evenly in whole
+/// rupees, the first stylist taking any odd rupee, so the shares add back to
+/// the price exactly. One bill line each, so commission follows the share.
+List<({String employeeId, double price})> servicesShared(List<String> staff, double price) {
+  final each = (price / staff.length).floorToDouble();
+  return [
+    for (var i = 0; i < staff.length; i++)
+      (employeeId: staff[i], price: i == 0 ? price - each * (staff.length - 1) : each),
+  ];
+}
