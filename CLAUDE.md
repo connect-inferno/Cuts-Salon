@@ -98,7 +98,9 @@ template wording and troubleshooting: `mobile/functions/whatsapp.md`.
 - **A client's own reminders** ("haircut every 20 days, beard every 5";
   client page > Reminders, owner and front desk): `customers/{id}.serviceReminders`
   `{serviceId: {name, days, last, before}}`, 1-365 days, no rules change
-  (`lib/data/client_reminders.dart`). They replace the 21-day mark for that
+  (`lib/data/client_reminders.dart`). They fall due **the day before**
+  (`remindOn`; an every-day one on its day), also for the automatic message.
+  They replace the 21-day mark for that
   client everywhere: `followUpDays` is the one number behind the bell, the
   client list and Reports. A bill restarts only the services on it, by exact
   service (a combo service doesn't restart "Haircut"); cancelling it puts
@@ -561,6 +563,7 @@ fills in ~10 days, so anything summed from them under-reports.
   inside needs only a label. It makes its own room for the keyboard.
 - **Motion** (`lib/widgets/motion.dart`): 250 ms in, shorter out, easeOut /
   easeInOut, never a bounce. Use its pieces: `DrawnTick`, `PopBadge`,
+  `Blink` (the bell's badge: 3 blinks on opening, on return, or on a new item),
   `RiseIn`, `SweepLink`, `SwipeRow` (phone only, and only ever a second way to
   a button that is also on screen). A list row that
   opens a person uses `FlyingAvatar` (`ds.dart`): the name circle flies into
@@ -612,9 +615,15 @@ fills in ~10 days, so anything summed from them under-reports.
   (`discountRequests` is owner-read-only, no writes). Giving staff any of
   these back needs a rules change first.
 - **One home per job:** the owner's bell on every tab is "Notifications":
-  Needs attention (dues, low stock, clients due back -
-  `widgets/needs_attention.dart`, moved off Home) above the payments staff
-  collected, waiting for the owner; the badge counts both (`bellCount`).
+  "Clients to message" (`lib/data/notices.dart`: birthdays today and tomorrow,
+  the client's own reminders, package credit ending within 7 days) and
+  "Around the salon" (pay to set, dues, low stock, clients due back -
+  `widgets/needs_attention.dart`) above the payments staff collected; the
+  badge counts them all (`bellCount`). Home shows the first 3 (5 on a laptop)
+  with "See all". **No Firestore reads or writes:** everything is worked out
+  from loaded data, and "Mark done" is kept on that device only
+  (`stylux.doneNotices.<salonId>`), so another phone still shows it. In-app
+  only - not phone push, which would need a server.
   Staff's bell is "Payments I collected". There is no settings gear: the
   owner's Profile (the person at the foot of the menu) holds Business
   (incl. GST/penalty/WhatsApp) and Branches, plus Log out; Team has

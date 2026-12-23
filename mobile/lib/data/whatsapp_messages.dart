@@ -45,6 +45,20 @@ String birthdayText({required String name, String? salon}) {
   return 'Happy birthday, ${_first(name)}! Wishing you a wonderful year ahead$from.';
 }
 
+/// To a client whose own reminder is due: tomorrow, or already.
+String serviceReminderText({required String name, required List<String> services, required bool tomorrow, String? salon}) {
+  final what = services.join(' and ');
+  const ask = 'When would you like to come in next? Reply here and we will book a time that suits you.';
+  return tomorrow
+      ? 'Hi ${_first(name)}, a small reminder that your $what${_at(salon)} is due tomorrow. $ask'
+      : "Hi ${_first(name)}, it's time for your $what${_at(salon)}. $ask";
+}
+
+/// To a client whose package credit is about to end.
+String packageEndingText({required String name, required num left, required String until, String? salon}) =>
+    'Hi ${_first(name)}, you still have ${formatInr(left)} of package credit${_at(salon)}, and it ends on $until. '
+    'Come in before then to use it. Shall we book you a time?';
+
 /// The owner's message to a stylist: their work and earnings for a period
 /// ("this month", "this week", "today").
 String earningsText({

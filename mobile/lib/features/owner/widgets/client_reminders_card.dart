@@ -84,15 +84,17 @@ class ClientRemindersCard extends ConsumerWidget {
     }
     final past = daysSinceVisit(due, DateTime.now());
     return Text(
-      past == 0
+      past == -1
+          ? 'Due tomorrow'
+          : past == 0
           ? 'Due today'
           : past > 0
               ? 'Due since ${due.day} ${_months[due.month - 1]}'
               : 'Due ${due.day} ${_months[due.month - 1]}',
       style: TextStyle(
         fontSize: 12.5,
-        fontWeight: past >= 0 ? FontWeight.w600 : FontWeight.w400,
-        color: past >= 0 ? AppTheme.primaryBlue : AppTheme.slateLight,
+        fontWeight: past >= -1 ? FontWeight.w600 : FontWeight.w400,
+        color: past >= -1 ? AppTheme.primaryBlue : AppTheme.slateLight,
       ),
     );
   }
@@ -198,7 +200,7 @@ class _RemindersDialogState extends ConsumerState<_RemindersDialog> {
           Text(
             _days.isEmpty
                 ? 'They are due back $kFollowUpDays days after each visit. Add a service to set their own days for it.'
-                : 'Each one counts from the last time they had that service.',
+                : 'Counted from the last time they had it. You are reminded the day before.',
             style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium, height: 1.4),
           ),
           const SizedBox(height: 12),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/appointments_provider.dart' show loadAppointmentsFor;
+import '../../../data/notices.dart' show doneNoticesProvider;
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
 import '../../../router.dart';
@@ -249,7 +250,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     AppPageAction(
                       icon: PhosphorIconsRegular.bell,
                       tooltip: 'Notifications',
-                      badgeCount: bellCount(state),
+                      badgeCount: bellCount(state, ref.watch(doneNoticesProvider)),
                       onTap: () => widget.onOpenNotifications?.call(),
                     ),
                   ],
@@ -342,7 +343,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   Text(
                     dueReminders(cust, now).isEmpty
                         ? '${_lastVisitLabel(cust, now)} · ${formatInr(cust.totalSpent)} spent'
-                        : '${dueReminderLabel(dueReminders(cust, now))} · ${_lastVisitLabel(cust, now).toLowerCase()}',
+                        : '${dueReminderLabel(dueReminders(cust, now), now)} · ${_lastVisitLabel(cust, now).toLowerCase()}',
                     style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -585,7 +586,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     var todayBirthdays = 0;
     var upcomingBirthdays = 0;
     for (final c in state.customers) {
-      final d = OwnerBirthdaysPage.daysUntil(c, now);
+      final d = daysUntilBirthday(c.birthday, now);
       if (d == null) continue;
       if (d == 0) {
         todayBirthdays++;

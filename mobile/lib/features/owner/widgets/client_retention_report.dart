@@ -74,9 +74,10 @@ String winBackMessage(RecencyBand band, Customer c, String? salonName) {
   final first = c.name.trim().split(RegExp(r'\s+')).first;
   final salon = (salonName == null || salonName.trim().isEmpty) ? 'the salon' : salonName.trim();
   const ask = 'When would you like to come in next? Reply here and we will book a time that suits you.';
-  final due = dueReminders(c, DateTime.now());
+  final now = DateTime.now();
+  final due = dueReminders(c, now);
   if (due.isNotEmpty) {
-    return "Hi $first, it's time for your ${due.map((r) => r.name).join(' and ')} at $salon. $ask";
+    return remindersText(c, due, salonName, now);
   }
   return switch (band) {
     RecencyBand.red => 'Hi $first, we miss you at $salon! It has been a while since your last visit. $ask',
@@ -743,7 +744,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
     return DsListRow(
       leading: DsAvatar(c.name),
       title: c.name,
-      subtitle: due.isNotEmpty ? dueReminderLabel(due) : '$days days ago · $visits · ${formatInr(c.totalSpent)}',
+      subtitle: due.isNotEmpty ? dueReminderLabel(due, widget.now) : '$days days ago · $visits · ${formatInr(c.totalSpent)}',
       onTap: widget.onOpenClient == null ? null : () => widget.onOpenClient!(c),
       showChevron: false,
       trailing: Row(

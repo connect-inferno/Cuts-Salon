@@ -15,22 +15,6 @@ import 'owner_customers_employees_tab.dart' show showClientBirthdayDialog;
 class OwnerBirthdaysPage extends ConsumerWidget {
   const OwnerBirthdaysPage({super.key});
 
-  /// Days from today until [cust]'s next birthday, or null when none saved.
-  static int? daysUntil(Customer cust, DateTime today) {
-    final parsed = parseBirthday(cust.birthday);
-    if (parsed == null) return null;
-    final (month, day) = parsed;
-    final base = DateTime(today.year, today.month, today.day);
-    DateTime on(int year) {
-      final leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-      return (month == 2 && day == 29 && !leap) ? DateTime(year, 2, 28) : DateTime(year, month, day);
-    }
-
-    var next = on(today.year);
-    if (next.isBefore(base)) next = on(today.year + 1);
-    return next.difference(base).inDays;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ref.watch(appDataProvider).when(
@@ -45,7 +29,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
     final withDays = <(Customer, int)>[];
     final missing = <Customer>[];
     for (final c in state.customers) {
-      final d = daysUntil(c, today);
+      final d = daysUntilBirthday(c.birthday, today);
       if (d == null) {
         missing.add(c);
       } else {

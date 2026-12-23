@@ -9,10 +9,12 @@ import '../../../data/insights.dart';
 import '../../../data/appointment.dart' show Appointment;
 
 import '../../../widgets/liquid_nav_bar.dart';
+import '../../../widgets/motion.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/notices.dart' show doneNoticesProvider;
 import '../../../data/attendance_labels.dart';
 import '../../../data/staff_leave.dart';
 import '../../../theme.dart';
@@ -64,6 +66,9 @@ class OwnerDashboardTab extends ConsumerWidget {
   final ValueChanged<BuildContext>? onSelectBranch;
   final VoidCallback? onOpenAppointments;
   final void Function(Appointment)? onStartBill;
+
+  /// New Bill for a client opened from Needs attention.
+  final ValueChanged<Customer>? onStartBillFor;
   // Which branch the header pill is pointed at; null means the whole salon.
   final String? selectedBranchId;
 
@@ -84,6 +89,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     this.onSelectBranch,
     this.onOpenAppointments,
     this.onStartBill,
+    this.onStartBillFor,
     this.selectedBranchId,
   });
 
@@ -162,7 +168,7 @@ class OwnerDashboardTab extends ConsumerWidget {
   }
 
   Widget _buildHomeHeader(BuildContext context, WidgetRef ref, AppData state) {
-    final bell = bellCount(state);
+    final bell = bellCount(state, ref.watch(doneNoticesProvider));
     Widget circleBtn({
       required IconData icon,
       required String tip,
@@ -187,18 +193,23 @@ class OwnerDashboardTab extends ConsumerWidget {
                   ),
                 )),
               ),
-              if (badge > 0)
-                Positioned(
+              Positioned(
                   top: -4,
                   right: -2,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                    decoration: const BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '$badge',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                  child: Blink(
+                    count: badge,
+                    builder: (alpha) => badge == 0 ? const SizedBox.shrink() : Opacity(
+                      opacity: alpha,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                        decoration: const BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '$badge',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -326,6 +337,8 @@ class OwnerDashboardTab extends ConsumerWidget {
       const SizedBox(height: 12),
       _buildQuickActions(context, ref),
       const SizedBox(height: 18),
+    ];
+    final setup = [
       InstallAppCard(salonName: state.settings?.salonName ?? '', role: 'Owner'),
       ..._buildSetupChecklist(state),
     ];
@@ -340,9 +353,11 @@ class OwnerDashboardTab extends ConsumerWidget {
       ],
       ..._buildStaffToday(state),
     ];
-    // Big screens only: what the bell says needs doing, and the week so far.
-    final attention = NeedsAttentionCard(
-      closesPage: false,
+    // The first few things the bell says need doing; more fit on a laptop.
+    NeedsAttentionCard attention(int limit) => NeedsAttentionCard(
+      limit: limit,
+      onSeeAll: onOpenNotifications,
+      onStartBill: onStartBillFor,
       onOpen: (kind) => switch (kind) {
         AttentionKind.payNotSet => onOpenTeam,
         AttentionKind.dues => onOpenDues,
@@ -368,13 +383,13 @@ class OwnerDashboardTab extends ConsumerWidget {
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(flex: 5, child: column([...day, _buildWeek(state)])),
+                          Expanded(flex: 5, child: column([...day, ...setup, _buildWeek(state)])),
                           const SizedBox(width: 24),
                           // Lined up with the takings card, under the greeting.
                           Expanded(
                             flex: 4,
                             child: column([
-                              if (!three) attention,
+                              if (!three) attention(5),
                               ...people,
                               if (!three) ..._buildRecentBills(state),
                             ]),
@@ -384,12 +399,12 @@ class OwnerDashboardTab extends ConsumerWidget {
                             Expanded(
                               flex: 4,
                               // Its first row is the gap the other layouts need.
-                              child: column([attention, ..._buildRecentBills(state, count: 7).skip(1)]),
+                              child: column([attention(5), ..._buildRecentBills(state, count: 7).skip(1)]),
                             ),
                           ],
                         ],
                       )
-                    : column([...day, ...people, ..._buildRecentBills(state)]),
+                    : column([...day, attention(3), ...setup, ...people, ..._buildRecentBills(state)]),
               ),
             ),
           ),

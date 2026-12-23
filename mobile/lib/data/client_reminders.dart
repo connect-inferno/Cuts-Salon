@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'whatsapp_messages.dart';
 
 /// A client is due back three weeks after their last visit, unless they have
 /// reminders of their own ([ServiceReminder]).
@@ -31,6 +32,10 @@ class ServiceReminder {
   const ServiceReminder({required this.name, required this.days, this.last, this.before});
 
   DateTime? get dueOn => last == null ? null : DateTime(last!.year, last!.month, last!.day + days);
+
+  /// The day to remind them: the day before it's due, so there's time to come
+  /// in. An every-day one can't be any earlier than its own day.
+  DateTime? get remindOn => days < 2 || last == null ? dueOn : DateTime(last!.year, last!.month, last!.day + days - 1);
 
   Map<String, dynamic> toMap() => {
         'name': name,
@@ -74,38 +79,49 @@ Map<String, ServiceReminder> putBackBy(Map<String, ServiceReminder> all, Iterabl
   };
 }
 
-/// The next day one of them falls due after [now] ("YYYY-MM-DD"), for the
+/// The next day after [now] one of them is to be reminded ("YYYY-MM-DD"), for the
 /// automatic WhatsApp reminder; null when none is ahead.
 String? nextReminderDay(Map<String, ServiceReminder> all, DateTime now) {
   final today = reminderDay(now);
   final ahead = [
     for (final r in all.values)
-      if (r.dueOn != null && reminderDay(r.dueOn!).compareTo(today) > 0) reminderDay(r.dueOn!),
+      if (r.remindOn != null && reminderDay(r.remindOn!).compareTo(today) > 0) reminderDay(r.remindOn!),
   ]..sort();
   return ahead.firstOrNull;
 }
 
-/// The services this client is due for by their own reminders, longest overdue first.
+/// The services to remind this client about now: due tomorrow, today or
+/// already past, longest overdue first.
 List<ServiceReminder> dueReminders(Customer c, DateTime now) => [
       for (final r in c.serviceReminders.values)
-        if (r.dueOn != null && daysSinceVisit(r.dueOn!, now) >= 0) r,
+        if (r.remindOn != null && daysSinceVisit(r.remindOn!, now) >= 0) r,
     ]..sort((a, b) => a.dueOn!.compareTo(b.dueOn!));
 
 /// How far along the 21-day scale a client is - the one number behind the
 /// bell, the client list and Reports. Normally the days since their last
 /// visit. With their own reminders it's counted from the first one due: 21 on
-/// the day it falls due, then up by the day, but never past the days since
+/// the day to remind them ([ServiceReminder.remindOn]), then up by the day, but never past the days since
 /// they were in (someone in yesterday isn't "at risk" for skipping a beard).
 int? followUpDays(Customer c, DateTime now) {
   if (c.lastVisitAt == null) return null;
   final since = daysSinceVisit(c.lastVisitAt!, now);
-  final dues = [for (final r in c.serviceReminders.values) if (r.dueOn != null) daysSinceVisit(r.dueOn!, now)]..sort();
+  final dues = [for (final r in c.serviceReminders.values) if (r.remindOn != null) daysSinceVisit(r.remindOn!, now)]..sort();
   if (dues.isEmpty) return since;
   final scaled = kFollowUpDays + dues.last;
   if (dues.last < 0 || scaled <= since) return scaled;
   return since < kFollowUpDays ? kFollowUpDays : since;
 }
 
-/// "Beard Trim due" / "Haircut + 1 more due".
-String dueReminderLabel(List<ServiceReminder> due) =>
-    '${due.first.name}${due.length > 1 ? ' + ${due.length - 1} more' : ''} due';
+/// The WhatsApp text about the services [due].
+String remindersText(Customer c, List<ServiceReminder> due, String? salon, DateTime now) => serviceReminderText(
+      name: c.name,
+      services: [for (final r in due) r.name],
+      tomorrow: daysSinceVisit(due.first.dueOn!, now) < 0,
+      salon: salon,
+    );
+
+/// "Beard Trim due tomorrow" / "Haircut + 1 more due".
+String dueReminderLabel(List<ServiceReminder> due, DateTime now) {
+  final when = switch (daysSinceVisit(due.first.dueOn!, now)) { -1 => ' tomorrow', 0 => ' today', _ => '' };
+  return '${due.first.name}${due.length > 1 ? ' + ${due.length - 1} more' : ''} due$when';
+}

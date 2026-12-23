@@ -37,3 +37,20 @@ String? formatBirthday(String? key) {
   final (month, day) = parsed;
   return '$day ${birthdayMonthNames[month - 1]}';
 }
+
+/// Days from [today] to the next birthday in [key], or null when none saved.
+int? daysUntilBirthday(String? key, DateTime today) {
+  final parsed = parseBirthday(key);
+  if (parsed == null) return null;
+  final (month, day) = parsed;
+  // UTC, so a clock change can't make a day 23 hours long.
+  final base = DateTime.utc(today.year, today.month, today.day);
+  DateTime on(int year) {
+    final leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    return (month == 2 && day == 29 && !leap) ? DateTime.utc(year, 2, 28) : DateTime.utc(year, month, day);
+  }
+
+  var next = on(today.year);
+  if (next.isBefore(base)) next = on(today.year + 1);
+  return next.difference(base).inDays;
+}

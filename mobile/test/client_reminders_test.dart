@@ -54,8 +54,10 @@ class _Stub extends AppDataNotifier {
 void main() {
   test('their own reminder decides when they are due, not the 21 days', () {
     FollowUp at(int visited, Map<String, ServiceReminder> r) => followUpFor(_client(visited, r), _today);
-    expect(at(2, {'b': _every(5, lastDaysAgo: 2)}), FollowUp.none);
-    expect(at(4, {'b': _every(5, lastDaysAgo: 4)}), FollowUp.dueSoon);
+    expect(at(1, {'b': _every(5, lastDaysAgo: 1)}), FollowUp.none);
+    expect(at(3, {'b': _every(5, lastDaysAgo: 3)}), FollowUp.dueSoon);
+    // The day before it's due.
+    expect(at(4, {'b': _every(5, lastDaysAgo: 4)}), FollowUp.overdue);
     expect(at(5, {'b': _every(5, lastDaysAgo: 5)}), FollowUp.overdue);
     // 40 days between colours: not chased at 21.
     expect(at(30, {'b': _every(40, lastDaysAgo: 30)}), FollowUp.none);
@@ -78,9 +80,9 @@ void main() {
     final all = {'b': _every(5, lastDaysAgo: 5), 'h': _every(20, lastDaysAgo: 5, name: 'Haircut')};
     final after = restartedBy(all, ['b', 'x', null], _today);
     expect(after.keys, ['b']);
-    expect(nextReminderDay({...all, ...after}, _today), '2026-12-28');
+    expect(nextReminderDay({...all, ...after}, _today), '2026-12-27');
     // The beard was skipped: the haircut is next.
-    expect(nextReminderDay({'b': _every(5, lastDaysAgo: 9), 'h': all['h']!}, _today), '2027-01-07');
+    expect(nextReminderDay({'b': _every(5, lastDaysAgo: 9), 'h': all['h']!}, _today), '2027-01-06');
     final back = putBackBy({...all, ...after}, ['b'], _today);
     expect(back['b']!.last, all['b']!.last);
     // A second bill the same day moves nothing, so it keeps the way back.
@@ -97,6 +99,16 @@ void main() {
     expect(read['b']!.dueOn, DateTime(2026, 12, 23));
     expect(read['new']!.dueOn, isNull);
     expect(parseServiceReminders(null), isEmpty);
+  });
+
+  test('says tomorrow the day before, and an every-day one waits for its day', () {
+    String label(int days, int ago) =>
+        dueReminderLabel(dueReminders(_client(ago, {'b': _every(days, lastDaysAgo: ago)}), _today), _today);
+    expect(label(5, 4), 'Beard due tomorrow');
+    expect(label(5, 5), 'Beard due today');
+    expect(label(5, 6), 'Beard due');
+    expect(dueReminders(_client(0, {'b': _every(1, lastDaysAgo: 0)}), _today), isEmpty);
+    expect(label(1, 1), 'Beard due today');
   });
 
   test('the WhatsApp text names what they are due for', () {

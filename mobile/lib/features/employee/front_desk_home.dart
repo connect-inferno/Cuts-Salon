@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/app_data.dart';
 import '../../data/attendance_labels.dart';
+import '../../data/birthday.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
 import '../../data/staff_leave.dart';
@@ -21,7 +22,6 @@ import '../../widgets/ds.dart';
 import '../../widgets/whatsapp_send.dart';
 import '../auth/auth_provider.dart';
 import '../closing/daily_closing_page.dart';
-import '../owner/widgets/owner_birthdays_page.dart' show OwnerBirthdaysPage;
 
 typedef DeskToday = ({
   Map<String, double> takenByMethod,
@@ -57,7 +57,7 @@ DeskToday deskToday(AppData s, String branchId, DateTime now) {
     owed: owed,
     owingClients: owing.length,
     birthdays: s.customers
-        .where((c) => c.branchId == branchId && OwnerBirthdaysPage.daysUntil(c, now) == 0)
+        .where((c) => c.branchId == branchId && daysUntilBirthday(c.birthday, now) == 0)
         .toList(),
   );
 }

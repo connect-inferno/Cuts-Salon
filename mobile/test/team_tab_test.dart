@@ -106,6 +106,6 @@ void main() {
     expect(attentionItems(base, DateTime.now()), isEmpty);
     final withHire = base.copyWith(employees: [...base.employees, _e('new', 'Asha', 'Stylist', payMissing: true)]);
     expect(attentionItems(withHire, DateTime.now()).single.title, 'Set salary and commission for Asha');
-    expect(bellCount(withHire), 1);
+    expect(bellCount(withHire, const {}), 1);
   });
 }

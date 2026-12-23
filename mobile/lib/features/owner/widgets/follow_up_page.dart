@@ -56,7 +56,7 @@ class FollowUpRow extends StatelessWidget {
     return DsListRow(
       leading: FlyingAvatar(tag, client.name),
       title: client.name,
-      subtitle: '${due.isNotEmpty ? dueReminderLabel(due) : '${daysSinceVisit(client.lastVisitAt!, now)} days'} · ${formatInr(client.totalSpent)}',
+      subtitle: '${due.isNotEmpty ? dueReminderLabel(due, now) : '${daysSinceVisit(client.lastVisitAt!, now)} days'} · ${formatInr(client.totalSpent)}',
       showChevron: false,
       onTap: () => pushAppRoute(
         context,
