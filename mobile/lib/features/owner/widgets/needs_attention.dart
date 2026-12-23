@@ -48,7 +48,7 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
           subtitle: 'Restock before they run out', tone: AppTheme.accentRed),
     if (overdue > 0)
       (kind: AttentionKind.dueForVisit, icon: PhosphorIconsRegular.clockCounterClockwise,
-          title: '$overdue client${s(overdue)} due back', subtitle: 'Call or message them', tone: AppTheme.primaryBlue),
+          title: '$overdue client${s(overdue)} due back', subtitle: 'Call or message them', tone: AppTheme.accentBlue),
   ];
 }
 

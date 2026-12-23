@@ -23,43 +23,43 @@ TextStyle _pjs({
 class AppTheme {
   /// Standard iOS spring curve used across dock, spatial drawer, and routing.
   static const Cubic iosSpring = Cubic(0.32, 0.72, 0.0, 1.0);
-  // Deep navy, professional: navy is the brand - buttons, the current tab,
-  // links, progress and selection - on near-white neutrals. Icon tiles and
-  // name circles carry a few soft colours (picked 2026-12-19: navy alone
-  // looked dull); amber / red (and a muted green for "paid") are only for
-  // status. Depth comes from a fine border plus a very soft shadow
-  // (cardShadow), never from gradients or coloured glows. The names are kept
-  // from the original indigo design (primaryBlue is now navy) so every screen
-  // picks the palette up from here.
-  static const Color primaryBlue = Color(0xFF1E3A5F);
-  static const Color primaryDark = Color(0xFF172E4C);
-  static const Color primaryDarker = Color(0xFF0F2440);
-  static const Color primaryLight = Color(0xFFEEF2F7);
-  static const Color primarySoft = Color(0xFFDCE4EF);
+  // One navy does the work - buttons, the current tab, links, selection,
+  // charts, the takings card, the side menu, pop-up title bars - on a pale
+  // blue page with white cards (picked 2026-12-23, after trying a brighter
+  // blue for the buttons). The life comes from the page, the icon tiles and
+  // the name circles, which carry a few soft colours; amber / red / green are
+  // only for status. Depth comes from a fine border plus a very soft shadow
+  // (cardShadow), never from gradients or coloured glows.
+  static const Color primaryBlue = primaryDarker;
+  static const Color primaryDark = Color(0xFF0C2344);
+  static const Color primaryDarker = Color(0xFF12305B);
+  static const Color primaryLight = Color(0xFFE6EFFC);
+  static const Color primarySoft = Color(0xFFCFDFF8);
 
-  // Neutrals: clean, near-white greys with only a breath of warmth - not
-  // the cold blue-slate of an office tool, and not beige (tried 2026-11-25,
-  // read as dated). Navy stays the one action colour.
-  static const Color slateDark = Color(0xFF18181B);
-  static const Color slateMedium = Color(0xFF3F3F46);
-  static const Color slateLight = Color(0xFF5F5F66);
-  static const Color textMuted = Color(0xFF63636A); // 5.1:1+ on white, the page grey and navy tint
-  static const Color borderSubtle = Color(0xFFE7E7E4);
-  static const Color borderStrong = Color(0xFFD4D4D0);
-  static const Color bgSurface = Color(0xFFFAFAFA);
-  // Light steps either side of the page: input and row fills, and
-  // pressed / sunken areas (once the cool #F8FAFC and #F1F5F9).
-  static const Color bgSubtle = Color(0xFFFAFAF9);
-  static const Color bgMuted = Color(0xFFEEEEEC);
+  /// The bars of a chart that aren't the picked one, and a picked chip's edge.
+  static const Color primaryMid = Color(0xFFA6C3EC);
+
+  // Neutrals, with a breath of the blue in them. Not beige (tried 2026-11-25,
+  // read as dated).
+  static const Color slateDark = Color(0xFF18212F);
+  static const Color slateMedium = Color(0xFF3A4557);
+  static const Color slateLight = Color(0xFF536074);
+  static const Color textMuted = Color(0xFF5A6679); // 5:1+ on white, the page and the blue tint
+  static const Color borderSubtle = Color(0xFFDFE5EE);
+  static const Color borderStrong = Color(0xFFC3CDDB);
+  static const Color bgSurface = Color(0xFFF2F5FA);
+  // Input and row fills, and pressed / sunken areas.
+  static const Color bgSubtle = Color(0xFFF7F9FC);
+  static const Color bgMuted = Color(0xFFEDF1F7);
   static const Color cardBg = Color(0xFFFFFFFF);
 
   // Status.
   static const Color accentGreen = Color(0xFF15803D);
-  static const Color accentGreenBg = Color(0xFFF0FDF4);
-  static const Color accentRed = Color(0xFFDC2626);
-  static const Color accentRedBg = Color(0xFFFEF2F2);
-  static const Color accentAmber = Color(0xFFD97706);
-  static const Color accentAmberBg = Color(0xFFFFFBEB);
+  static const Color accentGreenBg = Color(0xFFE8F8EE);
+  static const Color accentRed = Color(0xFFC81E1E);
+  static const Color accentRedBg = Color(0xFFFDEAEA);
+  static const Color accentAmber = Color(0xFFB45309);
+  static const Color accentAmberBg = Color(0xFFFFF3DE);
   static const Color accentGold = Color(0xFFF59E0B);
 
   // The two contact buttons, in the colours people already know.
@@ -72,19 +72,19 @@ class AppTheme {
   // people and time, orange spending, violet stock, rose birthdays. Only on
   // small tiles and name circles - buttons, links and tabs stay navy.
   static const Color tintTeal = Color(0xFF0F766E);
-  static const Color tintTealBg = Color(0xFFE0F5F1);
+  static const Color tintTealBg = Color(0xFFD6F3EE);
   static const Color accentBlue = Color(0xFF2456B8);
-  static const Color accentBlueBg = Color(0xFFE6EEFD);
+  static const Color accentBlueBg = Color(0xFFDFEAFE);
   static const Color accentViolet = Color(0xFF6D3FC0);
-  static const Color accentVioletBg = Color(0xFFF0EAFB);
+  static const Color accentVioletBg = Color(0xFFEADFFC);
   static const Color accentOrange = Color(0xFFA8480A);
-  static const Color accentOrangeBg = Color(0xFFFFF1E3);
+  static const Color accentOrangeBg = Color(0xFFFFE9D3);
   static const Color accentRose = Color(0xFFA8315B);
-  static const Color accentRoseBg = Color(0xFFFCE8EF);
+  static const Color accentRoseBg = Color(0xFFFCDFE9);
 
   // On the navy takings card.
-  static const Color onNavyMuted = Color(0xFFC9D5E5);
-  static const Color onNavyLine = Color(0xFF7FB2F0);
+  static const Color onNavyMuted = Color(0xFFC6D6EE);
+  static const Color onNavyLine = Color(0xFF8DBBF5);
   static const Color onNavyGood = Color(0xFF86EFAC);
   static const Color onNavyBad = Color(0xFFFCA5A5);
   static const Color onNavyDue = Color(0xFFFFC46B);

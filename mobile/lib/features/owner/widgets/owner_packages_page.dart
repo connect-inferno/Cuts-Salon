@@ -212,8 +212,8 @@ class OwnerPackagesPage extends ConsumerWidget {
     final usable = p.isUsableAt(now);
     final soon = usable && p.expiresAt.difference(now).inDays <= 30;
     final left = p.creditValue <= 0 ? 0.0 : (p.balance / p.creditValue).clamp(0.0, 1.0);
-    final warnColor = !usable ? AppTheme.accentRed : (soon ? const Color(0xFFB45309) : AppTheme.slateLight);
-    final barColor = !usable ? AppTheme.accentRed : (soon ? const Color(0xFFB45309) : AppTheme.primaryBlue);
+    final warnColor = !usable ? AppTheme.accentRed : (soon ? AppTheme.accentAmber : AppTheme.slateLight);
+    final barColor = !usable ? AppTheme.accentRed : (soon ? AppTheme.accentAmber : AppTheme.primaryBlue);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -245,7 +245,7 @@ class OwnerPackagesPage extends ConsumerWidget {
               builder: (_, t, _) => LinearProgressIndicator(
                 value: t,
                 minHeight: 6,
-                backgroundColor: const Color(0xFFF1F2F4),
+                backgroundColor: AppTheme.bgMuted,
                 color: barColor,
               ),
             ),

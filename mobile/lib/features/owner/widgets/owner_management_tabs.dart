@@ -465,7 +465,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                 Expanded(child: Text('Salon configuration saved successfully!')),
               ],
             ),
-            backgroundColor: const Color(0xFF16A34A),
+            backgroundColor: AppTheme.accentGreen,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),

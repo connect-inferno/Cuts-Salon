@@ -203,7 +203,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                         constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                        decoration: const BoxDecoration(color: Color(0xFFDC2626), shape: BoxShape.circle),
+                        decoration: const BoxDecoration(color: AppTheme.accentRed, shape: BoxShape.circle),
                         alignment: Alignment.center,
                         child: Text(
                           '$badge',
@@ -467,7 +467,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     final clients = dashboard.todayCustomersCount;
     final trend = _lastSevenDays(state);
     return DsCard(
-      color: AppTheme.primaryBlue,
+      color: AppTheme.primaryDarker,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,8 +859,8 @@ class OwnerDashboardTab extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
               bill.isFullyPaid
-                  ? _statusBadge('Paid', bg: const Color(0xFFECFDF5), fg: const Color(0xFF16794B))
-                  : _statusBadge('${_formatCurrency(bill.amountDue)} due', bg: const Color(0xFFFEF3C7), fg: const Color(0xFF92400E)),
+                  ? _statusBadge('Paid', bg: AppTheme.accentGreenBg, fg: AppTheme.accentGreen)
+                  : _statusBadge('${_formatCurrency(bill.amountDue)} due', bg: AppTheme.accentAmberBg, fg: AppTheme.accentAmber),
             ],
           ),
         ],
@@ -903,22 +903,22 @@ class OwnerDashboardTab extends ConsumerWidget {
                 final emp = staff[i];
                 final rec = todayFor(emp.id);
                 final pill = rec?.clockOut != null
-                    ? _statusBadge('Left ${_timeLabel(rec!.clockOut)}', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium)
+                    ? _statusBadge('Left ${_timeLabel(rec!.clockOut)}', bg: AppTheme.bgMuted, fg: AppTheme.slateMedium)
                     : switch (rec?.status) {
                         'PRESENT' => _statusBadge(
                             rec?.clockIn != null ? 'In since ${shortTime(rec!.clockIn)}' : 'Present',
-                            bg: const Color(0xFFECFDF5),
-                            fg: const Color(0xFF16794B),
+                            bg: AppTheme.accentGreenBg,
+                            fg: AppTheme.accentGreen,
                           ),
                         'LATE' => _statusBadge(
                             rec?.clockIn != null ? 'Late · ${shortTime(rec!.clockIn)}' : 'Late',
-                            bg: const Color(0xFFFEF3C7),
-                            fg: const Color(0xFF92400E),
+                            bg: AppTheme.accentAmberBg,
+                            fg: AppTheme.accentAmber,
                           ),
-                        'ABSENT' => _statusBadge('Absent', bg: const Color(0xFFFEE2E2), fg: const Color(0xFFB91C1C)),
+                        'ABSENT' => _statusBadge('Absent', bg: AppTheme.accentRedBg, fg: AppTheme.accentRed),
                         final s? when isOffStatus(s) =>
-                          _statusBadge(attendanceStatusLabel(s), bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
-                        _ => _statusBadge(holidayOn(state.settings, now) != null ? 'Holiday' : 'Not in yet', bg: const Color(0xFFF1F2F4), fg: AppTheme.slateMedium),
+                          _statusBadge(attendanceStatusLabel(s), bg: AppTheme.bgMuted, fg: AppTheme.slateMedium),
+                        _ => _statusBadge(holidayOn(state.settings, now) != null ? 'Holiday' : 'Not in yet', bg: AppTheme.bgMuted, fg: AppTheme.slateMedium),
                       };
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),

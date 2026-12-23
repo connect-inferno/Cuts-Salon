@@ -217,7 +217,7 @@ class OwnerShiftCard extends StatelessWidget {
                           ? AppTheme.slateDark
                           : AppTheme.primaryBlue,
                       foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFFC3D0E2),
+                      disabledBackgroundColor: AppTheme.primaryMid,
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

@@ -924,7 +924,6 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 }),
               ],
             )),
-            const SizedBox(height: 12),
             FrontDeskToday(
               state: state,
               branchId: profile.branchId,
@@ -2065,7 +2064,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
+                          color: AppTheme.accentGreenBg,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -2073,7 +2072,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF10B981),
+                            color: AppTheme.accentGreen,
                           ),
                         ),
                       ),
@@ -2237,7 +2236,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
+                              color: AppTheme.accentGreenBg,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -2245,7 +2244,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF10B981),
+                                color: AppTheme.accentGreen,
                               ),
                             ),
                           ),
@@ -2300,10 +2299,10 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: const BoxDecoration(
-                              color: Color(0xFFECFDF5),
+                              color: AppTheme.accentGreenBg,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(PhosphorIconsRegular.shoppingBag, size: 14, color: Color(0xFF10B981)),
+                            child: const Icon(PhosphorIconsRegular.shoppingBag, size: 14, color: AppTheme.accentGreen),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -2476,14 +2475,14 @@ class _EmployeeSalaryTab extends ConsumerWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: paid ? const Color(0xFFECFDF5) : AppTheme.bgMuted,
+            color: paid ? AppTheme.accentGreenBg : AppTheme.bgMuted,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
             child: Icon(
               paid ? PhosphorIconsRegular.checkCircle : PhosphorIconsRegular.hourglass,
               size: 18,
-              color: paid ? const Color(0xFF10B981) : AppTheme.slateLight,
+              color: paid ? AppTheme.accentGreen : AppTheme.slateLight,
             ),
           ),
         ),
@@ -2510,7 +2509,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
-                      color: paid ? const Color(0xFFECFDF5) : AppTheme.bgMuted,
+                      color: paid ? AppTheme.accentGreenBg : AppTheme.bgMuted,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -2518,7 +2517,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: paid ? const Color(0xFF10B981) : AppTheme.slateLight,
+                        color: paid ? AppTheme.accentGreen : AppTheme.slateLight,
                       ),
                     ),
                   ),
@@ -2665,7 +2664,7 @@ class _AllPayoutsView extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: paid ? const Color(0xFF10B981) : AppTheme.textMuted,
+                color: paid ? AppTheme.accentGreen : AppTheme.textMuted,
               ),
             ),
           ],

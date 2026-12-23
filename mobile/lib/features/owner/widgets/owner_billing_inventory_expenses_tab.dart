@@ -759,17 +759,21 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   ) {
     // Two cards side by side, as the design draws them.
     return Builder(builder: (cards) {
-      late final Future<void> Function() pickClient, pickStaff;
+      late final Future<void> Function(BuildContext card) pickClient, pickStaff;
+      late BuildContext clientCard, staffCard;
+      // Each list opens under its own card. Cards too narrow for one (a phone,
+      // the laptop's bill column) let it span the pair.
+      BuildContext under(BuildContext card) => card.size!.width < 280 ? cards : card;
       // With one list open, a click on the other card opens that one.
       void switchTo(Offset at, {required bool fromClient}) {
         final box = cards.findRenderObject() as RenderBox;
         final local = box.globalToLocal(at);
         if (!box.size.contains(local)) return;
         final onClient = local.dx < box.size.width / 2;
-        if (onClient != fromClient) (onClient ? pickClient : pickStaff)();
+        if (onClient != fromClient) onClient ? pickClient(clientCard) : pickStaff(staffCard);
       }
 
-      pickClient = () async {
+      pickClient = (card) async {
         final byId = {for (final c in state.customers) c.id: c};
         final dueByCustomer = <String, double>{};
         for (final b in state.unpaidBills) {
@@ -796,11 +800,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
         final customer = await showSearchablePicker<Customer>(
           context: context,
-          anchor: cards,
+          anchor: under(card),
           onTapOutside: (at) => switchTo(at, fromClient: true),
           title: 'Choose client',
           items: sortedClients,
           recentItems: recentClients,
+          recentNoteOf: (c) => (dueByCustomer[c.id] ?? 0) > 0 ? '${formatInr(dueByCustomer[c.id]!)} due' : null,
           labelOf: (c) => c.name,
           subtitleOf: (c) => c.phone,
           createLabel: '+ New client',
@@ -815,19 +820,19 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               badge = Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
+                  color: AppTheme.accentAmberBg,
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
                   '${formatInr(dues)} due',
-                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.accentAmber),
                 ),
               );
             } else if (vip) {
               badge = Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F2F4),
+                  color: AppTheme.bgMuted,
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: const Text(
@@ -879,10 +884,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           });
         }
       };
-      pickStaff = () async {
+      pickStaff = (card) async {
         final employee = await showSearchablePicker<EmployeeProfile>(
           context: context,
-          anchor: cards,
+          anchor: under(card),
           onTapOutside: (at) => switchTo(at, fromClient: false),
           title: 'Who did the service?',
           items: billableStaff,
@@ -898,26 +903,26 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: _whoCell(
+              child: Builder(builder: (card) { clientCard = card; return _whoCell(
                 label: 'Client',
                 vip: selectedCustomer != null && isVipClient(selectedCustomer, state.settings),
                 value: selectedCustomer?.name ?? 'Choose a client',
                 detail: selectedCustomer?.phone ?? 'Search, or add someone new',
                 missing: selectedCustomer == null,
-                onTap: pickClient,
-              ),
+                onTap: () => pickClient(card),
+              ); }),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _whoCell(
+              child: Builder(builder: (card) { staffCard = card; return _whoCell(
                 label: 'Done by',
                 value: selectedEmployee?.name ?? 'Choose who did it',
                 detail: selectedEmployee != null
                     ? (selectedEmployee.roleTitle.isNotEmpty ? selectedEmployee.roleTitle : 'Stylist')
                     : 'Tap to assign team member',
                 missing: selectedEmployee == null,
-                onTap: pickStaff,
-              ),
+                onTap: () => pickStaff(card),
+              ); }),
             ),
           ],
         ),
@@ -1078,7 +1083,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 // Full name alone; first names once shared, so two fit.
                 'by ${people.take(people.length > 2 ? 1 : 2).map((e) => state.employeeById(e)?.name ?? 'Stylist').map((n) => people.length > 1 ? n.split(' ').first : n).join(' & ')}'
                     '${people.length > 2 ? ' + ${people.length - 1} more' : ''}',
-                lit ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
+                lit ? AppTheme.primaryLight : AppTheme.bgMuted,
                 lit ? AppTheme.primaryBlue : AppTheme.slateMedium,
                 PhosphorIconsBold.caretDown,
                 () {
@@ -1134,7 +1139,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(9, 3, 7, 3),
           decoration: BoxDecoration(
-            color: changed ? AppTheme.primaryLight : const Color(0xFFF1F2F4),
+            color: changed ? AppTheme.primaryLight : AppTheme.bgMuted,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -1665,7 +1670,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: const Color(0xFFF1F2F4),
+                fillColor: AppTheme.bgMuted,
                 hintText: '0',
                 hintStyle: const TextStyle(color: AppTheme.slateDark, fontWeight: FontWeight.w600),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -1811,7 +1816,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     return Container(
       height: height,
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           for (final (label, selected, onTap) in options)
@@ -2212,7 +2217,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     color: overTyped
                         ? AppTheme.accentRed
                         : due > 0.009
-                            ? const Color(0xFFB45309)
+                            ? AppTheme.accentAmber
                             : AppTheme.accentGreen,
                   ),
                 ),
@@ -3198,7 +3203,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Material(
-                      color: const Color(0xFFF1F2F4),
+                      color: AppTheme.bgMuted,
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -3574,14 +3579,14 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     final out = prod.stockCount <= 0;
     final low = !out && prod.isLowStock;
     final badgeBg = out
-        ? const Color(0xFFFEE2E2)
+        ? AppTheme.accentRedBg
         : low
-            ? const Color(0xFFFEF3C7)
-            : const Color(0xFFF1F2F4);
+            ? AppTheme.accentAmberBg
+            : AppTheme.bgMuted;
     final badgeFg = out
-        ? const Color(0xFFB91C1C)
+        ? AppTheme.accentRed
         : low
-            ? const Color(0xFF92400E)
+            ? AppTheme.accentAmber
             : AppTheme.slateMedium;
     final badgeLabel = out
         ? 'Out of stock'
@@ -3667,12 +3672,19 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
     final outCount = all.where((p) => p.stockCount <= 0).length;
     // Out of stock counts as low too, like the bell and the menu's badge.
     final lowCount = all.where((p) => p.isLowStock).length;
+    // The badge counts every branch, but this page shows one: point to the rest.
+    final lowElsewhere = [
+      if (branch != null)
+        for (final b in state.branches)
+          if (b.id != branch.id)
+            (branch: b, count: state.inventory.where((p) => lowAt(p, b.id)).length),
+    ].where((e) => e.count > 0);
+    if (_stockFilter == 'low' && lowCount == 0 || _stockFilter == 'out' && outCount == 0) _stockFilter = 'all';
     final shown = forgivingSearch(all.where((p) {
       if (_stockFilter == 'low' && !p.isLowStock) return false;
       if (_stockFilter == 'out' && p.stockCount > 0) return false;
       return true;
     }), query, (p) => [p.name, p.sku, p.category]);
-    if (_stockFilter == 'low' && lowCount == 0 || _stockFilter == 'out' && outCount == 0) _stockFilter = 'all';
 
     Widget chip(String label, String value) {
       final selected = _stockFilter == value;
@@ -3684,14 +3696,14 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           selected: selected,
           onSelected: (_) => setState(() => _stockFilter = value),
           showCheckmark: false,
-          selectedColor: const Color(0xFFEDEFF2),
+          selectedColor: AppTheme.primaryLight,
           backgroundColor: Colors.white,
           shape: const StadiumBorder(),
-          side: BorderSide(color: selected ? const Color(0xFFE2E8F0) : AppTheme.borderSubtle),
+          side: BorderSide(color: selected ? AppTheme.primaryMid : AppTheme.borderSubtle),
           labelStyle: TextStyle(
             fontSize: 13,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? AppTheme.slateDark : AppTheme.slateMedium,
+            color: selected ? AppTheme.primaryBlue : AppTheme.slateMedium,
           ),
         ),
       );
@@ -3762,15 +3774,31 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  if (lowCount > 0 || outCount > 0)
+                  if (lowCount > 0 || outCount > 0 || lowElsewhere.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Wrap(
                         runSpacing: 8,
                         children: [
-                          chip('All', 'all'),
+                          if (lowCount > 0 || outCount > 0) chip('All', 'all'),
                           if (lowCount > 0) chip('Running low', 'low'),
                           if (outCount > 0) chip('Out of stock', 'out'),
+                          for (final e in lowElsewhere)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                key: Key('lowAt_${e.branch.id}'),
+                                label: Text('${e.count} low at ${e.branch.name}'),
+                                onPressed: () {
+                                  _stockFilter = 'low';
+                                  widget.branch!.value = e.branch.id;
+                                },
+                                backgroundColor: AppTheme.accentAmberBg,
+                                shape: const StadiumBorder(),
+                                side: BorderSide.none,
+                                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentAmber),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -4324,7 +4352,7 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     }
     final total = sums.values.fold<double>(0, (t, v) => t + v);
     final parts = sums.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    const shades = [AppTheme.primaryBlue, AppTheme.slateLight, AppTheme.borderStrong, AppTheme.primaryLight];
+    const shades = [AppTheme.primaryBlue, AppTheme.tintTeal, AppTheme.accentOrange, AppTheme.primaryMid];
     Color shade(int i) => shades[i.clamp(0, shades.length - 1)];
     return DsCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),

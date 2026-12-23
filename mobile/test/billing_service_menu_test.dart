@@ -314,6 +314,19 @@ void main() {
       expect(search, findsNothing);
     });
 
+    testWidgets('each list opens under its own card, not at the left', (tester) async {
+      await _pump(tester, _data(), size: const Size(760, 700));
+      await tester.tap(find.text('Done by'));
+      await tester.pumpAndSettle();
+      final title = tester.getTopLeft(find.text('Who did the service?'));
+      expect(title.dx, greaterThan(380)); // the right half
+      expect(title.dy, greaterThan(tester.getBottomLeft(find.text('Done by')).dy));
+      await tester.tapAt(tester.getCenter(find.text('Client')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(tester.getTopRight(find.byType(TextField).last).dx, lessThan(380));
+    });
+
     testWidgets('on a laptop products open beside the bill, up to the stock', (tester) async {
       final gel = InventoryItem(id: 'p', sku: 's', name: 'Hair Gel', category: 'Styling',
           price: 250, costPrice: 100, stockCount: 2, minAlertThreshold: 1);

@@ -84,9 +84,9 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
 
   Widget _card(PaymentRequest r) {
     final (label, fg, bg) = switch (r.status) {
-      'APPROVED' => ('Approved', const Color(0xFF10B981), const Color(0xFFECFDF5)),
-      'REJECTED' => ('Refused', const Color(0xFFDC2626), const Color(0xFFFEF2F2)),
-      _ => ('Waiting', const Color(0xFFD97706), const Color(0xFFFFFBEB)),
+      'APPROVED' => ('Approved', AppTheme.accentGreen, AppTheme.accentGreenBg),
+      'REJECTED' => ('Refused', AppTheme.accentRed, const Color(0xFFFEF2F2)),
+      _ => ('Waiting', AppTheme.accentAmber, const Color(0xFFFFFBEB)),
     };
     final when = r.createdAt;
 

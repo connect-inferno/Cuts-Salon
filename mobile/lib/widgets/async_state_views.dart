@@ -47,7 +47,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
     Widget block(double w, double h) => Container(
           width: w,
           height: h,
-          decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: AppTheme.borderSubtle, borderRadius: BorderRadius.circular(8)),
         );
     Widget card(List<Widget> lines) => Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -94,7 +94,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
                         Container(
                           width: 36,
                           height: 36,
-                          decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle),
+                          decoration: const BoxDecoration(color: AppTheme.borderSubtle, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -119,7 +119,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
   Widget _circle(double size) => Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle),
+        decoration: const BoxDecoration(color: AppTheme.borderSubtle, shape: BoxShape.circle),
       );
 
   Widget _person(Widget Function(double, double) block, {bool top = true}) => Container(
@@ -219,7 +219,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
             Container(
               width: 36,
               height: 36,
-              decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle),
+              decoration: const BoxDecoration(color: AppTheme.borderSubtle, shape: BoxShape.circle),
             ),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(120, 12), const SizedBox(height: 6), block(70, 10)])),
@@ -230,7 +230,7 @@ class _AppLoadingViewState extends State<AppLoadingView> with SingleTickerProvid
       // Greeting + date, then the branch chip.
       Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [block(210, 26), const SizedBox(height: 8), block(150, 12)])),
-        Container(width: 40, height: 40, decoration: const BoxDecoration(color: AppTheme.bgMuted, shape: BoxShape.circle)),
+        Container(width: 40, height: 40, decoration: const BoxDecoration(color: AppTheme.borderSubtle, shape: BoxShape.circle)),
       ]),
       const SizedBox(height: 14),
       Align(alignment: Alignment.centerLeft, child: block(130, 30)),

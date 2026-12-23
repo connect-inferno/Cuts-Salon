@@ -274,7 +274,7 @@ class ClosingFigures extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DsCard(
-          color: AppTheme.primaryBlue,
+          color: AppTheme.primaryDarker,
           padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

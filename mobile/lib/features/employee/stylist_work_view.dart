@@ -218,7 +218,7 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
         decoration: BoxDecoration(
           color: selected ? AppTheme.primaryLight : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? const Color(0xFFC3D0E2) : AppTheme.borderSubtle),
+          border: Border.all(color: selected ? AppTheme.primaryMid : AppTheme.borderSubtle),
         ),
         child: Text(
           _periodLabels[i],

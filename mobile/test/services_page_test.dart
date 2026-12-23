@@ -31,8 +31,8 @@ InventoryItem _item(String id, String name, int stock) => InventoryItem(
       minAlertThreshold: 5,
     );
 
-AppData _data({List<SalonService>? services, List<InventoryItem> inventory = const []}) => AppData(
-      branches: const [],
+AppData _data({List<SalonService>? services, List<InventoryItem> inventory = const [], List<Branch> branches = const []}) => AppData(
+      branches: branches,
       employees: const [],
       customers: const [],
       categories: const [],
@@ -59,14 +59,15 @@ class _Stub extends AppDataNotifier {
   Future<AppData> build() async => _data;
 }
 
-Future<void> _pump(WidgetTester tester, AppData data, {Size size = const Size(390, 844), bool products = false}) async {
+Future<void> _pump(WidgetTester tester, AppData data,
+    {Size size = const Size(390, 844), bool products = false, ValueNotifier<String?>? branch, bool lowFirst = false}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [appDataProvider.overrideWith(() => _Stub(data))],
-      child: MaterialApp(home: Scaffold(body: OwnerInventoryTab(products: products))),
+      child: MaterialApp(home: Scaffold(body: OwnerInventoryTab(products: products, branch: branch, lowFirst: lowFirst))),
     ),
   );
   await tester.pumpAndSettle();
@@ -152,6 +153,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Serum'), findsOneWidget);
     expect(find.text('Wax'), findsNothing);
+  });
+
+  testWidgets('low stock at another branch is one tap away', (tester) async {
+    InventoryItem item(String id, String name, String at, int stock) => InventoryItem(
+        id: id, sku: id, name: name, category: 'Styling', price: 250, costPrice: 100,
+        stockCount: stock, minAlertThreshold: 5, branchIds: [at], branchStock: {at: stock});
+    final branch = ValueNotifier<String?>('a');
+    await _pump(
+      tester,
+      _data(
+        branches: [
+          for (final (id, name) in [('a', 'Main'), ('b', 'Baner'), ('c', 'Wakad')])
+            Branch(id: id, name: name, active: true, employeeCount: 0, customerCount: 0, monthlyRevenue: 0),
+        ],
+        inventory: [item('1', 'Gel', 'a', 2), item('2', 'Serum', 'b', 1), item('3', 'Wax', 'c', 50)],
+      ),
+      size: const Size(320, 640),
+      products: true,
+      branch: branch,
+      lowFirst: true,
+    );
+    expect(find.textContaining('low at Wakad'), findsNothing);
+    await tester.tap(find.text('1 low at Baner'));
+    await tester.pumpAndSettle();
+    expect(branch.value, 'b');
+    expect(find.byKey(const Key('productsFilter_low')), findsOneWidget);
+    expect(find.text('1 low at Main'), findsOneWidget);
+
+    // Nothing low here: its products show, not "No product matches".
+    branch.value = 'c';
+    await tester.pumpAndSettle();
+    expect(find.text('Wax'), findsWidgets);
+    expect(find.text('No product matches.'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('no products yet says how to add one', (tester) async {

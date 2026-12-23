@@ -325,7 +325,7 @@ List<ReportAdvice> monthAdvice(AdviceInput x) {
     }
     if (byDay[hi] >= 4 && byDay[lo] <= byDay[hi] / 3) {
       out.add(ReportAdvice(AdviceTone.fix, '${kWeekdayNames[lo]} is the quiet day',
-          '${byDay[lo].round()} bills against ${byDay[hi].round()} on ${kWeekdayNames[hi]}s. A ${kWeekdayNames[lo]} offer could fill empty chairs.',
+          '${byDay[lo].round()} bill${byDay[lo].round() == 1 ? '' : 's'} against ${byDay[hi].round()} on ${kWeekdayNames[hi]}s. A ${kWeekdayNames[lo]} offer could fill empty chairs.',
           AdviceTarget.money));
     }
   }

@@ -161,7 +161,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                     Container(
                       height: 42,
                       padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
                       child: Row(
                         children: [
                           Expanded(child: _genderOption('FEMALE', 'Female')),
@@ -248,7 +248,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                 height: double.infinity,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF4F4F5),
+                  color: AppTheme.bgMuted,
                   border: Border(right: BorderSide(color: AppTheme.borderSubtle)),
                 ),
                 child: const Text('+91', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
@@ -318,7 +318,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       key: const Key('privacyNotice'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F6),
+        color: AppTheme.bgMuted,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppTheme.borderSubtle),
       ),

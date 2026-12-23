@@ -92,6 +92,17 @@ AppData _data({required bool empty, List<Customer>? customers}) => AppData(
               stockCount: 3,
               minAlertThreshold: 2,
             ),
+            InventoryItem(
+              id: 'p2',
+              sku: 'p2',
+              name: 'Serum',
+              category: 'Hair',
+              price: 400,
+              costPrice: 200,
+              stockCount: 21,
+              minAlertThreshold: 2,
+              branchStock: {'b1': 20, 'b2': 1},
+            ),
           ],
   bills: const [],
   salesTargets: const [],
@@ -342,6 +353,13 @@ void main() {
     expect(find.text('₹56,000'), findsWidgets);
     // How clients paid follows the month, not the last 30 days.
     expect(find.text('₹4,321'), findsOneWidget);
+  });
+
+  testWidgets('a product low at one branch is listed though the total is fine', (tester) async {
+    await _pump(tester, 1180);
+    await _open(tester, ReportSection.services, wide: true);
+    expect(find.text('Vijay Nagar · Reorder at 2'), findsOneWidget);
+    expect(find.text('1 left'), findsOneWidget);
   });
 
   // It used to stop at 15 under a "See all 40".

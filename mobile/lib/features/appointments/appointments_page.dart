@@ -618,10 +618,10 @@ class AppointmentRow extends ConsumerWidget {
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(99)),
+                decoration: BoxDecoration(color: AppTheme.accentAmberBg, borderRadius: BorderRadius.circular(99)),
                 child: const Text(
                   'Late',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppTheme.accentAmber),
                 ),
               ),
             ] else if (inCard && !(contact && box.maxWidth < 340)) ...[

@@ -142,7 +142,7 @@ class OwnerProfileView extends ConsumerWidget {
               child: const Text(
                 'No staff record is linked to this login, so only the details '
                 'from the sign-in session are shown here.',
-                style: TextStyle(fontSize: 12, height: 1.4, color: Color(0xFF92400E)),
+                style: TextStyle(fontSize: 12, height: 1.4, color: AppTheme.accentAmber),
               ),
             ),
           if (me == null) const SizedBox(height: 14),
