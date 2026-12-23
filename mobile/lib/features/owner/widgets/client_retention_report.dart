@@ -56,7 +56,7 @@ class RecencyBandInfo {
             'Three weeks or more since they came in, or due by their own reminder. A friendly reminder usually brings them back.',
             // Navy, not green: a client who hasn't been back isn't good news,
             // and the client list uses the same scale.
-            AppTheme.primaryBlue, AppTheme.primaryLight),
+            AppTheme.accentBlue, AppTheme.accentBlueBg),
         RecencyBand.yellow => const RecencyBandInfo(
             'Slipping away', '45-59 days',
             'Six weeks or more. Ask when they would like to come in next.',

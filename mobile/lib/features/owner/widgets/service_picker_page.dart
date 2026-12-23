@@ -686,14 +686,14 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final low = !out && item.isLowStock;
 
     final badgeBg = out
-        ? const Color(0xFFFEE2E2)
+        ? AppTheme.accentRedBg
         : low
-            ? const Color(0xFFFEF3C7)
-            : const Color(0xFFF1F2F4);
+            ? AppTheme.accentAmberBg
+            : AppTheme.bgMuted;
     final badgeFg = out
-        ? const Color(0xFFB91C1C)
+        ? AppTheme.accentRed
         : low
-            ? const Color(0xFF92400E)
+            ? AppTheme.accentAmber
             : AppTheme.slateMedium;
     final badgeLabel = out
         ? 'Out of stock'
@@ -732,7 +732,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     return Container(
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F2F4),
+                color: AppTheme.bgMuted,
                 borderRadius: BorderRadius.circular(99),
               ),
               child: Row(

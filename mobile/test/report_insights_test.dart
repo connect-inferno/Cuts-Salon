@@ -168,6 +168,8 @@ void main() {
         cur: _month(slots: {'6_11': 40, '7_12': 30, '1_11': 20, '2_11': 4, '3_11': 15, '4_11': 15, '5_11': 20}),
       ));
       expect(advice.map((a) => a.title), contains('Tuesday is the quiet day'));
+      final one = monthAdvice(input(cur: _month(slots: {'6_11': 40, '7_12': 30, '1_11': 20, '2_11': 1, '3_11': 15, '4_11': 15, '5_11': 20})));
+      expect(one.map((a) => a.detail).join(), contains('1 bill against 40'));
     });
 
     test('a big gap between staff is pointed out by name', () {

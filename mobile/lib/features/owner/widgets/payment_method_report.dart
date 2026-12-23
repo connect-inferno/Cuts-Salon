@@ -112,9 +112,9 @@ class PaymentMethodReport extends StatelessWidget {
     required this.formatCurrency,
   });
 
-  static const _cashColor = AppTheme.accentGreen;
-  static const _upiColor = Color(0xFF3E5F8A);
-  static const _cardColor = Color(0xFF3E5F8A);
+  static const _cashColor = AppTheme.tintTeal;
+  static const _upiColor = AppTheme.primaryBlue;
+  static const _cardColor = AppTheme.accentViolet;
   static const _laterColor = AppTheme.accentAmber;
 
   @override
@@ -260,7 +260,7 @@ class PaymentMethodReport extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF92400E),
+                        color: AppTheme.accentAmber,
                         height: 1.3,
                       ),
                     ),

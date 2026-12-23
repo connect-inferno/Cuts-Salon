@@ -71,7 +71,7 @@ class _ChoiceRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconBg = option.iconBackground ??
-        (isSelected ? AppTheme.primaryBlue.withValues(alpha: 0.12) : const Color(0xFFF3F4F6));
+        (isSelected ? AppTheme.primaryBlue.withValues(alpha: 0.12) : AppTheme.bgMuted);
     final iconFg = option.iconColor ?? (isSelected ? AppTheme.primaryBlue : AppTheme.slateMedium);
 
     return Material(

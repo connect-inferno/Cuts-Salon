@@ -126,7 +126,8 @@ header has a button for each that shows it full screen for a client.
 
 - Images live in the **shared** `salon-saas-87b6a` Storage at
   `salonQr/{salonId}/{payment|review}.jpg`, shrunk on the phone first
-  (`lib/data/qr_image.dart`: max 800px JPEG, under 250 KB). Their URLs are
+  (`lib/data/qr_image.dart`: cut down to the QR itself when `findQr` finds
+  one, else kept whole; max 800px JPEG, under 250 KB). Their URLs are
   saved in that salon's own `settings/main` (`paymentQrUrl`,
   `reviewQrUrl`).
 - **Uploads only go through the `uploadSalonQr` function**
@@ -295,6 +296,14 @@ fills in ~10 days, so anything summed from them under-reports.
   `AppData`, so billing, the menu and stock alerts never offer them, while
   every bill line keeps its own copy of name and price. Name/SKU uniqueness
   checks ignore archived entries so a removed name can be reused.
+- **The menu is kept on the device** (`SalonFirestore.loadMenu`): opening the
+  app reads services and categories from the cache (2 count reads, not ~190)
+  only if this device read them in full today, `settings/main.menuChangedAt`
+  hasn't moved and the counts match the server. Pull to refresh always reads
+  fresh. **Every write to `services` / `serviceCategories` must go through
+  `_menuBatch()`**, which moves that stamp. A price edited in the Console
+  shows the next day, or after a pull to refresh. Never cache staff, branches
+  or products this way (it once showed a roster two people short).
 - **The service menu has two sides and categories.** A service may carry
   `audience` (`GENTS` / `LADIES`; absent = both, which is what older services
   read as). Categories are each salon's own - whatever its services
@@ -394,7 +403,9 @@ fills in ~10 days, so anything summed from them under-reports.
   app (`SalonFirestore.splitLegacyStock`) and shown there by every reader
   until then. Rules: a receptionist's bill may lower only her branch's
   shelf, by exactly what it lowers the total (the old total-only allow
-  stays for tills on the previous app). Needs `scripts/deploy-salons.sh
+  stays for tills on the previous app). "Running low" is judged per shelf
+  (`lowAt`), never on the total; the Products page links to other branches'
+  low stock ("1 low at Baner"). Needs `scripts/deploy-salons.sh
   rules` before merging (additive).
 - **Products page** (Menu > Products, `OwnerInventoryTab(products: true)`,
   the drawer item carries the low-stock count; Home's low-stock row opens
@@ -585,22 +596,22 @@ fills in ~10 days, so anything summed from them under-reports.
 - **The menu stays open behind a page opened from it**, so back returns to
   it. Switching tabs closes it (`_switchToTab`).
 
-- **Look:** calm premium salon: deep navy brand on clean near-white
-  neutral greys (`bgSurface`, `bgSubtle` / `bgMuted` either side, near-black
-  text - the `slate*` names are kept, the values are neutral; a beige/ivory
-  palette was tried and rejected as dated). Use
-  the tokens, not raw hex: a raw cool grey (#F8FAFC, #64748B...) reads as
-  out of place now. Colour is flat and
-  sparing: navy for buttons, links, the current tab and Home's takings card
-  (`DsCard(color:)` with the `onNavy*` tokens); soft colours only on small
-  icon tiles and name circles (picked 2026-12-19, navy alone looked dull):
+- **Look:** lively but clean (picked 2026-12-23 from a pharmacy app the owner
+  liked). One navy (`primaryBlue`, the same colour as `primaryDarker`) does
+  the work: buttons, links, the current tab, a picked chip, charts, and the big
+  solid blocks - Home's takings card (the same card on every size), the closing
+  card, the side menu, pop-up title bars - with the `onNavy*` tokens on it. A
+  brighter blue for the buttons was tried and dropped the same day.
+  The page is pale blue (`bgSurface`), cards white; a chart's other bars are
+  `primaryMid`. The `slate*` names are kept. Beige/ivory was tried and
+  rejected as dated. Use the tokens, not raw hex. Colour is flat: soft colours
+  only on small icon tiles and name circles:
   teal money, blue people/time, orange spending, violet stock, rose
   birthdays. Name circles are always `DsAvatar`, never built by hand. No
   gradients, no coloured glows, no rainbow icon tiles - those read as
   AI-generated and were removed on purpose. Amber / red (and muted green
   for "Paid") are for status only. All tokens live in `lib/theme.dart`
-  (`AppTheme`; `primaryBlue` is the navy - names kept from the old indigo
-  design). Cards use `AppTheme.cardShadow` + a `borderSubtle` hairline,
+  (`AppTheme`). Cards use `AppTheme.cardShadow` + a `borderSubtle` hairline,
   16 radius.
 - **Building blocks** in `lib/widgets/ds.dart`: `DsCard`, `DsSectionLabel`,
   `DsSectionTitle`, `DsStatTile`/`DsStat`, `DsListRow`, `DsAvatar`,
@@ -669,12 +680,12 @@ fills in ~10 days, so anything summed from them under-reports.
 - **No fake buttons:** Call / WhatsApp use real links via
   `widgets/open_link.dart` (web implementation; stub elsewhere). Never ship
   a button that only shows a "Calling..." snackbar.
-- **Client follow-up (Reports > Clients):** navy "Due back" =
+- **Client follow-up (Reports > Clients):** blue "Due back" =
   last visit 21-44 days ago, amber "Slipping away" = 45-59, red "At risk"
   = 60+ (`recencyBandFor` in `client_retention_report.dart`), each with
   Call and a ready-written WhatsApp message. The client list's 21-day
   marker (matches the automatic WhatsApp reminder) uses the same scale
-  (`_followUpColors`): grey = due soon, navy from 21 days, amber 45+,
+  (`_followUpColors`): grey = due soon, blue from 21 days, amber 45+,
   red 60+ - so one client never reads red in one place and green in
   another. Staff with no attendance record today are "Not in yet" (grey),
   never "Absent", on every layout. In Reports this is counts plus "Call these
@@ -713,7 +724,9 @@ fills in ~10 days, so anything summed from them under-reports.
   `showSearchablePicker` with `anchor:` (the tapped widget's context, from a
   `Builder`). Only a long list you search stays a pop-up on a phone, for the
   keyboard's sake. `onTapOutside` lets one click go from one open list to the
-  next (Client / Done by). Branches: `BranchFilter`, or `pickBranch` for a
+  next (Client / Done by); each hangs off its own card, or the pair where a
+  card is under 280px. `recentItems` show as tiles, like the staff grid, with
+  dues on them (`recentNoteOf`). Branches: `BranchFilter`, or `pickBranch` for a
   page's own button. New Bill's Discount is pinned above payment on a big
   screen, so a long bill never scrolls it away.
 - **Fill a big screen with facts, not stretched cards:** put cards in
@@ -841,6 +854,8 @@ expenses with her `branchId`. The app that uses both can merge any time after.
 
 ## Daily closing
 
+- The front desk's Home shows no money taken (asked 2026-12-23): it is on
+  this page only. Dues stay on her Home.
 - Menu > Daily closing for owner and front desk
   (`features/closing/daily_closing_page.dart`; figures from the pure
   `dayClosing` in `lib/data/day_closing.dart`). Money that changed hands that
@@ -903,6 +918,8 @@ expenses with her `branchId`. The app that uses both can merge any time after.
 - New Bill lines can each carry their own stylist (`_lineStaff`, shown once
   a bill has 2+ lines); bill items already stored a per-line employeeId,
   so commission follows the line.
+- Status colours come from `bookingStatus`: blue booked, amber late, green
+  done, red cancelled (the pill, and the time in the day's list).
 - On a phone the calendar shows one week (tap the month's name for all of it)
   so the day's bookings are in view; Book sits beside the day's title, never
   floating over the bookings' Call and WhatsApp.

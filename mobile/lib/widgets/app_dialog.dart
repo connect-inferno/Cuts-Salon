@@ -135,7 +135,7 @@ class AppDialog extends StatelessWidget {
         );
     return base.copyWith(
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
-        fillColor: const Color(0xFFF4F4F3),
+        fillColor: AppTheme.bgMuted,
         floatingLabelBehavior: FloatingLabelBehavior.always,
         // Flutter draws a raised label at three quarters of its size: 12.
         floatingLabelStyle: (base.inputDecorationTheme.labelStyle ?? const TextStyle())

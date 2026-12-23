@@ -308,7 +308,7 @@ class WhatsAppOptInTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       dense: true,
       controlAffinity: ListTileControlAffinity.leading,
-      activeColor: const Color(0xFF16A34A),
+      activeColor: AppTheme.accentGreen,
       title: const Text(
         'OK to send WhatsApp messages',
         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark),

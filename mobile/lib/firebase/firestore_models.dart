@@ -1137,6 +1137,8 @@ class FSSettings {
   final double vipSpendFrom;
   /// Days the salon is closed (staff_leave.dart).
   final List<SalonHoliday> holidays;
+  /// When a service or category last changed (SalonFirestore.loadMenu).
+  final DateTime? menuChangedAt;
 
   FSSettings({
     required this.salonName,
@@ -1159,6 +1161,7 @@ class FSSettings {
     this.offers = const [],
     this.vipSpendFrom = 0,
     this.holidays = const [],
+    this.menuChangedAt,
   });
 
   factory FSSettings.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -1200,6 +1203,7 @@ class FSSettings {
         for (final h in d['holidays'] as List? ?? const [])
           SalonHoliday.fromMap(Map<String, dynamic>.from(h as Map)),
       ],
+      menuChangedAt: (d['menuChangedAt'] as Timestamp?)?.toDate(),
     );
   }
 

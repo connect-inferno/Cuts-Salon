@@ -1,4 +1,4 @@
-/// The front desk's Home: what her branch took today, who owes, whose
+/// The front desk's Home: who has dues, whose
 /// birthday it is and which stylists are in. All from data sign-in already
 /// loaded, except who's in (one attendance get per stylist, by id - the
 /// rules let her fetch her branch's records but never list attendance).
@@ -21,39 +21,23 @@ import '../../theme.dart';
 import '../../widgets/ds.dart';
 import '../../widgets/whatsapp_send.dart';
 import '../auth/auth_provider.dart';
-import '../closing/daily_closing_page.dart';
 
 typedef DeskToday = ({
-  Map<String, double> takenByMethod,
   double owed,
   int owingClients,
   List<Customer> birthdays,
 });
 
-bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-
-/// Today at [branchId]: money taken on today's bills by method (package
-/// credit left out - no money changed hands), what the branch's clients still
-/// owe, and its clients with a birthday today.
-/// Old dues cleared today aren't in it: Daily closing is where all of the
-/// day's money is counted.
+/// Today at [branchId]: what the branch's clients still owe, and its clients
+/// with a birthday today. The day's money is on Daily closing, not here.
 DeskToday deskToday(AppData s, String branchId, DateTime now) {
-  final taken = <String, double>{};
   var owed = 0.0;
   final owing = <String>{};
-  for (final b in s.bills.where((b) => b.branchId == branchId)) {
-    if (b.createdAt != null && _sameDay(b.createdAt!, now)) {
-      b.collectedByMethod.forEach((method, amount) {
-        if (method != kPackageMethod) taken[method] = (taken[method] ?? 0) + amount;
-      });
-    }
-  }
   for (final b in s.unpaidBills.where((b) => b.branchId == branchId)) {
     owed += b.amountDue;
     owing.add(b.customerId);
   }
   return (
-    takenByMethod: taken,
     owed: owed,
     owingClients: owing.length,
     birthdays: s.customers
@@ -81,9 +65,6 @@ class FrontDeskToday extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
     final d = deskToday(state, branchId, now);
-    final total = d.takenByMethod.values.fold(0.0, (a, b) => a + b);
-    final split = d.takenByMethod.entries.where((e) => e.value > 0.009).toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
     final team = state.employees.where((e) => e.active && !e.isReceptionist && e.branchId == branchId).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
 
@@ -92,86 +73,25 @@ class FrontDeskToday extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Money: what came in today by method, and what's still owed.
-        DsCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text("Paid on today's bills", style: muted),
-              DsCountUp(
-                value: total.toDouble(),
-                format: formatInr,
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.slateDark,
-                  letterSpacing: -0.8,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Divider(height: 1, color: AppTheme.bgMuted),
-              const SizedBox(height: 10),
-              if (split.isEmpty)
-                const Text('No bills yet today', style: muted)
-              else
-                Row(
-                  children: [
-                    for (final e in split.take(3))
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(paymentMethodLabel(e.key), style: muted),
-                            Text(formatInr(e.value), style: figure),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              const SizedBox(height: 10),
-              const Divider(height: 1, color: AppTheme.bgMuted),
-              InkWell(
-                key: const Key('deskClosing'),
-                onTap: () => openDailyClosing(context),
-                child: const SizedBox(
-                  height: 44,
-                  child: Row(children: [
-                    Expanded(
-                      child: Text('Daily closing: count the cash',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue)),
-                    ),
-                    Icon(Icons.chevron_right, size: 20, color: AppTheme.slateLight),
-                  ]),
-                ),
-              ),
-              if (d.owed > 0) ...[
-                const Divider(height: 1, color: AppTheme.bgMuted),
-                InkWell(
-                  onTap: onOpenDues,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${formatInr(d.owed)} due from ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentAmber),
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
-                      ],
-                    ),
+        if (d.owed > 0) ...[
+          const SizedBox(height: 12),
+          DsCard(
+            key: const Key('deskDues'),
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+            onTap: onOpenDues,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${formatInr(d.owed)} due from ${d.owingClients} client${d.owingClients == 1 ? '' : 's'}',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.accentAmber),
                   ),
                 ),
-              ] else
-                const SizedBox(height: 8),
-            ],
+                const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
+              ],
+            ),
           ),
-        ),
+        ],
         if (team.isNotEmpty) ...[
           const SizedBox(height: 12),
           _TeamToday(team: team),

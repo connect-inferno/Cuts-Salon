@@ -113,7 +113,7 @@ const int kFollowUpWarningDays = 2;
     final info = RecencyBandInfo.of(band!);
     return (info.color, info.bg);
   }
-  return (AppTheme.primaryBlue, AppTheme.primaryLight);
+  return (AppTheme.accentBlue, AppTheme.accentBlueBg);
 }
 
 FollowUp followUpFor(Customer cust, DateTime now) {
@@ -595,7 +595,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
       }
     }
 
-    const dueAmber = Color(0xFFC26D1F);
+    const dueAmber = AppTheme.accentAmber;
     final hasDue = totalOwed > 0.009;
     final birthdaySub = todayBirthdays > 0
         ? '$todayBirthdays today'
@@ -852,7 +852,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
   }) {
     final fg = accent ?? AppTheme.primaryBlue;
     final selectedBg = accentBg ?? AppTheme.primaryLight;
-    final selectedBorder = accent ?? const Color(0xFFC3D0E2);
+    final selectedBorder = accent ?? AppTheme.primaryMid;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
@@ -1638,23 +1638,23 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         );
 
     final pill = !emp.active
-        ? statusPill('Removed', const Color(0xFFF1F2F4), AppTheme.slateLight)
+        ? statusPill('Removed', AppTheme.bgMuted, AppTheme.slateLight)
         : today?.clockIn != null && today?.clockOut == null
-            ? statusPill('In since ${formatClockTime(today!.clockIn!)}', const Color(0xFFE8F7EE), AppTheme.accentGreen)
+            ? statusPill('In since ${formatClockTime(today!.clockIn!)}', AppTheme.accentGreenBg, AppTheme.accentGreen)
             : today?.clockOut != null
-                ? statusPill('Left ${formatClockTime(today!.clockOut!)}', const Color(0xFFF1F2F4), AppTheme.slateLight)
+                ? statusPill('Left ${formatClockTime(today!.clockOut!)}', AppTheme.bgMuted, AppTheme.slateLight)
                 : status == 'LATE'
-                    ? statusPill('Late', const Color(0xFFFEF3C7), const Color(0xFFB45309))
+                    ? statusPill('Late', AppTheme.accentAmberBg, AppTheme.accentAmber)
                     : status == 'ABSENT'
                         ? statusPill('Absent', AppTheme.accentRedBg, AppTheme.accentRed)
                         : status == 'PRESENT'
-                            ? statusPill('In today', const Color(0xFFE8F7EE), AppTheme.accentGreen)
+                            ? statusPill('In today', AppTheme.accentGreenBg, AppTheme.accentGreen)
                             : statusPill(
                                 isOffStatus(status)
                                     ? attendanceStatusLabel(status)
                                     : holidayOn(state.settings, now) != null
                                         ? 'Holiday'
-                                        : 'Not in yet', const Color(0xFFF1F2F4), AppTheme.slateLight);
+                                        : 'Not in yet', AppTheme.bgMuted, AppTheme.slateLight);
 
 
     return InkWell(
@@ -1836,7 +1836,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
           color: isSelected ? AppTheme.primaryLight : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? const Color(0xFFC3D0E2) : AppTheme.borderSubtle,
+            color: isSelected ? AppTheme.primaryMid : AppTheme.borderSubtle,
           ),
         ),
         child: Row(
@@ -2617,7 +2617,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 height: 44,
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F2F4),
+                  color: AppTheme.bgMuted,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -2875,9 +2875,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         if (a.employeeId == emp.id && a.date != null && a.date!.year == now.year && a.date!.month == now.month)
           a.date!.day: a.status,
     };
-    const green = Color(0xFF16794B);
-    const orange = Color(0xFFC2590C);
-    const grey = Color(0xFFE5E7EB);
+    const green = AppTheme.accentGreen;
+    const orange = AppTheme.accentAmber;
+    const grey = AppTheme.borderSubtle;
     Color colorFor(String? s) => switch (s) {
           'PRESENT' => green,
           'LATE' => orange,
@@ -3012,7 +3012,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
             child: LinearProgressIndicator(
               value: targetPct.clamp(0.0, 1.0),
               minHeight: 8,
-              backgroundColor: const Color(0xFFE5E7EB),
+              backgroundColor: AppTheme.borderSubtle,
               valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue),
             ),
           ),
@@ -3115,7 +3115,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                             style: TextStyle(
                               fontSize: 12,
                               color: (punchTimesLabel(rec) ?? '').endsWith('no clock-out')
-                                  ? const Color(0xFFD97706)
+                                  ? AppTheme.accentAmber
                                   : AppTheme.slateLight,
                             ),
                           ),
@@ -3123,9 +3123,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                               color: rec.status == 'PRESENT'
-                                  ? const Color(0xFFECFDF5)
+                                  ? AppTheme.accentGreenBg
                                   : rec.status == 'LATE'
-                                      ? const Color(0xFFFEF3C7)
+                                      ? AppTheme.accentAmberBg
                                       : AppTheme.bgMuted,
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -3135,9 +3135,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: rec.status == 'PRESENT'
-                                    ? const Color(0xFF059669)
+                                    ? AppTheme.accentGreen
                                     : rec.status == 'LATE'
-                                        ? const Color(0xFFD97706)
+                                        ? AppTheme.accentAmber
                                         : AppTheme.slateLight,
                               ),
                             ),
@@ -3303,7 +3303,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     if (failures.isEmpty) {
       messenger.showSnackBar(const SnackBar(
         content: Text('Attendance saved'),
-        backgroundColor: Color(0xFF10B981),
+        backgroundColor: AppTheme.accentGreen,
         behavior: SnackBarBehavior.floating,
       ));
       return;
@@ -3313,7 +3313,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     final names = failures.keys.map((id) => state.employeeById(id)?.name ?? 'Unknown').join(', ');
     messenger.showSnackBar(SnackBar(
       content: Text('Could not save $names: ${failures.values.first}'),
-      backgroundColor: const Color(0xFFEF4444),
+      backgroundColor: AppTheme.accentRed,
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 5),
     ));
@@ -3357,18 +3357,18 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   }
 
   Widget _buildLogTile(AttendanceRecord rec, EmployeeProfile? emp, {List<Branch> branches = const []}) {
-    Color dotColor = const Color(0xFF10B981);
-    Color badgeBg = const Color(0xFFECFDF5);
-    Color badgeFg = const Color(0xFF059669);
+    Color dotColor = AppTheme.accentGreen;
+    Color badgeBg = AppTheme.accentGreenBg;
+    Color badgeFg = AppTheme.accentGreen;
 
     if (rec.status == 'LATE') {
       dotColor = const Color(0xFFF59E0B);
       badgeBg = const Color(0xFFFFFBEB);
-      badgeFg = const Color(0xFFD97706);
+      badgeFg = AppTheme.accentAmber;
     } else if (rec.status == 'ABSENT') {
-      dotColor = const Color(0xFFEF4444);
+      dotColor = AppTheme.accentRed;
       badgeBg = const Color(0xFFFEF2F2);
-      badgeFg = const Color(0xFFDC2626);
+      badgeFg = AppTheme.accentRed;
     } else if (isOffStatus(rec.status)) {
       dotColor = AppTheme.slateLight;
       badgeBg = AppTheme.bgMuted;
@@ -3439,7 +3439,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
-                      color: times.endsWith('no clock-out') ? const Color(0xFFD97706) : AppTheme.slateLight,
+                      color: times.endsWith('no clock-out') ? AppTheme.accentAmber : AppTheme.slateLight,
                     ),
                   ),
                 ],
@@ -3694,7 +3694,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle)),
+                            Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppTheme.accentGreen, shape: BoxShape.circle)),
                             const SizedBox(width: 6),
                             // Just the count - the date was squeezed to
                             // "Today, ..." beside it on a phone.

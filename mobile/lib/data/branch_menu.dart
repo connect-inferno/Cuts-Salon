@@ -37,6 +37,11 @@ List<InventoryItem> productsAt(List<InventoryItem> all, String? branchId) => [
 /// Not split per branch yet (a salon with no branch): the whole count.
 int _stockAt(InventoryItem p, String branchId) => p.branchStock.isEmpty ? p.stockCount : p.branchStock[branchId] ?? 0;
 
+/// Running low on this branch's own shelf - the rule behind isLowStock. A
+/// branch that never had any of it isn't low.
+bool lowAt(InventoryItem p, String branchId) =>
+    offeredAt(p, branchId) && (p.branchStock[branchId] ?? p.minAlertThreshold + 1) <= p.minAlertThreshold;
+
 /// The branch that gets a product's stock from before it was split per
 /// branch: the one called "Main...", else the first.
 String? mainBranchId(List<({String id, String name})> branches) {

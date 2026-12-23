@@ -49,6 +49,9 @@ void main() {
     test('running low at one branch that sells it is running low', () {
       expect(p('wax', stock: {'main': 6, 'two': 1}).isLowStock, isTrue);
       expect(productsAt([p('wax', stock: {'main': 6, 'two': 1})], 'main').single.isLowStock, isFalse);
+      expect(lowAt(p('wax', stock: {'main': 6, 'two': 1}), 'two'), isTrue);
+      expect(lowAt(p('wax', stock: {'main': 6, 'two': 1}), 'main'), isFalse);
+      expect(lowAt(p('wax', stock: {'main': 6}), 'two'), isFalse, reason: 'never stocked there');
       // A branch that doesn't sell it never counts.
       expect(p('serum', at: ['main'], stock: {'main': 6, 'two': 0}).isLowStock, isFalse);
     });

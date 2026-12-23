@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
+import '../../../data/branch_menu.dart';
 import '../../../firebase/salon_firestore.dart' show SalonFirestore;
 import '../../../data/expenses_provider.dart';
 import '../../../data/insights.dart';
@@ -540,7 +541,7 @@ class _TrendPill extends StatelessWidget {
     final pct = formatPct(text);
     if (trend == 0 || pct == null) return const SizedBox.shrink();
     final up = trend > 0;
-    final bg = up ? const Color(0xFFE8F7EE) : const Color(0xFFFEECEC);
+    final bg = up ? AppTheme.accentGreenBg : AppTheme.accentRedBg;
     final fg = up ? AppTheme.accentGreen : AppTheme.accentRed;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -568,7 +569,7 @@ class _SlimBar extends StatelessWidget {
           Container(
             height: height,
             width: c.maxWidth,
-            decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(height / 2)),
+            decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(height / 2)),
           ),
           if (f > 0)
             Container(
@@ -594,7 +595,7 @@ class _StackedRatioBar extends StatelessWidget {
     if (total <= 0) {
       return Container(
         height: height,
-        decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(height / 2)),
+        decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(height / 2)),
       );
     }
     return ClipRRect(
@@ -723,7 +724,7 @@ class _CleanMonthBarChartState extends State<_CleanMonthBarChart> {
                                   ? Container(
                                       height: math.max(8.0, (widget.values[i] / maxAbsPos) * posHeight),
                                       decoration: BoxDecoration(
-                                        color: i == selected ? AppTheme.primaryBlue : const Color(0xFFE5E6E8),
+                                        color: i == selected ? AppTheme.primaryBlue : AppTheme.primaryMid,
                                         borderRadius: const BorderRadius.vertical(
                                           top: Radius.circular(8),
                                           bottom: Radius.circular(2),
@@ -821,9 +822,9 @@ class _CircleHeatmapState extends State<_CircleHeatmap> {
     final maxC = counts.values.fold<double>(0, math.max);
 
     Color dotColor(double v) {
-      if (v <= 0) return const Color(0xFFF1F2F4);
+      if (v <= 0) return AppTheme.bgMuted;
       final t = (v / maxC).clamp(0.0, 1.0);
-      return Color.lerp(const Color(0xFFD5DFEB), AppTheme.primaryBlue, t)!;
+      return Color.lerp(AppTheme.primarySoft, AppTheme.primaryBlue, t)!;
     }
 
     String shortHr(int h) {
@@ -1110,7 +1111,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
               const Text('What to work on', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
               const SizedBox(height: 8),
               for (final (i, a) in toFix.indexed) ...[
-                if (i > 0) const Divider(height: 1, color: Color(0xFFF1F2F0)),
+                if (i > 0) const Divider(height: 1, color: AppTheme.bgMuted),
                 _AdviceRow(
                   a,
                   // Money advice is about this very page: nowhere to go.
@@ -1158,9 +1159,9 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
         : pastDays?.valueOrNull ?? RollupStats.empty;
     final paid = [
       ('UPI', days['collected_UPI'], AppTheme.primaryBlue),
-      ('Cash', days['collected_CASH'], const Color(0xFF64748B)),
-      ('Package', cur['packageUsed'], const Color(0xFFCBD5E1)),
-      ('Card', days['collected_CARD'], const Color(0xFF94A3B8)),
+      ('Cash', days['collected_CASH'], AppTheme.tintTeal),
+      ('Package', cur['packageUsed'], AppTheme.accentOrange),
+      ('Card', days['collected_CARD'], AppTheme.accentViolet),
     ].where((e) => e.$2 > 0).toList();
     final paidMax = paid.fold<double>(0, (m, e) => math.max(m, e.$2));
     final packageSold = cur['packageSales'], packageUsed = cur['packageUsed'];
@@ -1541,8 +1542,8 @@ class _AdviceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, bg, fg) = switch (a.tone) {
-      AdviceTone.urgent => (PhosphorIconsRegular.usersThree, const Color(0xFFFEECEC), AppTheme.accentRed),
-      AdviceTone.fix => (PhosphorIconsRegular.trendDown, const Color(0xFFFFF6E0), AppTheme.accentAmber),
+      AdviceTone.urgent => (PhosphorIconsRegular.usersThree, AppTheme.accentRedBg, AppTheme.accentRed),
+      AdviceTone.fix => (PhosphorIconsRegular.trendDown, AppTheme.accentAmberBg, AppTheme.accentAmber),
       AdviceTone.good => (PhosphorIconsRegular.trendUp, const Color(0xFFEBF7F0), AppTheme.accentGreen),
     };
     return InkWell(
@@ -1618,7 +1619,7 @@ class _TeamSection extends StatelessWidget {
                 for (var i = 0; i < working.length; i++)
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF1F2F0)))),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.bgMuted))),
                     child: Row(
                       children: [
                         Expanded(
@@ -1755,7 +1756,7 @@ class _ClientsSection extends StatelessWidget {
               else ...[
                 _StackedRatioBar([
                   (AppTheme.primaryBlue, firstVisits.toDouble()),
-                  (const Color(0xFFE5E6E8), returning.toDouble()),
+                  (AppTheme.primaryMid, returning.toDouble()),
                 ]),
                 const SizedBox(height: 12),
                 Row(
@@ -1768,7 +1769,7 @@ class _ClientsSection extends StatelessWidget {
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                       ),
                     ),
-                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFE5E6E8), shape: BoxShape.circle)),
+                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.primaryMid, shape: BoxShape.circle)),
                     const SizedBox(width: 7),
                     Text(
                       'Came back $returning',
@@ -1922,10 +1923,20 @@ class _ServicesSection extends StatelessWidget {
     final leastSold = s.services.length > 8 ? s.services.reversed.take(5).toList() : const <ServiceMonth>[];
     final st = s.stock;
     final branchNames = {for (final b in state.branches) b.id: b.name};
-    final lowItems = (st.products
-            .where((p) => p.item.stockCount <= p.item.minAlertThreshold || (p.daysLeft != null && p.daysLeft! <= 14))
-            .toList()
-          ..sort((a, b) => a.item.stockCount.compareTo(b.item.stockCount)))
+    // One row per shelf that is low: the total can look fine while a branch
+    // runs out.
+    final lowItems = ([
+      for (final p in st.products)
+        if (branchNames.length > 1 && p.item.branchStock.isNotEmpty && p.item.isLowStock)
+          for (final b in state.branches.where((b) => lowAt(p.item, b.id)))
+            (item: p.item, branch: b.name, left: p.item.branchStock[b.id]!)
+        else if (p.item.isLowStock || (p.daysLeft != null && p.daysLeft! <= 14))
+          (
+            item: p.item,
+            branch: branchNames.length > 1 && p.item.branchIds.length == 1 ? branchNames[p.item.branchIds.first] : null,
+            left: p.item.stockCount,
+          ),
+    ]..sort((a, b) => a.left.compareTo(b.left)))
         .take(8)
         .toList();
     final bestSellers = (st.products.where((p) => p.unitsSold > 0).toList()
@@ -2001,19 +2012,10 @@ class _ServicesSection extends StatelessWidget {
                 for (var i = 0; i < lowItems.length; i++)
                   Builder(builder: (context) {
                     final p = lowItems[i];
-                    final critical = p.item.stockCount <= 1;
-                    final branch = branchNames.length < 2
-                        ? null
-                        : p.item.branchIds.length == 1
-                        ? branchNames[p.item.branchIds.first]
-                        : p.item.branchStock.entries
-                            .where((e) => e.value <= p.item.minAlertThreshold)
-                            .map((e) => branchNames[e.key])
-                            .whereType<String>()
-                            .firstOrNull;
+                    final critical = p.left <= 1;
                     return Container(
                       padding: const EdgeInsets.symmetric(vertical: 11),
-                      decoration: i > 0 ? const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFF1F2F0)))) : null,
+                      decoration: i > 0 ? const BoxDecoration(border: Border(top: BorderSide(color: AppTheme.bgMuted))) : null,
                       child: Row(
                         children: [
                           Expanded(
@@ -2028,7 +2030,7 @@ class _ServicesSection extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${branch != null ? '$branch · ' : ''}Reorder at ${p.item.minAlertThreshold}',
+                                  '${p.branch != null ? '${p.branch} · ' : ''}Reorder at ${p.item.minAlertThreshold}',
                                   style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                                 ),
                               ],
@@ -2038,15 +2040,15 @@ class _ServicesSection extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
-                              color: critical ? const Color(0xFFFEECEC) : const Color(0xFFFEF3C7),
+                              color: critical ? AppTheme.accentRedBg : AppTheme.accentAmberBg,
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              '${p.item.stockCount} left',
+                              '${p.left} left',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: critical ? AppTheme.accentRed : const Color(0xFFB45309),
+                                color: critical ? AppTheme.accentRed : AppTheme.accentAmber,
                               ),
                             ),
                           ),
@@ -2069,7 +2071,7 @@ class _ServicesSection extends StatelessWidget {
               else ...[
                 _StackedRatioBar([
                   (AppTheme.primaryBlue, cur.serviceSales),
-                  (const Color(0xFFE5E6E8), cur.productSales),
+                  (AppTheme.primaryMid, cur.productSales),
                 ]),
                 const SizedBox(height: 12),
                 Row(
@@ -2082,7 +2084,7 @@ class _ServicesSection extends StatelessWidget {
                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                       ),
                     ),
-                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFE5E6E8), shape: BoxShape.circle)),
+                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.primaryMid, shape: BoxShape.circle)),
                     const SizedBox(width: 7),
                     Text(
                       'Products ${formatInr(cur.productSales)}',

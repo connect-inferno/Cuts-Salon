@@ -46,6 +46,13 @@ String _servicesWithStaff(AppData? s, Appointment a) => a.serviceStaff.isEmpty
           '${i < a.serviceNames.length ? a.serviceNames[i] : 'Service'} · ${_staffName(s, a.staffFor(a.serviceIds[i]))}',
       ].join(', ');
 
+/// Blue = booked, amber = late, green = done, red = cancelled.
+(String, Color) bookingStatus(Appointment a, DateTime now) => switch (a.status) {
+      kAppointmentDone => ('Done', AppTheme.accentGreen),
+      kAppointmentCancelled => ('Cancelled', AppTheme.accentRed),
+      _ => isLate(a, now) ? ('Late', AppTheme.accentAmber) : ('Booked', AppTheme.accentBlue),
+    };
+
 /// Everyone on the booking, main stylist first.
 String _allStaff(AppData? s, Appointment a) =>
     {a.employeeId, ...a.serviceIds.map(a.staffFor)}.map((id) => _staffName(s, id)).join(', ');
@@ -284,7 +291,7 @@ class _DayList extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: a.isBooked ? AppTheme.slateDark : AppTheme.textMuted,
+                          color: bookingStatus(a, DateTime.now()).$2,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -550,6 +557,7 @@ class AppointmentRow extends ConsumerWidget {
     final s = ref.watch(appDataProvider).valueOrNull;
     final a = appointment;
     final cancelled = a.status == kAppointmentCancelled;
+    final (status, statusColor) = bookingStatus(a, DateTime.now());
     final dayLabel = showDay ? appointmentDay(a.startAt, DateTime.now()) : null;
     final showDayText = dayLabel != null && !(hideTodayLabel && dayLabel == 'Today');
     final client = _client(s, a.customerId);
@@ -611,22 +619,9 @@ class AppointmentRow extends ConsumerWidget {
                 ],
               ),
             ),
-            if (!a.isBooked) ...[
+            if (status != 'Booked' || (inCard && !(contact && box.maxWidth < 340))) ...[
               const SizedBox(width: 8),
-              DsPill(cancelled ? 'Cancelled' : 'Done', color: cancelled ? AppTheme.textMuted : AppTheme.accentGreen),
-            ] else if (isLate(a, DateTime.now())) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(99)),
-                child: const Text(
-                  'Late',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
-                ),
-              ),
-            ] else if (inCard && !(contact && box.maxWidth < 340)) ...[
-              const SizedBox(width: 8),
-              const DsPill('Booked', color: AppTheme.slateMedium),
+              DsPill(status, color: statusColor),
             ],
             if (contact) ...[
               const SizedBox(width: 4),

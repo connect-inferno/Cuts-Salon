@@ -30,8 +30,10 @@ Future<T?> showSearchablePicker<T>({
   String searchHint = 'Search...',
   /// The current choice, marked with a navy check.
   T? selected,
-  /// Optional top section before all items when search is empty.
+  /// Shown as tiles above all items while the search is empty.
   List<T>? recentItems,
+  /// Shown in amber on a recent tile in place of its subtitle ("₹250 due").
+  String? Function(T)? recentNoteOf,
   String recentTitle = 'Recent',
   String allTitle = 'All clients',
   /// Custom trailing widget for list mode (e.g., VIP / Owes / Last visit + check).
@@ -40,8 +42,8 @@ Future<T?> showSearchablePicker<T>({
   /// (the staff picker), where faces beat scrolling.
   bool grid = false,
   /// What was tapped. The list drops down from it, in place, instead of
-  /// covering the page with a pop-up. On a phone only a short list does: one
-  /// you search needs the room the keyboard leaves.
+  /// covering the page with a pop-up. On a phone (either way up) only a short
+  /// list does: one you search needs the room the keyboard leaves.
   BuildContext? anchor,
   /// Where a click outside the dropdown landed, once it has closed - so the
   /// card next to [anchor] can open on that same click.
@@ -51,7 +53,7 @@ Future<T?> showSearchablePicker<T>({
   ValueChanged<T>? onPick,
 }) {
   final screen = MediaQuery.sizeOf(context);
-  final inPlace = screen.width >= 900 || grid || _isShort(items, onCreate);
+  final inPlace = (screen.width >= 600 && screen.height >= 500) || grid || _isShort(items, onCreate);
   Widget sheet({bool dropdown = false}) => _SearchablePickerSheet<T>(
       dropdown: dropdown,
       title: title,
@@ -64,6 +66,7 @@ Future<T?> showSearchablePicker<T>({
       searchHint: searchHint,
       selected: selected,
       recentItems: recentItems,
+      recentNoteOf: recentNoteOf,
       recentTitle: recentTitle,
       allTitle: allTitle,
       trailingBuilder: trailingBuilder,
@@ -93,6 +96,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
   final String searchHint;
   final T? selected;
   final List<T>? recentItems;
+  final String? Function(T)? recentNoteOf;
   final String recentTitle;
   final String allTitle;
   final Widget? Function(T item, bool isSelected)? trailingBuilder;
@@ -111,6 +115,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
     this.searchHint = 'Search...',
     this.selected,
     this.recentItems,
+    this.recentNoteOf,
     this.recentTitle = 'Recent',
     this.allTitle = 'All clients',
     this.trailingBuilder,
@@ -157,7 +162,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
               width: 36,
               height: 36,
               decoration: const BoxDecoration(
-                color: Color(0xFFF1F2F4),
+                color: AppTheme.bgMuted,
                 shape: BoxShape.circle,
               ),
               child: const Icon(PhosphorIconsRegular.userPlus, size: 17, color: AppTheme.primaryBlue),
@@ -236,7 +241,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
         ),
       );
 
@@ -264,7 +269,8 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
             mainAxisSize: short ? MainAxisSize.min : MainAxisSize.max,
             children: [
               SizedBox(height: short ? 8 : 16),
-              if (widget.dropdown && widget.grid) _buildSectionLabel(widget.title),
+              if (widget.dropdown && (widget.grid || !short))
+                SizedBox(width: double.infinity, child: _buildSectionLabel(widget.title)),
               if (!widget.grid && !short)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
@@ -326,19 +332,16 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                           )
                         : showRecent
                             ? ListView(
+                                shrinkWrap: short,
                                 padding: const EdgeInsets.only(bottom: 16),
                                 children: [
                                   _buildSectionLabel(widget.recentTitle),
-                                  for (var i = 0; i < widget.recentItems!.length; i++) ...[
-                                    if (i > 0)
-                                      const Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.borderSubtle),
-                                    _buildListRow(widget.recentItems![i], i),
-                                  ],
+                                  _recentTiles(),
                                   _buildSectionLabel(widget.allTitle),
                                   for (var i = 0; i < filtered.length; i++) ...[
                                     if (i > 0)
                                       const Divider(height: 1, indent: 20, endIndent: 20, color: AppTheme.borderSubtle),
-                                    _buildListRow(filtered[i], i + widget.recentItems!.length),
+                                    _buildListRow(filtered[i], i),
                                   ],
                                 ],
                               )
@@ -363,6 +366,26 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
     );
   }
 
+  /// One row of the same tiles as the staff picker: four, or three where
+  /// four would be too narrow for a name.
+  Widget _recentTiles() => LayoutBuilder(builder: (context, room) {
+        final across = room.maxWidth >= 420 ? 4 : 3;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Row(
+            spacing: 10,
+            children: [
+              for (var i = 0; i < across; i++)
+                Expanded(
+                  child: i < widget.recentItems!.length
+                      ? SizedBox(height: 120, child: _riseIn(i, _tile(widget.recentItems![i], note: widget.recentNoteOf?.call(widget.recentItems![i]))))
+                      : const SizedBox(),
+                ),
+            ],
+          ),
+        );
+      });
+
   /// The first rows rise 8px and fade in, one after another.
   Widget _riseIn(int index, Widget child) {
     if (index > 7 || MediaQuery.of(context).disableAnimations) return child;
@@ -379,7 +402,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
   }
 
   /// One person in the grid: big initials, name, role; navy ring when picked.
-  Widget _tile(T item) {
+  Widget _tile(T item, {String? note}) {
     final label = widget.labelOf(item);
     final picked = item == widget.selected;
     final (bg, fg) = AppTheme.avatarColorsFor(label);
@@ -406,9 +429,13 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
               const SizedBox(height: 8),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-              if (widget.subtitleOf != null)
-                Text(widget.subtitleOf!(item), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+              if (note ?? widget.subtitleOf?.call(item) case final line?)
+                Text(line, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: note == null ? null : FontWeight.w600,
+                      color: note == null ? AppTheme.slateLight : AppTheme.accentAmber,
+                    )),
             ],
           ),
         ),

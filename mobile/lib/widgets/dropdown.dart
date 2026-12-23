@@ -39,7 +39,14 @@ Future<T?> showDropdown<T>({
             ),
           ),
         CustomSingleChildLayout(
-          delegate: _Beside(rect, MediaQuery.paddingOf(ctx)),
+          // A tablet's keyboard takes room off the bottom too.
+          delegate: _Beside(
+            rect,
+            EdgeInsets.only(
+              top: MediaQuery.paddingOf(ctx).top,
+              bottom: math.max(MediaQuery.paddingOf(ctx).bottom, MediaQuery.viewInsetsOf(ctx).bottom),
+            ),
+          ),
           child: Semantics(
             scopesRoute: true,
             namesRoute: true,

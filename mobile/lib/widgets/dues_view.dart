@@ -217,7 +217,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
     final id = due.customer.id;
     final open = _open.contains(id) || (first && !_closed.contains(id));
     final isStale = due.oldestDays > 30;
-    const dueAmber = Color(0xFFC26D1F);
+    const dueAmber = AppTheme.accentAmber;
 
     return DsCard(
       padding: EdgeInsets.zero,
@@ -295,7 +295,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
           if (open) ...[
             const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
             for (var i = 0; i < due.unpaidBills.length; i++) ...[
-              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: Color(0xFFF1F2F0)),
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.bgMuted),
               _buildBillRow(context, ref, due.unpaidBills[i]),
             ],
           ],
@@ -306,7 +306,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
 
   Widget _buildBillRow(BuildContext context, WidgetRef ref, Bill bill) {
     final partial = bill.paymentStatus == 'PARTIAL';
-    const dueAmber = Color(0xFFC26D1F);
+    const dueAmber = AppTheme.accentAmber;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -520,7 +520,7 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
             Container(
               height: 52,
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
               child: Row(
                 children: [
                   _AmountModeSegment(
@@ -576,7 +576,7 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
             Container(
               height: 44,
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: const Color(0xFFF1F2F4), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: AppTheme.bgMuted, borderRadius: BorderRadius.circular(12)),
               child: Row(
                 children: [
                   for (final m in const ['CASH', 'UPI'])

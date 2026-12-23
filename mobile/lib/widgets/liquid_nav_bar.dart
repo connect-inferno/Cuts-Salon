@@ -207,7 +207,7 @@ class _SpringNavTabState extends State<_SpringNavTab> {
     final item = widget.item;
     final active = widget.active;
     final activeColor = widget.isDark ? Colors.white : AppTheme.primaryBlue;
-    final idleColor = widget.isDark ? Colors.white.withValues(alpha: 0.65) : const Color(0xFF525866);
+    final idleColor = widget.isDark ? Colors.white.withValues(alpha: 0.65) : AppTheme.slateLight;
     final color = active ? activeColor : idleColor;
 
     return Semantics(
@@ -231,7 +231,7 @@ class _SpringNavTabState extends State<_SpringNavTab> {
               Badge(
                 isLabelVisible: item.badgeCount > 0,
                 label: PopBadge(item.badgeCount),
-                backgroundColor: const Color(0xFFDC2626),
+                backgroundColor: AppTheme.accentRed,
                 child: Icon(
                   active ? item.activeIcon : item.icon,
                   size: 20,
@@ -247,7 +247,7 @@ class _SpringNavTabState extends State<_SpringNavTab> {
                   fontSize: 11,
                   height: 1.15,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  color: active ? (widget.isDark ? Colors.white : AppTheme.slateDark) : idleColor,
+                  color: color,
                 ),
               ),
             ],

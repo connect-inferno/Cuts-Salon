@@ -140,12 +140,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('addReminder')));
     await tester.pumpAndSettle();
+    expect(find.text('Raj Patil has had'), findsOneWidget);
     await tester.tap(find.text('Beard').last);
     await tester.pumpAndSettle();
+    // The service is named beside its days, with when they last had it.
+    expect(find.text('Beard'), findsOneWidget);
+    expect(find.textContaining('Last had ${_ago(8).day} '), findsOneWidget);
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Enter 1 to 365 days'), findsOneWidget);
+    expect(find.text('1 to 365 days'), findsOneWidget);
     expect(stub.saved, isNull);
 
     await tester.enterText(find.byKey(const Key('reminderDays_beard')), '5');
@@ -155,5 +159,19 @@ void main() {
     expect(stub.saved!.keys, ['beard']);
     expect(stub.saved!['beard']!.days, 5);
     expect(reminderDay(stub.saved!['beard']!.last!), reminderDay(_ago(8)));
+  });
+
+  testWidgets('the form lists them in the card\'s order, next due first', (tester) async {
+    final client = _client(3, {
+      'cut': ServiceReminder(name: 'Haircut', days: 20, last: _ago(1)),
+      'beard': ServiceReminder(name: 'Beard', days: 5, last: _ago(1)),
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appDataProvider.overrideWith(_Stub.new)],
+      child: MaterialApp(home: Scaffold(body: ClientRemindersCard(client: client, bills: const [], canEdit: true))),
+    ));
+    await tester.tap(find.byKey(const Key('editReminders')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Beard')).dy, lessThan(tester.getTopLeft(find.text('Haircut')).dy));
   });
 }
