@@ -1,5 +1,6 @@
 import 'staff_leave.dart' show SalonHoliday;
 import 'client_package.dart';
+import 'client_reminders.dart';
 import 'offer.dart';
 
 // Shared app-facing data shapes, built from Firestore documents (see
@@ -153,6 +154,9 @@ class Customer {
   /// functions/index.js, cleared by the bill that follows it). Reports
   /// counts that bill as a reminder bringing someone back.
   final DateTime? lastReminderAt;
+  /// Services this client has on their own schedule, by service id
+  /// (data/client_reminders.dart).
+  final Map<String, ServiceReminder> serviceReminders;
   // Archived clients are hidden from every list in the app but their
   // documents (and all their past bills) stay exactly where they were -
   // firestore.rules blocks customer deletes on purpose.
@@ -180,15 +184,14 @@ class Customer {
 
   bool get erased => erasedAt != null;
 
-  /// The same client with the owner's VIP mark set or cleared.
-  Customer withVip(bool vip) => Customer(
+  Customer copyWith({bool? isVip, Map<String, ServiceReminder>? serviceReminders}) => Customer(
         id: id,
         name: name,
         phone: phone,
         email: email,
         gender: gender,
         notes: notes,
-        isVip: vip,
+        isVip: isVip ?? this.isVip,
         branchId: branchId,
         createdAt: createdAt,
         visitCount: visitCount,
@@ -196,6 +199,7 @@ class Customer {
         outstandingBalance: outstandingBalance,
         lastVisitAt: lastVisitAt,
         lastReminderAt: lastReminderAt,
+        serviceReminders: serviceReminders ?? this.serviceReminders,
         archived: archived,
         createdById: createdById,
         createdByName: createdByName,
@@ -222,6 +226,7 @@ class Customer {
     this.outstandingBalance = 0,
     this.lastVisitAt,
     this.lastReminderAt,
+    this.serviceReminders = const {},
     this.archived = false,
     this.createdById,
     this.createdByName,

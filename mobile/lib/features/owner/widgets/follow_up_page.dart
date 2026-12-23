@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
+import '../../../data/client_reminders.dart';
 import '../../../data/fuzzy_search.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
@@ -13,7 +14,7 @@ import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/whatsapp_send.dart';
 import 'client_retention_report.dart';
-import 'owner_customers_employees_tab.dart' show OwnerCustomerDetailPage, daysSinceVisit;
+import 'owner_customers_employees_tab.dart' show OwnerCustomerDetailPage;
 
 /// The groups worth calling back, gentlest first.
 const followUpBands = [RecencyBand.green, RecencyBand.yellow, RecencyBand.red];
@@ -50,11 +51,12 @@ class FollowUpRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final due = dueReminders(client, now);
     final tag = '$list-${client.id}';
     return DsListRow(
       leading: FlyingAvatar(tag, client.name),
       title: client.name,
-      subtitle: '${daysSinceVisit(client.lastVisitAt!, now)} days · ${formatInr(client.totalSpent)}',
+      subtitle: '${due.isNotEmpty ? dueReminderLabel(due) : '${daysSinceVisit(client.lastVisitAt!, now)} days'} · ${formatInr(client.totalSpent)}',
       showChevron: false,
       onTap: () => pushAppRoute(
         context,

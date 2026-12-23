@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../data/staff_leave.dart';
 import '../data/client_package.dart' show PackagePlan;
+import '../data/client_reminders.dart';
 import '../data/offer.dart' show Offer;
 import '../data/models.dart' show kBillCancelled;
 
@@ -260,6 +261,7 @@ class FSCustomer {
   final double outstandingBalance;
   final DateTime? lastVisitAt;
   final DateTime? lastReminderAt;
+  final Map<String, ServiceReminder> serviceReminders;
   final bool archived;
   /// Who added this client, stamped once at create. Denormalizing the name
   /// beside the uid keeps the directory readable after that staff member
@@ -297,6 +299,7 @@ class FSCustomer {
     this.outstandingBalance = 0,
     this.lastVisitAt,
     this.lastReminderAt,
+    this.serviceReminders = const {},
     this.archived = false,
     this.createdById,
     this.createdByName,
@@ -325,6 +328,7 @@ class FSCustomer {
       outstandingBalance: _num(d['outstandingBalance']),
       lastVisitAt: _ts(d['lastVisitAt']),
       lastReminderAt: _ts(d['lastReminderAt']),
+      serviceReminders: parseServiceReminders(d['serviceReminders']),
       archived: d['archived'] ?? false,
       createdById: d['createdById'],
       createdByName: d['createdByName'],

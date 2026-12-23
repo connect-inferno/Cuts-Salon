@@ -12,6 +12,7 @@ import '../data/bill_math.dart';
 import '../data/insights.dart' show RollupLine, billRollupFields, nestRollupFields, monthKey;
 import '../data/models.dart' show ServiceCategory, kBillCancelled, kErasedClientName;
 import '../data/client_package.dart';
+import '../data/client_reminders.dart';
 import '../data/service_menu.dart' show MenuEntry, audiencesOverlap;
 import 'firestore_models.dart';
 
@@ -398,6 +399,13 @@ class SalonFirestore {
   Future<void> updateCustomer(String id, Map<String, dynamic> changes) =>
       db.collection('customers').doc(id).update(customerTouch(changes));
 
+  /// Replaces a client's own reminders, and the day the automatic WhatsApp
+  /// one goes (functions/index.js sends on reminderDueOn).
+  Future<void> setServiceReminders(String id, Map<String, ServiceReminder> reminders) => updateCustomer(id, {
+        'serviceReminders': {for (final e in reminders.entries) e.key: e.value.toMap()},
+        'reminderDueOn': nextReminderDay(reminders, DateTime.now()) ?? FieldValue.delete(),
+      });
+
   /// The consent stamps that go with a change to whatsappOptIn, to merge
   /// into that update: ticking records when and by whom (the salon's proof
   /// the client agreed), unticking records when they withdrew. Empty when
@@ -446,6 +454,7 @@ class SalonFirestore {
       'whatsappConsentByName': FieldValue.delete(),
       'whatsappOptOutAt': FieldValue.delete(),
       'reminderDueOn': FieldValue.delete(),
+      'serviceReminders': FieldValue.delete(),
       'lastReminderAt': FieldValue.delete(),
       'erasedAt': FieldValue.serverTimestamp(),
       'erasedBy': byId,
@@ -702,6 +711,8 @@ class SalonFirestore {
     /// services' own gaps; null = the salon's general gap (and clears any
     /// date an earlier bill left).
     String? reminderDueOn,
+    /// The client's own reminders this bill restarts (restartedBy).
+    Map<String, ServiceReminder> restartedReminders = const {},
     /// Prepaid credit to spend, and the packages to spend it from, in order.
     /// Re-read inside the transaction, so two tills can't spend one balance.
     double packageCredit = 0,
@@ -886,8 +897,9 @@ class SalonFirestore {
         if (amountDue > 0) 'outstandingBalance': FieldValue.increment(amountDue),
         if (latestVisit) ...{
           'lastVisitAt': replaces == null ? FieldValue.serverTimestamp() : Timestamp.fromDate(at),
-          'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
         },
+        if (latestVisit || restartedReminders.isNotEmpty) 'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
+        for (final e in restartedReminders.entries) 'serviceReminders.${e.key}': e.value.toMap(),
         if (reminderReturn) 'lastReminderAt': FieldValue.delete(),
       }));
 
@@ -1400,14 +1412,18 @@ class SalonFirestore {
       }
       if (customer.exists) {
         final wasLatest = !otherVisits.any((d) => d.isAfter(at));
+        final reminders = parseServiceReminders(customer.data()?['serviceReminders']);
+        final putBack = putBackBy(reminders, serviceIds, at);
         tx.update(customerRef, customerTouch({
           'visitCount': FieldValue.increment(-1),
           'totalSpent': FieldValue.increment(-finalAmount),
           if (owed > 0) 'outstandingBalance': FieldValue.increment(-owed),
           if (wasLatest) ...{
             'lastVisitAt': otherVisits.isEmpty ? FieldValue.delete() : Timestamp.fromDate(otherVisits.first),
-            'reminderDueOn': FieldValue.delete(),
           },
+          if (wasLatest || putBack.isNotEmpty)
+            'reminderDueOn': nextReminderDay({...reminders, ...putBack}, DateTime.now()) ?? FieldValue.delete(),
+          for (final e in putBack.entries) 'serviceReminders.${e.key}': e.value.toMap(),
         }));
       }
       for (final c in commissionSnaps) {

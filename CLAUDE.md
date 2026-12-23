@@ -95,6 +95,17 @@ template wording and troubleshooting: `mobile/functions/whatsapp.md`.
   general N-days rule skips clients that carry a `reminderDueOn`. Both use
   the same `reminder_{customerId}_{visitDay}` log key, so nobody gets two.
   A changed gap applies from the next bill.
+- **A client's own reminders** ("haircut every 20 days, beard every 5";
+  client page > Reminders, owner and front desk): `customers/{id}.serviceReminders`
+  `{serviceId: {name, days, last, before}}`, 1-365 days, no rules change
+  (`lib/data/client_reminders.dart`). They replace the 21-day mark for that
+  client everywhere: `followUpDays` is the one number behind the bell, the
+  client list and Reports. A bill restarts only the services on it, by exact
+  service (a combo service doesn't restart "Haircut"); cancelling it puts
+  `last` back from `before`. They win over the service's own gap, and set
+  `reminderDueOn` to the next one due. The automatic message still goes at
+  most once per visit (the log key), so if a client skips the beard, the
+  haircut shows as due in the app but sends nothing by itself.
 - **Birthday wishes are logged per birthday date**
   (`birthday_{customerId}_{YYYY-MM-DD}`, `core.birthdayLogKey`), so a
   corrected birthday - or one set to today to try the message - is still

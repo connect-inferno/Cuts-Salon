@@ -19,6 +19,7 @@ import 'branch_menu.dart';
 import 'salary_provider.dart';
 import 'models.dart';
 import 'client_package.dart';
+import 'client_reminders.dart';
 import 'offer.dart';
 import 'client_retention.dart';
 import 'service_menu.dart';
@@ -675,6 +676,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       outstandingBalance: existing.outstandingBalance,
       lastVisitAt: existing.lastVisitAt,
       lastReminderAt: existing.lastReminderAt,
+      serviceReminders: existing.serviceReminders,
       archived: existing.archived,
       createdById: existing.createdById,
       createdByName: existing.createdByName,
@@ -702,7 +704,23 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final latest = state.value;
     if (latest == null) return;
     state = AsyncData(latest.copyWith(customers: [
-      for (final c in latest.customers) c.id == id ? c.withVip(vip) : c,
+      for (final c in latest.customers) c.id == id ? c.copyWith(isVip: vip) : c,
+    ]));
+  }
+
+  /// This client's own reminders ("beard every 5 days"), replacing the ones
+  /// they had. Empty = back to the salon's usual 21 days.
+  Future<void> setServiceReminders(String id, Map<String, ServiceReminder> reminders) async {
+    _requireBiller();
+    if (reminders.values.any((r) => r.days < 1 || r.days > 365)) {
+      throw Exception('Reminder days must be between 1 and 365');
+    }
+    await _fs.setServiceReminders(id, reminders);
+    // Re-read after the await - see the note in archiveCustomer.
+    final latest = state.value;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(customers: [
+      for (final c in latest.customers) c.id == id ? c.copyWith(serviceReminders: reminders) : c,
     ]));
   }
 
@@ -741,6 +759,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
             outstandingBalance: c.outstandingBalance,
             lastVisitAt: c.lastVisitAt,
             lastReminderAt: c.lastReminderAt,
+            serviceReminders: c.serviceReminders,
             archived: c.archived,
             createdById: c.createdById,
             createdByName: c.createdByName,
@@ -1432,11 +1451,26 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // The come-back reminder's date when a service on this bill has its own
     // gap (the earliest wins); null leaves the client on the salon's general
     // gap. See functions/index.js runDailyMessages.
+    final visit = replaces?.createdAt ?? DateTime.now();
+    final served = [for (final d in drafts) if (d.type == 'SERVICE') d.serviceId];
     final ownGap = earliestServiceReminderDays([
-      for (final d in drafts)
-        if (d.type == 'SERVICE') ...current.services.where((s) => s.id == d.serviceId),
+      // One this client has their own reminder for goes by that instead.
+      for (final id in served)
+        if (!customer.serviceReminders.containsKey(id)) ...current.services.where((s) => s.id == id),
     ]);
-    final reminderDueOn = ownGap == null ? null : reminderDueDate(replaces?.createdAt ?? DateTime.now(), ownGap);
+    // Correcting a bill: count from where they stood before it.
+    final remindersBefore = {
+      ...customer.serviceReminders,
+      if (replaces?.customerId == customerId)
+        ...putBackBy(customer.serviceReminders, [for (final i in replaces!.items) i.serviceId], visit),
+    };
+    final restarted = restartedBy(remindersBefore, served, visit);
+    final reminders = {...remindersBefore, ...restarted};
+    final nextOwn = nextReminderDay(reminders, DateTime.now());
+    final reminderDueOn = ([
+      if (ownGap != null) reminderDueDate(visit, ownGap),
+      if (nextOwn != null) nextOwn,
+    ]..sort()).firstOrNull;
 
     // Last, once everything above has passed. If saving the new bill then
     // fails, submitting again carries on from here.
@@ -1478,6 +1512,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       firstVisit: firstVisit,
       reminderReturn: reminderReturn,
       reminderDueOn: reminderDueOn,
+      restartedReminders: restarted,
       settleLater: atDesk,
       discountReason: discountReason?.trim(),
       replaces: replaces == null
@@ -1624,6 +1659,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
               outstandingBalance: _round2(c.outstandingBalance + created.amountDue),
               lastVisitAt: created.createdAt ?? DateTime.now(),
               lastReminderAt: reminderReturn ? null : c.lastReminderAt,
+              serviceReminders: reminders,
               birthday: c.birthday,
               whatsappOptIn: c.whatsappOptIn,
               whatsappConsentAt: c.whatsappConsentAt,

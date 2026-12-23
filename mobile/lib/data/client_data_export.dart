@@ -28,6 +28,7 @@ List<List<Object?>> clientDataRows(
     ['Gender', switch (c.gender) { 'FEMALE' || 'F' => 'Female', 'MALE' || 'M' => 'Male', _ => '' }],
     ['Birthday', formatBirthday(c.birthday) ?? ''],
     ['Notes', c.notes ?? ''],
+    ['Reminders', [for (final r in c.serviceReminders.values) '${r.name} every ${r.days} days'].join(', ')],
     ['Client since', day(c.createdAt)],
     ['Visits', c.visitCount],
     ['Total spent', money(c.totalSpent)],
