@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/appointment.dart';
 import 'package:mobile/data/models.dart';
+import 'package:mobile/features/appointments/appointments_page.dart' show bookingStatus;
 import 'package:mobile/features/employee/front_desk_home.dart';
 
 final now = DateTime(2026, 12, 8, 15);
@@ -112,5 +113,16 @@ void main() {
     expect(isLate(at(now.subtract(const Duration(minutes: 10))), now), isFalse);
     expect(isLate(at(now.subtract(const Duration(minutes: 20))), now), isTrue);
     expect(isLate(at(now.subtract(const Duration(minutes: 20)), kAppointmentDone), now), isFalse);
+
+    // Each status has its own word and its own colour.
+    final late = now.subtract(const Duration(minutes: 20));
+    final shown = [
+      bookingStatus(at(now), now),
+      bookingStatus(at(late), now),
+      bookingStatus(at(late, kAppointmentDone), now),
+      bookingStatus(at(late, kAppointmentCancelled), now),
+    ];
+    expect([for (final s in shown) s.$1], ['Booked', 'Late', 'Done', 'Cancelled']);
+    expect({for (final s in shown) s.$2}, hasLength(4));
   });
 }

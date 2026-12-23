@@ -332,8 +332,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     // anyone else's employeePay doc.
     fs.listEmployeesWithPay(payFor: selfId),
     fs.listCustomers(),
-    fs.listServiceCategories(),
-    fs.listServices(),
+    fs.loadMenu(changedAt: preloadedSettings?.menuChangedAt, useCache: preloadedSettings != null),
     fs.listInventory(),
     fs.listBills(branchId: auth.isReceptionist ? (auth.branchId ?? '') : null),
     // Expenses are deliberately absent: they belong to one screen and load
@@ -356,16 +355,15 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
   final branchesFS = results[1] as List<FSBranch>;
   final employeesFS = results[2] as List<FSEmployee>;
   final customersFS = results[3] as List<FSCustomer>;
-  final categoriesFS = results[4] as List<FSServiceCategory>;
-  final servicesFS = results[5] as List<FSService>;
-  final inventoryFS = results[6] as List<FSInventoryItem>;
-  final billsFS = results[7] as List<FSBill>;
-  final pendingPaymentRequestsCounted = results[8] as int;
-  final salesTargetsFS = results[9] as List<FSSalesTarget>;
-  final commissionsFS = results[10] as List<FSCommissionRecord>;
-  final attendanceFS = results[11] as List<FSAttendanceRecord>;
-  final whatsappReady = results[12] as bool;
-  final clientPackages = results[13] as List<ClientPackage>;
+  final (categoriesFS, servicesFS) = results[4] as (List<FSServiceCategory>, List<FSService>);
+  final inventoryFS = results[5] as List<FSInventoryItem>;
+  final billsFS = results[6] as List<FSBill>;
+  final pendingPaymentRequestsCounted = results[7] as int;
+  final salesTargetsFS = results[8] as List<FSSalesTarget>;
+  final commissionsFS = results[9] as List<FSCommissionRecord>;
+  final attendanceFS = results[10] as List<FSAttendanceRecord>;
+  final whatsappReady = results[11] as bool;
+  final clientPackages = results[12] as List<ClientPackage>;
 
   // Pay still on roster docs (from before employeePay existed, or written
   // by an old cached copy of the app) is readable by every coworker, so the

@@ -126,7 +126,8 @@ header has a button for each that shows it full screen for a client.
 
 - Images live in the **shared** `salon-saas-87b6a` Storage at
   `salonQr/{salonId}/{payment|review}.jpg`, shrunk on the phone first
-  (`lib/data/qr_image.dart`: max 800px JPEG, under 250 KB). Their URLs are
+  (`lib/data/qr_image.dart`: cut down to the QR itself when `findQr` finds
+  one, else kept whole; max 800px JPEG, under 250 KB). Their URLs are
   saved in that salon's own `settings/main` (`paymentQrUrl`,
   `reviewQrUrl`).
 - **Uploads only go through the `uploadSalonQr` function**
@@ -295,6 +296,14 @@ fills in ~10 days, so anything summed from them under-reports.
   `AppData`, so billing, the menu and stock alerts never offer them, while
   every bill line keeps its own copy of name and price. Name/SKU uniqueness
   checks ignore archived entries so a removed name can be reused.
+- **The menu is kept on the device** (`SalonFirestore.loadMenu`): opening the
+  app reads services and categories from the cache (2 count reads, not ~190)
+  only if this device read them in full today, `settings/main.menuChangedAt`
+  hasn't moved and the counts match the server. Pull to refresh always reads
+  fresh. **Every write to `services` / `serviceCategories` must go through
+  `_menuBatch()`**, which moves that stamp. A price edited in the Console
+  shows the next day, or after a pull to refresh. Never cache staff, branches
+  or products this way (it once showed a roster two people short).
 - **The service menu has two sides and categories.** A service may carry
   `audience` (`GENTS` / `LADIES`; absent = both, which is what older services
   read as). Categories are each salon's own - whatever its services
@@ -909,6 +918,8 @@ expenses with her `branchId`. The app that uses both can merge any time after.
 - New Bill lines can each carry their own stylist (`_lineStaff`, shown once
   a bill has 2+ lines); bill items already stored a per-line employeeId,
   so commission follows the line.
+- Status colours come from `bookingStatus`: blue booked, amber late, green
+  done, red cancelled (the pill, and the time in the day's list).
 - On a phone the calendar shows one week (tap the month's name for all of it)
   so the day's bookings are in view; Book sits beside the day's title, never
   floating over the bookings' Call and WhatsApp.

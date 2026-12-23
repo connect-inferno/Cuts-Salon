@@ -6,6 +6,7 @@ import '../data/appointment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/branch_menu.dart';
 import '../data/attendance_shift.dart';
 import '../data/bill_math.dart';
@@ -145,27 +146,11 @@ class SalonFirestore {
 
   // --- Branches ---
 
-  // --- Catalog freshness: removed, deliberately ---
-  //
-  // There was a version-stamp gate here: a `catalogVersion` counter on the
-  // settings doc, bumped by every catalog write, compared against the cached
-  // copy to decide whether the ~54 catalog documents could be served from
-  // cache. It saved ~54 reads a load and it was WRONG - it shipped a team
-  // roster two employees short.
-  //
-  // The premise was that every catalog write goes through this class. It
-  // does not. CLAUDE.md's own onboarding says to create the owner's
-  // employees/{uid} document by hand in the Firebase console, and anything
-  // written that way never bumps the counter - so the gate keeps serving a
-  // stale cache indefinitely, with no error and nothing in the UI to say so.
-  // A partial cache passes an isNotEmpty check just as happily as a
-  // complete one.
-  //
-  // If this is worth revisiting: gate on a count() aggregation instead (one
-  // read per collection, catches out-of-band adds and deletes), and accept
-  // that an out-of-band EDIT with an unchanged count would still slip
-  // through. Given `services` carries the prices bills are built from, that
-  // residual risk is why this was not simply patched.
+  // Branches, staff and products are always read from the server. A version
+  // stamp once let all of them come from the cache for good, and shipped a
+  // roster two employees short: a doc added by hand in the Console never
+  // bumped the stamp. Only the menu is cached now, with the limits that one
+  // lacked - see [loadMenu].
 
   Future<List<FSBranch>> listBranches() async {
     final snap = await db.collection('branches').get();
@@ -535,13 +520,50 @@ class SalonFirestore {
 
   // --- Catalog ---
 
-  Future<List<FSServiceCategory>> listServiceCategories() async {
-    final snap = await db.collection('serviceCategories').get();
-    return snap.docs.map(FSServiceCategory.fromFirestore).toList();
+  /// Categories and services. With [useCache] (opening the app, never a
+  /// refresh) this device's own copy is used when [menuCacheTrusted] says so
+  /// and it holds as many docs as the server counts: 2 reads, not ~150.
+  /// Prices come from here, so any doubt means a full read.
+  ///
+  /// [changedAt] must have been read before this is called, so a change made
+  /// in between is only ever read again, never missed.
+  Future<(List<FSServiceCategory>, List<FSService>)> loadMenu({DateTime? changedAt, bool useCache = false}) async {
+    final cats = db.collection('serviceCategories');
+    final servs = db.collection('services');
+    final key = 'stylux.menuRead.${db.app.options.projectId}';
+    SharedPreferences? prefs;
+    if (useCache) {
+      try {
+        prefs = await SharedPreferences.getInstance();
+      } catch (_) {}
+    }
+    if (menuCacheTrusted(prefs?.getStringList(key), changedAt, DateTime.now())) {
+      try {
+        final (c, s, cn, sn) =
+            await (_cachedDocs(cats), _cachedDocs(servs), cats.count().get(), servs.count().get()).wait;
+        if (c.length == cn.count && s.length == sn.count) {
+          return (c.map(FSServiceCategory.fromFirestore).toList(), s.map(FSService.fromFirestore).toList());
+        }
+      } catch (_) {
+        // Fall through to the full read.
+      }
+    }
+    final (c, s) = await (cats.get(), servs.get()).wait;
+    // Offline, get() quietly answers from the cache: not worth noting down.
+    if (!c.metadata.isFromCache && !s.metadata.isFromCache) {
+      prefs?.setStringList(key, menuReadNote(changedAt, DateTime.now())).ignore();
+    }
+    return (c.docs.map(FSServiceCategory.fromFirestore).toList(), s.docs.map(FSService.fromFirestore).toList());
   }
 
+  /// Every menu write goes in one of these: it also stamps the settings doc,
+  /// which is how other devices know their copy is old.
+  WriteBatch _menuBatch() => db.batch()
+    ..set(db.collection('settings').doc('main'), {'menuChangedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+
   Future<FSServiceCategory> createServiceCategory(String name) async {
-    final ref = await db.collection('serviceCategories').add({'name': name});
+    final ref = db.collection('serviceCategories').doc();
+    await (_menuBatch()..set(ref, {'name': name})).commit();
     return FSServiceCategory(id: ref.id, name: name);
   }
 
@@ -551,13 +573,9 @@ class SalonFirestore {
     return snap.docs.isNotEmpty;
   }
 
-  Future<List<FSService>> listServices() async {
-    final snap = await db.collection('services').get();
-    return snap.docs.map(FSService.fromFirestore).toList();
-  }
-
   Future<FSService> createService(FSService service) async {
-    final ref = await db.collection('services').add(service.toFirestore());
+    final ref = db.collection('services').doc();
+    await (_menuBatch()..set(ref, service.toFirestore())).commit();
     return FSService(
       id: ref.id,
       name: service.name,
@@ -600,7 +618,7 @@ class SalonFirestore {
     }
     // One batch holds at most 500 writes.
     for (var i = 0; i < writes.length; i += 400) {
-      final batch = db.batch();
+      final batch = _menuBatch();
       for (final write in writes.skip(i).take(400)) {
         write(batch);
       }
@@ -609,7 +627,7 @@ class SalonFirestore {
   }
 
   Future<void> updateService(String id, Map<String, dynamic> changes) =>
-      db.collection('services').doc(id).update(changes);
+      (_menuBatch()..update(db.collection('services').doc(id), changes)).commit();
 
   // Mirrors service.service.ts's per-salon name-uniqueness check.
   // A removed (archived) service doesn't hold on to its name - a salon that
@@ -3129,6 +3147,16 @@ DateTime monthAfterKey(String key) {
   final parts = key.split('-');
   return DateTime(int.parse(parts[0]), int.parse(parts[1]) + 1, 1);
 }
+
+/// Whether this device's copy of the service menu may be used: [note]
+/// ([menuReadNote]) says it was read in full today, and the menu's change
+/// stamp hasn't moved since. The day limit is for edits that leave no stamp
+/// (the Firebase Console, an old copy of the app).
+bool menuCacheTrusted(List<String>? note, DateTime? changedAt, DateTime now) =>
+    note != null && listEquals(note, menuReadNote(changedAt, now));
+
+List<String> menuReadNote(DateTime? changedAt, DateTime now) =>
+    ['${changedAt?.microsecondsSinceEpoch}', '${now.year}-${now.month}-${now.day}'];
 
 /// Which Reports months can come from the device's cache. A month only
 /// stops changing once it is over, and a copy cached while it was still
