@@ -711,6 +711,15 @@ fills in ~10 days, so anything summed from them under-reports.
   attention + recent bills), and Clients / Team show the open person beside the list
   (`OwnerCustomerDetailPage(embedded: true)`, `_detailSections` for staff -
   one staff design everywhere).
+- **A tablet on its side gets the till too** (`_buildBody`: 740px of content,
+  screen wider than tall): narrower bill, Discount scrolls with the services.
+  Judged by the screen, not the space left, so a keyboard can't flip it.
+  Upright it is the phone layout. The app may rotate (`web/manifest.json`).
+- **An unfinished bill waits** while another tab is open or a tablet turns:
+  both dashboards keep New Bill alive with `_billKey` (a GlobalKey) while
+  `OwnerBillingTab.hasDraft`. A bill started for a client or a booking gets a
+  new key, so it never lands on another client's bill. **Clear** on the bill
+  starts over. Not saved anywhere: closing the app loses it.
 - **The side menu never goes away on a big screen.** `pushAppRoute` wraps
   every page in `PageBesideMenu` (`widgets/desktop_menu.dart`), which draws the
   dashboard's own menu on its left (from 900px owner, 800px staff) with that

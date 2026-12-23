@@ -84,6 +84,10 @@ class OwnerBillingTab extends StatefulWidget {
     this.editReason,
   });
 
+  /// Whether the New Bill under [key] has anything on it yet, so a dashboard
+  /// keeps it while another tab is open.
+  static bool hasDraft(GlobalKey key) => (key.currentState as _OwnerBillingTabState?)?._hasDraft ?? false;
+
   @override
   State<OwnerBillingTab> createState() => _OwnerBillingTabState();
 }
@@ -118,6 +122,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   /// price is split evenly, one bill line each, so each gets commission on
   /// their share.
   final Map<String, List<String>> _sharedWith = {};
+
+  bool get _hasDraft =>
+      _selectedCustomerId != null || _selectedServiceIds.isNotEmpty || _selectedProductQuantities.isNotEmpty;
 
   bool get _manyLines => _selectedServiceIds.length + _selectedProductQuantities.length > 1;
 
@@ -675,11 +682,20 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           // A laptop front desk, like a till: the whole menu on the left, one
-          // tap per service; the bill, payment and Create on the right.
-          if (constraints.maxWidth >= 960) {
+          // tap per service; the bill, payment and Create on the right. A
+          // tablet on its side gets it too, a bit narrower. Judged by the
+          // screen, which a keyboard doesn't shrink, so typing can't flip it.
+          final screen = MediaQuery.sizeOf(context);
+          final tablet = constraints.maxWidth >= 740 && screen.width > screen.height && screen.height >= 560;
+          if (constraints.maxWidth >= 960 || tablet) {
+            final roomy = constraints.maxWidth >= 960;
             // Discount stays put however many services are added. A very short
-            // window has no room for that beside payment and Create.
-            final pinDiscount = constraints.maxHeight >= 560;
+            // window, or a tablet, has no room for that beside payment and
+            // Create. The keyboard's height is added back: moving the box
+            // while someone types in it would close the keyboard.
+            final view = View.of(context);
+            final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+            final pinDiscount = roomy && constraints.maxHeight + keyboard >= 560;
             return Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -689,7 +705,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 12, 24),
+                        padding: roomy ? const EdgeInsets.fromLTRB(24, 16, 12, 24) : const EdgeInsets.fromLTRB(16, 14, 8, 16),
                         child: DsCard(
                           padding: EdgeInsets.zero,
                           child: ClipRRect(
@@ -700,9 +716,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       ),
                     ),
                     SizedBox(
-                      width: 400,
+                      width: roomy ? 400 : 330,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 16, 24, 24),
+                        padding: roomy ? const EdgeInsets.fromLTRB(12, 16, 24, 24) : const EdgeInsets.fromLTRB(8, 14, 16, 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -714,10 +730,13 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                               ], EdgeInsets.zero),
                             ),
                             const SizedBox(height: 14),
-                            if (pinDiscount) ...[_buildDiscount(discountAmount), const SizedBox(height: 14)],
+                            // Gives way to a keyboard, so the box being typed in stays in view.
                             ConstrainedBox(
-                              constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.75),
-                              child: SingleChildScrollView(child: dock(menuBeside: true)),
+                              constraints: BoxConstraints(maxHeight: constraints.maxHeight * (keyboard > 0 ? 0.4 : 0.75)),
+                              child: scroll([
+                                if (pinDiscount) ...[_buildDiscount(discountAmount), const SizedBox(height: 14)],
+                                dock(menuBeside: true),
+                              ], EdgeInsets.zero),
                             ),
                           ],
                         ),
@@ -1145,8 +1164,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('by ${who?.name ?? 'Choose'}',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: changed ? AppTheme.primaryBlue : AppTheme.slateMedium)),
+              Flexible(
+                child: Text('by ${who?.name ?? 'Choose'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: changed ? AppTheme.primaryBlue : AppTheme.slateMedium)),
+              ),
               const SizedBox(width: 4),
               Icon(PhosphorIconsBold.caretDown, size: 10, color: changed ? AppTheme.primaryBlue : AppTheme.slateMedium),
             ],
@@ -1185,6 +1208,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 ),
                 if (count > 0)
                   Text('$count item${count == 1 ? '' : 's'}', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                if (count > 0 && widget.editing == null)
+                  TextButton(
+                    key: const Key('clearBill'),
+                    onPressed: _askClear,
+                    child: const Text('Clear'),
+                  ),
               ],
             ),
           ),
@@ -2052,24 +2081,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         if (context.mounted) Navigator.of(context).pop();
         return;
       }
-      setState(() {
-        _selectedServiceIds.clear();
-        _selectedProductQuantities.clear();
-        _servicePrices.clear();
-        _customRates.clear();
-        _lineStaff.clear();
-        _serviceQty.clear();
-        _sharedWith.clear();
-        _usePackage = true;
-        _partPaymentController.clear();
-        _upiNowController.clear();
-        _offerId = null;
-        _discountPercent = 0.0;
-        _discountRupeesController.clear();
-        _discountPercentController.clear();
-        _selectedCustomerId = null;
-        _serviceAudience = null; // the last client's side of the menu
-      });
+      setState(_clearForm);
       // "View bill": the bill's own sheet, with send, dues and the rest.
       if (next == 'view' && context.mounted) {
         await showBillDetailSheet(context, bill: saved, state: ref.read(appDataProvider).valueOrNull ?? state);
@@ -2100,6 +2112,51 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       if (owed > 0) '${formatInr(owed.toDouble())} due - it is listed in Clients › Dues.',
     ];
     return parts.join(' ');
+  }
+
+  void _clearForm() {
+    _selectedServiceIds.clear();
+    _selectedProductQuantities.clear();
+    _servicePrices.clear();
+    _customRates.clear();
+    _lineStaff.clear();
+    _serviceQty.clear();
+    _sharedWith.clear();
+    _usePackage = true;
+    _partPaymentController.clear();
+    _upiNowController.clear();
+    _offerId = null;
+    _discountPercent = 0.0;
+    _discountRupeesController.clear();
+    _discountPercentController.clear();
+    _selectedCustomerId = null;
+    _serviceAudience = null; // the last client's side of the menu
+    _appointment = null;
+  }
+
+  /// Leaving the tab keeps a bill, so this is the way to start over.
+  Future<void> _askClear() async {
+    final sure = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: 'Clear this bill?',
+        actions: AppDialogActions(
+          cancelLabel: 'Keep it',
+          submitLabel: 'Clear',
+          submitColor: AppTheme.accentRed,
+          onSubmit: () => Navigator.pop(ctx, true),
+        ),
+        child: const Text(
+          'The client, services and discount come off. Nothing has been saved yet.',
+          style: TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
+        ),
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() {
+      _clearForm();
+      _paymentMethod = 'UPI';
+    });
   }
 
   double _typed(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0;

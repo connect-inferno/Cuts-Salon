@@ -56,10 +56,7 @@ class _AppPageSwitcherState extends State<AppPageSwitcher> {
       layoutBuilder: (currentChild, previousChildren) {
         return Stack(
           alignment: Alignment.topCenter,
-          children: [
-            for (final c in previousChildren) Offstage(child: c),
-            if (currentChild != null) currentChild,
-          ],
+          children: [if (currentChild != null) currentChild],
         );
       },
       child: widget.child,

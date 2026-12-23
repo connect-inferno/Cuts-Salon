@@ -81,6 +81,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
 
   final _menu = GlobalKey<SpatialDrawerShellState>();
 
+  /// Keeps a half-made bill while another tab is open, and when a tablet is
+  /// turned and the page swaps layouts. A new key is a clean New Bill.
+  GlobalKey _billKey = GlobalKey();
+
   late final DesktopMenu _sideMenu = (
     minWidth: kOwnerMobileBreakpoint,
     build: (context, ref, label) => _buildDrawer(context, ref, isModal: false, openPage: label, overPage: true),
@@ -104,9 +108,13 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
+    FocusManager.instance.primaryFocus?.unfocus(); // a kept bill's box would hold the keyboard
     setState(() {
       _activeTab = tab;
-      if (tab != OwnerTab.billing) {
+      if (tab == OwnerTab.billing) {
+        // Back to the bill that was being made, not the history.
+        OwnerBillingTab.hasDraft(_billKey) ? _showHistory ??= false : _billKey = GlobalKey();
+      } else {
         _billAppointment = null;
         _preselectedCustomerId = null;
         _showHistory = null;
@@ -484,13 +492,17 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     setState(() {
       _preselectedCustomerId = customer.id;
       _billAppointment = null;
+      _billKey = GlobalKey(); // never on top of another client's bill
     });
     _switchToTab(OwnerTab.billing);
   }
 
   /// New Bill filled in from a booking (its "Start bill").
   void _startBillFromAppointment(Appointment a) {
-    setState(() => _billAppointment = a);
+    setState(() {
+      _billAppointment = a;
+      _billKey = GlobalKey();
+    });
     _switchToTab(OwnerTab.billing);
   }
 
@@ -593,12 +605,20 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                     children: [
                       _buildDrawer(ctx, ref, isModal: false),
                       Expanded(
-                        child: AppPageSwitcher(
-                          index: _activeTab.index,
-                          child: PullToRefresh(
-                            key: pages[_activeTab.index].key,
-                            child: pages[_activeTab.index],
-                          ),
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                            if (_activeTab != OwnerTab.billing && OwnerBillingTab.hasDraft(_billKey))
+                              Offstage(child: pages[OwnerTab.billing.index]),
+                            AppPageSwitcher(
+                              key: const ValueKey('tabs'),
+                              index: _activeTab.index,
+                              child: PullToRefresh(
+                                key: pages[_activeTab.index].key,
+                                child: pages[_activeTab.index],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -666,12 +686,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 ? _selectedBranchId
                 : null,
       ),
-      OwnerBillingTab(
+      KeyedSubtree(
         key: const ValueKey('billing'),
-        preselectedCustomerId: _preselectedCustomerId,
-        appointment: _billAppointment,
-        showHistory: _showHistory,
-        onOpenNotifications: () => _openNotifications(context),
+        child: OwnerBillingTab(
+          key: _billKey,
+          preselectedCustomerId: _preselectedCustomerId,
+          appointment: _billAppointment,
+          showHistory: _showHistory,
+          onOpenNotifications: () => _openNotifications(context),
+        ),
       ),
       OwnerCustomersTab(
         key: ValueKey('clients-$_clientsOpened'),

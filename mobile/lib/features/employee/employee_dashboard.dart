@@ -158,17 +158,25 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     setState(() {
       _billFor = c.id;
       _billAppointment = null;
+      _billKey = GlobalKey(); // never on top of another client's bill
     });
     _switchToTab(EmployeeTab.work);
   }
 
   /// New Bill filled in from a booking (its "Start bill").
   void _startBillFromAppointment(Appointment a) {
-    setState(() => _billAppointment = a);
+    setState(() {
+      _billAppointment = a;
+      _billKey = GlobalKey();
+    });
     _switchToTab(EmployeeTab.work);
   }
 
   final _menu = GlobalKey<SpatialDrawerShellState>();
+
+  /// Keeps a half-made bill while another tab is open, and when a tablet is
+  /// turned and the page swaps layouts. A new key is a clean New Bill.
+  GlobalKey _billKey = GlobalKey();
 
   late final DesktopMenu _sideMenu = (
     minWidth: _kMobileBreakpoint,
@@ -196,9 +204,13 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     Navigator.of(context).popUntil((route) => route.isFirst);
     _menu.currentState?.close();
     if (_activeTab == tab) return;
+    FocusManager.instance.primaryFocus?.unfocus(); // a kept bill's box would hold the keyboard
     setState(() {
       _activeTab = tab;
-      if (tab != EmployeeTab.work) {
+      if (tab == EmployeeTab.work) {
+        // Back to the bill that was being made, not the history.
+        OwnerBillingTab.hasDraft(_billKey) ? _showHistory ??= false : _billKey = GlobalKey();
+      } else {
         _billAppointment = null;
         _billFor = null;
         _showHistory = null;
@@ -507,9 +519,17 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                     children: [
                       _buildDrawer(ctx, empProfile, state, isModal: false),
                       Expanded(
-                        child: AppPageSwitcher(
-                          index: _activeTab.index,
-                          child: pages[_activeTab.index],
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                            if (_activeTab != EmployeeTab.work && OwnerBillingTab.hasDraft(_billKey))
+                              Offstage(child: pages[EmployeeTab.work.index]),
+                            AppPageSwitcher(
+                              key: const ValueKey('tabs'),
+                              index: _activeTab.index,
+                              child: pages[_activeTab.index],
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -593,6 +613,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         PullToRefresh(
           key: const ValueKey('work'),
           child: OwnerBillingTab(
+            key: _billKey,
             preselectedCustomerId: _billFor,
             appointment: _billAppointment,
             showHistory: _showHistory,
