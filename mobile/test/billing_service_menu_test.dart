@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
@@ -19,6 +20,10 @@ import 'package:mobile/data/offer.dart';
 import 'package:mobile/widgets/app_dialog.dart';
 import 'package:mobile/data/service_menu.dart';
 import 'package:mobile/features/appointments/appointments_page.dart';
+import 'package:mobile/features/auth/auth_provider.dart';
+import 'package:mobile/features/auth/auth_state.dart';
+import 'package:mobile/features/employee/employee_dashboard.dart';
+import 'package:mobile/features/owner/owner_dashboard.dart';
 import 'package:mobile/features/owner/widgets/owner_billing_inventory_expenses_tab.dart';
 import 'package:mobile/widgets/branch_button.dart';
 
@@ -97,6 +102,7 @@ class _Stub extends AppDataNotifier {
   Bill? replaced;
   String? method;
   double? discount, credit;
+  Bill? saves; // what a save gives back; none = it fails
   String? reason;
 
   @override
@@ -121,8 +127,18 @@ class _Stub extends AppDataNotifier {
     discount = discountAmount;
     credit = packageCredit;
     reason = discountReason;
-    throw Exception('stub: not saved');
+    return saves ?? (throw Exception('stub: not saved'));
   }
+}
+
+class _Owner extends AuthController {
+  @override
+  AuthState build() => AuthState(userId: 'o', role: 'OWNER');
+}
+
+class _Desk extends AuthController {
+  @override
+  AuthState build() => AuthState(userId: 'd', role: 'RECEPTIONIST', employeeProfileId: 'd', branchId: 'b1');
 }
 
 EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
@@ -140,7 +156,7 @@ EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
     );
 
 Future<void> _pump(WidgetTester tester, AppData data,
-    {Size size = const Size(390, 844), String? client, Appointment? appointment, _Stub? stub, Bill? editing}) async {
+    {Size size = const Size(390, 844), double sideMenu = 0, String? client, Appointment? appointment, _Stub? stub, Bill? editing}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -152,11 +168,14 @@ Future<void> _pump(WidgetTester tester, AppData data,
           routes: [
             GoRoute(
               path: '/',
-              builder: (_, __) => Scaffold(body: OwnerBillingTab(
-                preselectedCustomerId: client,
-                appointment: appointment,
-                editing: editing,
-                editReason: 'Wrong service',
+              builder: (_, __) => Scaffold(body: Padding(
+                padding: EdgeInsets.only(left: sideMenu),
+                child: OwnerBillingTab(
+                  preselectedCustomerId: client,
+                  appointment: appointment,
+                  editing: editing,
+                  editReason: 'Wrong service',
+                ),
               )),
             ),
             // pushAppRoute's stacked page.
@@ -167,6 +186,40 @@ Future<void> _pump(WidgetTester tester, AppData data,
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// The owner's (or front desk's) whole screen, tabs and menu included.
+Future<void> _pumpOwner(WidgetTester tester, Size size, {bool desk = false, _Stub? stub}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      appDataProvider.overrideWith(() => stub ?? _Stub(_data(moreStaff: [if (desk) _stylist('d', 'Desk')]))),
+      authControllerProvider.overrideWith(desk ? _Desk.new : _Owner.new),
+    ],
+    child: MaterialApp.router(
+      routerConfig: GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => desk ? const EmployeeDashboard() : const OwnerDashboard()),
+        GoRoute(path: '/page', builder: (_, state) => openedPage(state.extra)!),
+      ]),
+    ),
+  ));
+  await tester.pump(const Duration(seconds: 1));
+}
+
+/// Enough frames for a page or pop-up to open. Not pumpAndSettle: Home's bell
+/// keeps blinking.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+}
+
+Future<void> _go(WidgetTester tester, String tab) async {
+  await tester.tap(find.text(tab).last);
+  await _settle(tester);
 }
 
 Future<void> _openPicker(WidgetTester tester) async {
@@ -243,6 +296,158 @@ void main() {
     }
   });
 
+  group('an unfinished bill', () {
+    for (final (name, size) in const [('phone', Size(390, 844)), ('laptop', Size(1366, 900))]) {
+      Future<void> start(WidgetTester tester) async {
+        await _pumpOwner(tester, size);
+        await _go(tester, 'Billing');
+        if (name == 'phone') {
+          await _openPicker(tester);
+          await tester.tap(find.text('Mens Cut'));
+          await tester.pumpAndSettle();
+          await _done(tester);
+        } else {
+          await tester.tap(find.byKey(const Key('tile_1')));
+        }
+        await _settle(tester);
+        expect(find.byTooltip('Remove Mens Cut'), findsOneWidget);
+      }
+
+      testWidgets('is still there after another tab, on a $name', (tester) async {
+        await start(tester);
+        await tester.tap(find.text('History'));
+        await _settle(tester);
+        for (final other in ['Clients', 'Home']) {
+          await _go(tester, other);
+          expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+          await _go(tester, 'Billing');
+          expect(find.byTooltip('Remove Mens Cut'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('never lands on another client, on a $name', (tester) async {
+        await start(tester);
+        await _go(tester, 'Clients');
+        await tester.tap(find.text('Priya').first);
+        await _settle(tester);
+        await tester.tap(find.textContaining('New bill for'));
+        await _settle(tester);
+        expect(find.text('Priya'), findsOneWidget);
+        expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+      });
+
+      testWidgets('can be cleared, on a $name', (tester) async {
+        await start(tester);
+        await tester.tap(find.byKey(const Key('clearBill')));
+        await _settle(tester);
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Clear'));
+        await _settle(tester);
+        expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+        await _go(tester, 'Clients');
+        await _go(tester, 'Billing');
+        expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+      });
+    }
+  });
+
+  testWidgets('a saved bill is gone, even on tapping straight to another tab', (tester) async {
+    final stub = _Stub(_data())
+      ..saves = Bill(
+        id: 'n', invoiceNumber: 'INV-0009', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
+        taxAmount: 0, finalAmount: 300, paymentMethod: 'UPI', amountPaid: 300, status: 'COMPLETED',
+        createdAt: DateTime(2026, 12, 10, 15), items: const [],
+      );
+    await _pumpOwner(tester, const Size(1366, 900), stub: stub);
+    await _go(tester, 'Clients');
+    await tester.tap(find.text('Priya').first);
+    await _settle(tester);
+    await tester.tap(find.textContaining('New bill for'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('tile_1')));
+    await _settle(tester);
+    await tester.tap(find.text('Create bill'));
+    await _settle(tester);
+    expect(find.text('Bill INV-0009 created'), findsOneWidget);
+    await _go(tester, 'Clients'); // the side menu, not New bill
+    await _go(tester, 'Billing');
+    expect(find.text('Choose a client'), findsWidgets);
+    expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the front desk keeps an unfinished bill too, and when the tablet turns', (tester) async {
+    await _pumpOwner(tester, const Size(1024, 768), desk: true);
+    await _go(tester, 'Billing');
+    await tester.tap(find.byKey(const Key('tile_1')));
+    await _settle(tester);
+    await _go(tester, 'Clients');
+    tester.view.physicalSize = const Size(768, 1024);
+    await _settle(tester);
+    await _go(tester, 'Billing');
+    expect(find.byTooltip('Remove Mens Cut'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('on a tablet', () {
+    const sideways = Size(1024, 768);
+    final gel = InventoryItem(id: 'p', sku: 's', name: 'Hair Gel', category: 'Styling',
+        price: 250, costPrice: 100, stockCount: 2, minAlertThreshold: 1);
+
+    testWidgets('held sideways, the menu is beside the bill', (tester) async {
+      await _pump(tester, _data(inventory: [gel]), size: sideways, sideMenu: 272);
+      expect(find.text('Add services'), findsNothing);
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('addProducts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tile_p')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove Mens Cut').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Remove Hair Gel').hitTestable(), findsOneWidget); // both lines in view
+      expect(find.text('Create bill').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('typing a discount keeps the box and the layout', (tester) async {
+      await _pump(tester, _data(), size: sideways, sideMenu: 272, client: 'c1');
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('discountValue')));
+      await tester.tap(find.byKey(const Key('discountValue')));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 380); // the keyboard
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('discountValue')), '50');
+      await tester.pumpAndSettle();
+      final box = tester.state<EditableTextState>(
+          find.descendant(of: find.byKey(const Key('discountValue')), matching: find.byType(EditableText)));
+      expect(box.widget.focusNode.hasFocus, isTrue);
+      expect(find.byKey(const Key('discountValue')).hitTestable(), findsOneWidget);
+      expect(find.text('Add services'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('turning it keeps the bill being made', (tester) async {
+      await _pumpOwner(tester, sideways);
+      await _go(tester, 'Billing');
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pump(const Duration(seconds: 1));
+      for (final size in const [Size(768, 1024), sideways]) {
+        tester.view.physicalSize = size;
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byTooltip('Remove Mens Cut'), findsOneWidget);
+      }
+    });
+
+    testWidgets('held upright, or a phone on its side, it stays one column', (tester) async {
+      for (final size in const [Size(820, 1050), Size(844, 390)]) {
+        await _pump(tester, _data(), size: size);
+        expect(find.text('Add services'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  });
+
   group('on a laptop', () {
     const laptop = Size(1100, 640);
 
@@ -315,7 +520,7 @@ void main() {
     });
 
     testWidgets('each list opens under its own card, not at the left', (tester) async {
-      await _pump(tester, _data(), size: const Size(760, 700));
+      await _pump(tester, _data(), size: const Size(760, 900));
       await tester.tap(find.text('Done by'));
       await tester.pumpAndSettle();
       final title = tester.getTopLeft(find.text('Who did the service?'));

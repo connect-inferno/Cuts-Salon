@@ -361,31 +361,35 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
               ),
       ),
     );
-    final menu = Column(
+    final newButton = TextButton.icon(
+      onPressed: addService,
+      icon: const Icon(PhosphorIconsBold.plus, size: 13),
+      label: const Text('New'),
+    );
+    // [narrow]: beside the bill on a tablet, too tight for one row of controls.
+    Widget menu({required bool narrow}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
     Padding(
       padding: widget.productsOnly
           ? const EdgeInsets.fromLTRB(16, 12, 16, 10)
           : const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: widget.embedded
+      child: widget.embedded && !narrow
           ? Row(
               children: [
                 SizedBox(width: 210, child: audience),
                 const SizedBox(width: 10),
                 Expanded(child: search),
-                if (canAddService)
-                  TextButton.icon(
-                    onPressed: addService,
-                    icon: const Icon(PhosphorIconsBold.plus, size: 13),
-                    label: const Text('New'),
-                  ),
+                if (canAddService) newButton,
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!widget.productsOnly) ...[audience, const SizedBox(height: 8)],
+                if (!widget.productsOnly) ...[
+                  Row(children: [Expanded(child: audience), if (widget.embedded && canAddService) newButton]),
+                  const SizedBox(height: 8),
+                ],
                 search,
               ],
             ),
@@ -402,7 +406,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      width: MediaQuery.sizeOf(context).width >= 900 ? 180 : 116, // fits names on a laptop
+                      width: !narrow && MediaQuery.sizeOf(context).width >= 900 ? 180 : 116, // fits names on a laptop
                       child: MenuRail(
                         entries: _railEntries(entries, groups),
                         selected: current!,
@@ -417,7 +421,12 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     if (!widget.embedded) _buildDock(state),
       ],
     );
-    if (widget.embedded) return Material(color: Colors.white, child: menu);
+    if (widget.embedded) {
+      return Material(
+        color: Colors.white,
+        child: LayoutBuilder(builder: (context, c) => menu(narrow: c.maxWidth < 500)),
+      );
+    }
 
     return Scaffold(
       backgroundColor: widget.productsOnly ? AppTheme.bgSurface : Colors.white,
@@ -444,7 +453,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
-                child: menu,
+                child: menu(narrow: false),
               ),
             ),
           ),
@@ -804,28 +813,38 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                     color: item.stockCount <= 0 ? AppTheme.textMuted : AppTheme.slateDark,
                   ),
                 ),
-                Text(stockLabel, maxLines: 1, style: TextStyle(fontSize: 12, color: stockColor)),
+                // Picked, the price moves up here: beside - and + a tablet's
+                // card has no width for it.
+                Text.rich(
+                  TextSpan(children: [
+                    if (quantity > 0)
+                      TextSpan(
+                        text: '${formatInr(item.price)}  ',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                      ),
+                    TextSpan(text: stockLabel),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: stockColor),
+                ),
                 const Spacer(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          formatInr(item.price),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.slateDark,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                if (quantity > 0)
+                  Align(alignment: Alignment.centerRight, child: _quantityControl(item, quantity))
+                else
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      formatInr(item.price),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.slateDark,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
-                    if (quantity > 0) _quantityControl(item, quantity),
-                  ],
-                ),
+                  ),
               ],
             ),
           ),

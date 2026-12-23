@@ -6,7 +6,7 @@
     "background_color": "#090D16",
     "theme_color": "#12305B",
     "description": "Stylux is a modern multi-tenant salon management platform for staff and owners.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
