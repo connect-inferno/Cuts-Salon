@@ -3,6 +3,7 @@ import '../../../data/insights.dart';
 import '../../../data/appointment.dart';
 import '../../../data/appointments_provider.dart' show saveAppointment;
 
+import '../../../data/notices.dart' show doneNoticesProvider;
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
 import 'package:flutter/material.dart';
@@ -32,7 +33,6 @@ import '../../../widgets/add_customer_page.dart';
 import '../../../router.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/branch_button.dart';
-import 'owner_packages_page.dart' show packageDate;
 import 'owner_reports_page.dart';
 import 'service_picker_page.dart';
 import '../../../data/money.dart';
@@ -436,7 +436,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               AppPageAction(
                 icon: PhosphorIconsRegular.bell,
                 tooltip: 'Notifications',
-                badgeCount: bellCount(state),
+                badgeCount: bellCount(state, ref.watch(doneNoticesProvider)),
                 onTap: () => widget.onOpenNotifications?.call(),
               ),
             ],

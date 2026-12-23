@@ -7,7 +7,7 @@ import '../../../data/money.dart';
 import '../../../theme.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/whatsapp_send.dart';
-import 'owner_customers_employees_tab.dart' show daysSinceVisit, kFollowUpDays;
+import '../../../data/client_reminders.dart';
 
 /// How long since a client was last in, in the three follow-up groups the
 /// owner works through on the Clients report:
@@ -28,9 +28,8 @@ const int kRecencyRedDays = 60;
 /// null for a client who has never been billed: there is no visit to count
 /// from, and someone who has not started is not someone who drifted away.
 RecencyBand? recencyBandFor(Customer c, DateTime now) {
-  final last = c.lastVisitAt;
-  if (last == null || c.visitCount <= 0) return null;
-  final days = daysSinceVisit(last, now);
+  final days = followUpDays(c, now);
+  if (days == null || c.visitCount <= 0) return null;
   if (days >= kRecencyRedDays) return RecencyBand.red;
   if (days >= kRecencyYellowDays) return RecencyBand.yellow;
   if (days >= kRecencyGreenDays) return RecencyBand.green;
@@ -54,7 +53,7 @@ class RecencyBandInfo {
             AppTheme.slateLight, AppTheme.bgSurface),
         RecencyBand.green => const RecencyBandInfo(
             'Due back', '$kRecencyGreenDays-44 days',
-            'Three weeks or more since they came in. A friendly reminder usually brings them back.',
+            'Three weeks or more since they came in, or due by their own reminder. A friendly reminder usually brings them back.',
             // Navy, not green: a client who hasn't been back isn't good news,
             // and the client list uses the same scale.
             AppTheme.primaryBlue, AppTheme.primaryLight),
@@ -75,6 +74,11 @@ String winBackMessage(RecencyBand band, Customer c, String? salonName) {
   final first = c.name.trim().split(RegExp(r'\s+')).first;
   final salon = (salonName == null || salonName.trim().isEmpty) ? 'the salon' : salonName.trim();
   const ask = 'When would you like to come in next? Reply here and we will book a time that suits you.';
+  final now = DateTime.now();
+  final due = dueReminders(c, now);
+  if (due.isNotEmpty) {
+    return remindersText(c, due, salonName, now);
+  }
   return switch (band) {
     RecencyBand.red => 'Hi $first, we miss you at $salon! It has been a while since your last visit. $ask',
     RecencyBand.yellow => "Hi $first, we haven't seen you at $salon for over a month. $ask",
@@ -735,11 +739,12 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
 
   Widget _clientRow(RecencyBand band, Customer c) {
     final days = daysSinceVisit(c.lastVisitAt!, widget.now);
+    final due = dueReminders(c, widget.now);
     final visits = '${c.visitCount} visit${c.visitCount == 1 ? '' : 's'}';
     return DsListRow(
       leading: DsAvatar(c.name),
       title: c.name,
-      subtitle: '$days days ago · $visits · ${formatInr(c.totalSpent)}',
+      subtitle: due.isNotEmpty ? dueReminderLabel(due, widget.now) : '$days days ago · $visits · ${formatInr(c.totalSpent)}',
       onTap: widget.onOpenClient == null ? null : () => widget.onOpenClient!(c),
       showChevron: false,
       trailing: Row(

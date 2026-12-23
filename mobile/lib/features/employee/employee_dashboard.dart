@@ -32,6 +32,7 @@ import '../../widgets/dues_view.dart';
 import 'employee_payment_requests_view.dart';
 import '../../widgets/liquid_nav_bar.dart';
 import '../../data/money.dart';
+import '../../data/notices.dart' show doneNoticesProvider;
 import '../../data/expenses_provider.dart';
 import '../../data/appointment.dart' show Appointment;
 import '../appointments/appointments_page.dart' show AppointmentsPage, UpcomingAppointmentsCard, openAppointmentForm, openBookingsToday;
@@ -235,7 +236,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     // the stylists' "Payments I collected", which she never uses.
     if (_desk) {
       final data = ref.read(appDataProvider).valueOrNull;
-      final empty = data == null || bellCount(data) == 0;
+      final empty = data == null || bellCount(data, ref.read(doneNoticesProvider)) == 0;
       openAppSubPage(
         context,
         title: 'Notifications',
@@ -244,6 +245,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
             NeedsAttentionCard(
+              onStartBill: _startBillFor,
               onOpen: (kind) => switch (kind) {
                 AttentionKind.dues => openAppSubPage(context,
                     title: 'Dues', subtitle: 'Money due from clients', child: const DuesView()),
@@ -252,12 +254,6 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                 AttentionKind.payNotSet || AttentionKind.lowStock => null,
               },
             ),
-            if (empty)
-              const Padding(
-                padding: EdgeInsets.only(top: 24),
-                child: Text('No dues and no clients due back. All clear.',
-                    textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: AppTheme.textMuted)),
-              ),
           ],
         ),
       );
@@ -577,7 +573,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           AppPageAction(
             icon: PhosphorIconsRegular.bell,
             tooltip: 'Notifications',
-            badgeCount: _desk ? bellCount(state) : 0,
+            badgeCount: _desk ? bellCount(state, ref.watch(doneNoticesProvider)) : 0,
             onTap: () => _openNotifications(context),
           ),
         ],
@@ -662,7 +658,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           key: const ValueKey('appointments'),
           onStartBill: _startBillFromAppointment,
           onOpenNotifications: () => _openNotifications(context),
-          notificationCount: bellCount(state),
+          notificationCount: bellCount(state, ref.watch(doneNoticesProvider)),
         )
       else
       _page(

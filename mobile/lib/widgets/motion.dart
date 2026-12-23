@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -161,6 +163,64 @@ class PopBadge extends StatelessWidget {
         curve: Curves.easeOutCubic,
         builder: (_, t, child) => Transform.scale(scale: t, child: child),
         child: Text('$count', style: const TextStyle(fontSize: 12)),
+      );
+}
+
+/// Blinks a bell's badge three times when the app opens, when it comes back to
+/// the screen and when [count] goes up. Never on and on: something is nearly
+/// always due, so an endless blink would only be ignored.
+class Blink extends StatefulWidget {
+  final int count;
+
+  /// Draws the badge at this strength, 0 to 1.
+  final Widget Function(double alpha) builder;
+
+  const Blink({super.key, required this.count, required this.builder});
+
+  @override
+  State<Blink> createState() => _BlinkState();
+}
+
+class _BlinkState extends State<Blink> with SingleTickerProviderStateMixin {
+  // Every page has its own bell, so opening one is no news by itself. Header
+  // buttons that never count anything (always 0) mustn't touch this.
+  static int _last = 0;
+
+  late final _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 2100));
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onShow: _run);
+    if (widget.count > _last) _blink.forward();
+    if (widget.count > 0) _last = widget.count;
+  }
+
+  @override
+  void didUpdateWidget(Blink old) {
+    super.didUpdateWidget(old);
+    if (widget.count == old.count) return;
+    if (widget.count > old.count) _run();
+    _last = widget.count;
+  }
+
+  void _run() {
+    if (widget.count > 0) _blink.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _blink,
+        builder: (context, _) =>
+            widget.builder(_still(context) ? 1 : 1 - 0.9 * math.pow(math.sin(_blink.value * 3 * math.pi), 2)),
       );
 }
 

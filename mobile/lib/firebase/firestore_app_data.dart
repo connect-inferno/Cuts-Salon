@@ -112,6 +112,7 @@ Customer customerFromFS(FSCustomer c) => Customer(
       outstandingBalance: c.outstandingBalance,
       lastVisitAt: c.lastVisitAt,
       lastReminderAt: c.lastReminderAt,
+      serviceReminders: c.serviceReminders,
       archived: c.archived,
       createdById: c.createdById,
       createdByName: c.createdByName,

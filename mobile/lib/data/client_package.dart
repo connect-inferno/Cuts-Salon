@@ -8,6 +8,11 @@
 /// Pure Dart, unit-tested in test/client_package_test.dart.
 library;
 
+String packageDate(DateTime d) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
 double _r2(num n) => (n * 100).round() / 100;
 
 /// One offer on the salon's list, stored in settings/main.packagePlans.

@@ -27,6 +27,7 @@ import '../../widgets/app_page_switcher.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
 import '../../data/models.dart';
+import '../../data/notices.dart' show doneNoticesProvider;
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/pull_to_refresh.dart';
 import '../../widgets/whatsapp_send.dart';
@@ -515,9 +516,10 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       subtitle:
           payments > 0
               ? '$payments payment${payments == 1 ? '' : 's'} waiting for you to confirm'
-              : 'No payments waiting to confirm',
+              : 'What needs you today',
       child: OwnerPaymentRequestsView(
         header: NeedsAttentionCard(
+          onStartBill: _startBillFor,
           onOpen:
               (kind) => switch (kind) {
                 AttentionKind.payNotSet => _openTeam(context),
@@ -656,6 +658,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         ),
         onOpenAppointments: () => _switchToTab(OwnerTab.appointments),
         onStartBill: _startBillFromAppointment,
+        onStartBillFor: _startBillFor,
         // Drop the selection if that branch has since disappeared, so the
         // header can't keep pointing at a branch that no longer loads.
         selectedBranchId:
@@ -681,7 +684,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         onStartBill: _startBillFromAppointment,
         onOpenNotifications: () => _openNotifications(context),
         notificationCount: switch (ref.watch(appDataProvider).valueOrNull) {
-          final d? => bellCount(d),
+          final d? => bellCount(d, ref.watch(doneNoticesProvider)),
           null => 0,
         },
       ),

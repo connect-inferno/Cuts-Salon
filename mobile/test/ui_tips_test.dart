@@ -106,4 +106,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(await answer, 'Wrong client');
   });
+
+  testWidgets('the bell blinks for something new, then rests; not when one is ticked off', (tester) async {
+    var alpha = 1.0;
+    Future<bool> blinks(int count) async {
+      await tester.pumpWidget(Blink(count: count, builder: (a) {
+        alpha = a;
+        return const SizedBox();
+      }));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final faded = alpha < 0.5;
+      await tester.pumpAndSettle();
+      expect(alpha, closeTo(1, 0.001));
+      return faded;
+    }
+
+    expect(await blinks(3), isTrue);
+    expect(await blinks(2), isFalse);
+    expect(await blinks(3), isTrue);
+  });
 }

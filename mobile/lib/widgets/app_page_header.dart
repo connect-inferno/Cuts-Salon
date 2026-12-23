@@ -240,12 +240,15 @@ class _AppHeaderIconButton extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Badge(
-            isLabelVisible: action.badgeCount > 0,
-            label: PopBadge(action.badgeCount),
-            backgroundColor: AppTheme.accentRed,
-            alignment: const AlignmentDirectional(0.5, -0.5),
-            child: Center(child: Icon(action.icon, size: 21, color: AppTheme.slateDark)),
+          child: Blink(
+            count: action.badgeCount,
+            builder: (alpha) => Badge(
+              isLabelVisible: action.badgeCount > 0,
+              label: PopBadge(action.badgeCount),
+              backgroundColor: AppTheme.accentRed.withValues(alpha: alpha),
+              alignment: const AlignmentDirectional(0.5, -0.5),
+              child: Center(child: Icon(action.icon, size: 21, color: AppTheme.slateDark)),
+            ),
           ),
         ),
       ),

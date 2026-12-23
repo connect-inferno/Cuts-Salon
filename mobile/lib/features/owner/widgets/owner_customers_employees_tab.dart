@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../data/appointments_provider.dart' show loadAppointmentsFor;
+import '../../../data/notices.dart' show doneNoticesProvider;
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
 import '../../../router.dart';
@@ -13,6 +14,7 @@ import '../../../data/models.dart';
 import '../../../data/attendance_labels.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
+import '../../../data/client_reminders.dart';
 import '../../../data/client_search.dart';
 import '../../../data/fuzzy_search.dart';
 import '../../../data/vip.dart';
@@ -49,6 +51,7 @@ import 'client_retention_report.dart' show RecencyBand, RecencyBandInfo, recency
 import '../../../data/money.dart';
 import '../../../data/client_data_export.dart';
 import '../../../widgets/csv_export.dart';
+import 'client_reminders_card.dart';
 
 /// How overdue a client is for their next appointment.
 ///
@@ -97,7 +100,6 @@ String _addedByLine(Customer cust) {
   return 'Added on $date';
 }
 
-const int kFollowUpDays = 21;
 const int kFollowUpWarningDays = 2;
 
 /// (colour, background) of a client's follow-up marker. One scale with
@@ -115,25 +117,14 @@ const int kFollowUpWarningDays = 2;
 }
 
 FollowUp followUpFor(Customer cust, DateTime now) {
-  final last = cust.lastVisitAt;
+  final days = followUpDays(cust, now);
   // Never been in: there is no visit to be overdue from. A client added but
   // not yet billed must not show up as if they had lapsed.
-  if (last == null) return FollowUp.none;
-  final days = daysSinceVisit(last, now);
+  if (days == null) return FollowUp.none;
   if (days >= kFollowUpDays) return FollowUp.overdue;
   if (days >= kFollowUpDays - kFollowUpWarningDays) return FollowUp.dueSoon;
   return FollowUp.none;
 }
-
-/// Whole calendar days, not elapsed 24-hour periods: a visit late yesterday
-/// evening is "1 day ago" the next morning, which is how anyone reading the
-/// screen counts it.
-int daysSinceVisit(DateTime last, DateTime now) {
-  final lastDay = DateTime(last.year, last.month, last.day);
-  final today = DateTime(now.year, now.month, now.day);
-  return today.difference(lastDay).inDays;
-}
-
 
 String _formatDate(DateTime? d) {
   if (d == null) return '-';
@@ -259,7 +250,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     AppPageAction(
                       icon: PhosphorIconsRegular.bell,
                       tooltip: 'Notifications',
-                      badgeCount: bellCount(state),
+                      badgeCount: bellCount(state, ref.watch(doneNoticesProvider)),
                       onTap: () => widget.onOpenNotifications?.call(),
                     ),
                   ],
@@ -350,7 +341,9 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    '${_lastVisitLabel(cust, now)} · ${formatInr(cust.totalSpent)} spent',
+                    dueReminders(cust, now).isEmpty
+                        ? '${_lastVisitLabel(cust, now)} · ${formatInr(cust.totalSpent)} spent'
+                        : '${dueReminderLabel(dueReminders(cust, now), now)} · ${_lastVisitLabel(cust, now).toLowerCase()}',
                     style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -425,7 +418,9 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     final (color, bg) = _followUpColors(cust, now);
 
     return Tooltip(
-      message: overdue
+      message: cust.serviceReminders.isNotEmpty
+          ? 'By their own reminder - last visit $days days ago'
+          : overdue
           ? 'Due back - last visit $days days ago, past the $kFollowUpDays-day mark'
           : 'Due in ${kFollowUpDays - days} day${kFollowUpDays - days == 1 ? '' : 's'} - last visit $days days ago',
       child: Row(
@@ -591,7 +586,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     var todayBirthdays = 0;
     var upcomingBirthdays = 0;
     for (final c in state.customers) {
-      final d = OwnerBirthdaysPage.daysUntil(c, now);
+      final d = daysUntilBirthday(c.birthday, now);
       if (d == null) continue;
       if (d == 0) {
         todayBirthdays++;
@@ -1439,6 +1434,8 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
           ),
         ),
 
+        const SizedBox(height: 12),
+        ClientRemindersCard(client: cust, bills: bills, canEdit: canEdit),
         const SizedBox(height: 12),
         ClientPackageStrip(customer: cust),
         const SizedBox(height: 12),
