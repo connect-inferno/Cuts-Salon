@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/data/models.dart';
+import 'package:mobile/firebase/firestore_app_data.dart';
+import 'package:mobile/firebase/firestore_models.dart';
 import 'package:mobile/widgets/bill_history_view.dart';
 
 BillItem _line(String name, double price, {int qty = 1}) => BillItem(
@@ -36,11 +38,61 @@ void main() {
     final paid = billShareText(_bill(paid: 800), 'Cuts', ['Haircut', 'Hair spa'], '13 Nov 2026');
     expect(paid, contains('Thank you for visiting Cuts!'));
     expect(paid, contains('Bill INV-0016 - 13 Nov 2026'));
-    expect(paid, contains('Hair spa x2'));
+    expect(paid, contains('\nHaircut  ₹300\nHair spa x2  ₹500\nTotal  ₹800\n'));
     expect(paid, contains('Paid by UPI'));
     final owed = billShareText(_bill(paid: 300), '', ['Haircut', 'Hair spa'], '13 Nov 2026');
     expect(owed, isNot(contains('Thank you')));
     expect(owed, contains('₹500 due'));
+  });
+
+  test('a service shared by two stylists is one line at its full price', () {
+    BillItem half(String who) => BillItem(
+          id: who,
+          type: 'SERVICE',
+          serviceId: 's1',
+          serviceName: 'Beard trim',
+          quantity: 1,
+          unitPrice: 50,
+          discountAmount: 0,
+          employeeId: who,
+          employeeName: who,
+          calculatedCommission: 10,
+        );
+    final bill = Bill(
+      id: 'b3',
+      invoiceNumber: 'INV-0066',
+      customerId: 'c1',
+      branchId: 'br1',
+      subTotal: 400,
+      discountAmount: 0,
+      taxAmount: 0,
+      finalAmount: 400,
+      paymentMethod: 'UPI',
+      amountPaid: 400,
+      status: 'COMPLETED',
+      items: [half('Ravi'), half('Meena'), _line('Haircut', 300)],
+    );
+    expect(bill.lines.first.employeeName, 'Ravi & Meena');
+    expect(bill.itemCount, 2);
+    expect(bill.items.length, 3); // each stylist's own line, for commission
+    expect(billShareText(bill, 'Newme', [for (final i in bill.lines) i.serviceName!], '24 Dec 2026'),
+        contains('\nBeard trim  ₹100\nHaircut  ₹300\nTotal  ₹400\n'));
+  });
+
+  test('older bills lose a category that only repeats the name', () {
+    String? read(String name) => billItemFromFS(FSBillItem(
+          id: 'i',
+          type: 'SERVICE',
+          serviceName: name,
+          quantity: 1,
+          unitPrice: 300,
+          discountAmount: 0,
+          employeeId: 'e',
+          calculatedCommission: 0,
+        )).serviceName;
+    expect(read('Haircut (Haircut)'), 'Haircut');
+    expect(read('Haircut (Haircut) - Long'), 'Haircut - Long');
+    expect(read('Regular (Clean Up)'), 'Regular (Clean Up)');
   });
 
   test("a GST-registered salon's bill carries its GSTIN", () {

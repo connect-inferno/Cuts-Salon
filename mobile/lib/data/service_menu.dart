@@ -122,7 +122,8 @@ String billLineName(SalonService service, Iterable<SalonService> all, {double? p
   final option = priceName(service, price);
   if (option != null) return '${billLineName(service, all)} - $option';
   final category = (service.categoryName ?? '').trim();
-  if (category.isEmpty) return service.name;
+  // "Haircut (Haircut)" says nothing more.
+  if (category.isEmpty || category.toLowerCase() == service.name.trim().toLowerCase()) return service.name;
   final shared = all.any((s) =>
       s.id != service.id &&
       s.name.toLowerCase() == service.name.toLowerCase() &&

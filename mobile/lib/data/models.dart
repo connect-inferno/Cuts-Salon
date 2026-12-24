@@ -546,6 +546,34 @@ class Bill {
 
   bool get isCancelled => status == kBillCancelled;
 
+  /// [items] as a client should read them. A service shared by two stylists is
+  /// saved as one line each, for their commission; here it is one line at its
+  /// full price, "by Ravi & Meena", so it never looks charged twice.
+  List<BillItem> get lines {
+    final out = <BillItem>[];
+    for (final i in items) {
+      final at = i.serviceId == null ? -1 : out.indexWhere((o) => o.serviceId == i.serviceId && o.quantity == i.quantity);
+      if (at < 0) {
+        out.add(i);
+        continue;
+      }
+      final o = out[at];
+      out[at] = BillItem(
+        id: o.id,
+        type: o.type,
+        serviceId: o.serviceId,
+        serviceName: o.serviceName,
+        quantity: o.quantity,
+        unitPrice: o.unitPrice + i.unitPrice,
+        discountAmount: o.discountAmount + i.discountAmount,
+        employeeId: o.employeeId,
+        employeeName: {...(o.employeeName ?? '').split(' & '), i.employeeName ?? ''}.where((n) => n.isNotEmpty).join(' & '),
+        calculatedCommission: o.calculatedCommission + i.calculatedCommission,
+      );
+    }
+    return out;
+  }
+
   /// This bill with [later] as everything collected after the counter. Giving
   /// the same payments twice changes nothing.
   Bill withLaterPayments(Map<String, double> later) {
@@ -602,7 +630,7 @@ class Bill {
   bool get isFullyPaid => amountDue == 0;
 
   /// Units on the bill (2 shampoos = 2 items) - the one count every screen shows.
-  int get itemCount => items.fold<int>(0, (s, i) => s + i.quantity);
+  int get itemCount => lines.fold<int>(0, (s, i) => s + i.quantity);
 
   /// PAID - nothing owed. PARTIAL - something was collected but not all.
   /// PENDING - nothing has been collected at all.

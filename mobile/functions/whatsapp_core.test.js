@@ -53,6 +53,10 @@ test('firstName and describeItems', () => {
     { type: 'SERVICE', serviceName: 'Haircut', quantity: 1 },
     { type: 'PRODUCT', productName: 'Hair Gel', quantity: 2 },
   ]), 'Haircut, Hair Gel x2');
+  assert.equal(core.describeItems([
+    { type: 'SERVICE', serviceId: 's1', serviceName: 'Majirel', quantity: 1 },
+    { type: 'SERVICE', serviceId: 's1', serviceName: 'Majirel', quantity: 1 },
+  ]), 'Majirel');
   assert.equal(core.describeItems([]), '-');
 });
 

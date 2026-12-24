@@ -1249,7 +1249,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                             separatorBuilder: (context, index) => const Divider(color: AppTheme.borderSubtle),
                             itemBuilder: (context, idx) {
                               final bill = bills[idx];
-                              final itemNames = bill.items.map((i) => i.serviceName ?? i.productName ?? 'Service').where((s) => s.isNotEmpty).join(' + ');
+                              final itemNames = bill.lines.map((i) => i.serviceName ?? i.productName ?? 'Service').where((s) => s.isNotEmpty).join(' + ');
                               return ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: Container(
@@ -1513,7 +1513,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 
   /// "Global colour, Haircut" - real items only, else the invoice number.
   String _billItems(Bill bill) {
-    final names = bill.items.map((i) => i.serviceName ?? i.productName ?? '').where((s) => s.isNotEmpty).join(', ');
+    final names = bill.lines.map((i) => i.serviceName ?? i.productName ?? '').where((s) => s.isNotEmpty).join(', ');
     return names.isEmpty ? bill.invoiceNumber : names;
   }
 

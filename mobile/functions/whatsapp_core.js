@@ -98,7 +98,9 @@ function firstName(name) {
 
 /** "Haircut, Beard Trim, Hair Gel x2" from a bill's item docs. */
 function describeItems(items) {
-  const names = items.map((it) => {
+  // A service shared by two stylists is one line each: name it once.
+  const once = items.filter((it, i) => !it.serviceId || items.findIndex((o) => o.serviceId === it.serviceId) === i);
+  const names = once.map((it) => {
     const name = it.type === 'PRODUCT' ? it.productName : it.serviceName;
     const qty = Number(it.quantity) || 1;
     return name ? (qty > 1 ? `${name} x${qty}` : name) : null;
