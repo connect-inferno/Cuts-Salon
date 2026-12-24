@@ -516,7 +516,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
     final time = w == null
         ? ''
         : '${w.hour % 12 == 0 ? 12 : w.hour % 12}:${w.minute.toString().padLeft(2, '0')} ${w.hour < 12 ? 'AM' : 'PM'}';
-    final items = bill.items.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
+    final items = bill.lines.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
     // The pill says how it was paid; an unpaid balance reads amber.
     final pill = bill.isCancelled
         ? const DsPill('Cancelled')
@@ -654,7 +654,7 @@ Future<void> showBillDetailSheet(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (bill.isCancelled || bill.replacesInvoice != null) _billNote(bill),
-                        for (final item in bill.items) _billItemRow(item, state),
+                        for (final item in bill.lines) _billItemRow(item, state),
                         const SizedBox(height: 4),
                         Container(
                           padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -706,7 +706,7 @@ Future<void> showBillDetailSheet(
                               text: () => billShareText(
                                 bill,
                                 state.settings?.salonName ?? '',
-                                [for (final i in bill.items) _itemName(i, state)],
+                                [for (final i in bill.lines) _itemName(i, state)],
                                 dateLabel,
                                 gstin: state.settings?.gstin,
                                 address: state.settings?.address,
@@ -870,6 +870,7 @@ String _itemName(BillItem item, AppData state) =>
 
 /// The bill as a WhatsApp message the owner sends from their own phone -
 /// a copy for the client, or a resend. Lines, total, and paid or owed.
+/// [lineNames] go with [Bill.lines].
 String billShareText(
   Bill bill,
   String salonName,
@@ -881,9 +882,9 @@ String billShareText(
   final taxed = bill.taxAmount > 0;
   final gst = splitGst(bill.taxAmount);
   final lines = [
-    for (var i = 0; i < bill.items.length; i++)
-      '${lineNames[i]}${bill.items[i].quantity > 1 ? ' x${bill.items[i].quantity}' : ''}  '
-          '${_rupees(bill.items[i].unitPrice * bill.items[i].quantity - bill.items[i].discountAmount)}',
+    for (final (i, item) in bill.lines.indexed)
+      '${lineNames[i]}${item.quantity > 1 ? ' x${item.quantity}' : ''}  '
+          '${_rupees(item.unitPrice * item.quantity - item.discountAmount)}',
   ];
   return [
     if (salonName.isNotEmpty) 'Thank you for visiting $salonName!',

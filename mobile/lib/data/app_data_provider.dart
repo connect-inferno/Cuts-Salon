@@ -1389,7 +1389,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           throw Exception("$name isn't offered at ${current.branchById(branchId)?.name ?? 'this branch'}");
         }
         catalogPrice = match.first.price;
-        serviceName = billLineName(match.first, current.services, price: item.unitPrice);
+        // Each stylist's share isn't the price that was picked; their sum is.
+        final shares = items.where((i) => i.serviceId == item.serviceId);
+        serviceName = billLineName(match.first, current.services,
+            price: item.unitPrice == null ? null : shares.fold<double>(0, (sum, i) => sum + (i.unitPrice ?? 0)));
         categoryId = match.first.categoryId.isEmpty ? null : match.first.categoryId;
       } else {
         if (!current.inventory.any((i) => i.id == item.inventoryItemId)) throw Exception('Inventory item not found');

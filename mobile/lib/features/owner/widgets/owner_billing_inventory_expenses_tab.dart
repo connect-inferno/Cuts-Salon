@@ -4766,7 +4766,7 @@ class _BillDonePage extends StatelessWidget {
                         text: () => billShareText(
                           bill,
                           state.settings?.salonName ?? '',
-                          [for (final i in bill.items) i.serviceName ?? i.productName ?? 'Item'],
+                          [for (final i in bill.lines) i.serviceName ?? i.productName ?? 'Item'],
                           '${bill.createdAt?.day ?? DateTime.now().day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(bill.createdAt ?? DateTime.now()).month - 1]} ${(bill.createdAt ?? DateTime.now()).year}',
                           gstin: state.settings?.gstin,
                           address: state.settings?.address,

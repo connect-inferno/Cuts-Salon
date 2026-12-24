@@ -164,7 +164,8 @@ BillItem billItemFromFS(FSBillItem i) => BillItem(
       id: i.id,
       type: i.type,
       serviceId: i.serviceId,
-      serviceName: i.serviceName,
+      // Bills before 2026-12-24 saved "Haircut (Haircut)" (see billLineName).
+      serviceName: i.serviceName?.replaceFirstMapped(RegExp(r'^(.+) \(\1\)', caseSensitive: false), (m) => m[1]!),
       inventoryItemId: i.inventoryItemId,
       productName: i.productName,
       quantity: i.quantity,

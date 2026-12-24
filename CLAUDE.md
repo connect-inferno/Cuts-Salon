@@ -350,8 +350,10 @@ fills in ~10 days, so anything summed from them under-reports.
   stylists (`_sharedWith`). A shared service is saved as one bill line per
   stylist with the price split evenly (`servicesShared` in `bill_math.dart`,
   first gets the odd rupee) and reason "Shared by A & B", so commission
-  follows each half. Edit joins them back into one line. Known limit: the
-  receipt shows the halves, and Reports' service counts count each.
+  follows each half. Edit joins them back into one line. **Anything that
+  lists a bill for a person reads `Bill.lines`** (shared lines joined, "by A &
+  B"), never `items`, or the client looks charged twice. Known limit: Reports'
+  service counts still count each half.
 - **The ready-made menu:** `assets/menus/cuts.json` is the printed Cuts menu.
   `AppDataNotifier.loadSalonMenu` adds only what's missing
   (`menuEntriesToAdd`), so it can be re-run, and sets
