@@ -786,7 +786,7 @@ class SalonFirestore {
       }
       // A corrected old bill must not move a later visit's date back.
       var latestVisit = true;
-      if (replaces != null) {
+      if (replaces != null && customerId.isNotEmpty) {
         final last = (await tx.get(db.collection('customers').doc(customerId))).data()?['lastVisitAt'];
         latestVisit = last is! Timestamp || !last.toDate().isAfter(at);
       }
@@ -906,7 +906,8 @@ class SalonFirestore {
       // Denormalized onto the customer doc so list/profile views can show
       // visit count, total spent, and last visit without re-reading the
       // whole bill history - see listBills()'s comment for why that matters.
-      tx.update(db.collection('customers').doc(customerId), customerTouch({
+      // A walk-in's bill has no client to touch.
+      if (customerId.isNotEmpty) tx.update(db.collection('customers').doc(customerId), customerTouch({
         'visitCount': FieldValue.increment(1),
         // totalSpent tracks what they were billed, not what they've handed
         // over - an unpaid bill still counts as business done, and the money
@@ -1060,6 +1061,7 @@ class SalonFirestore {
           lines: rollupLines,
           firstVisit: firstVisit,
           reminderReturn: reminderReturn,
+          walkIn: customerId.isEmpty,
           monthly: monthly,
           packageUsed: credit,
           packageBonus: packageBonus,
@@ -1104,7 +1106,7 @@ class SalonFirestore {
         if (_isTillMethod(billMethod)) 'collected_$billMethod': FieldValue.increment(tillPaid),
         // arrayUnion, so a client billed twice in a day is still one
         // visitor - the figure is "distinct clients", not "bills".
-        'customerIds': FieldValue.arrayUnion([customerId]),
+        if (customerId.isNotEmpty) 'customerIds': FieldValue.arrayUnion([customerId]),
         ...nestRollupFields(dayExtras, inc),
       },
       SetOptions(merge: true),
@@ -1169,9 +1171,13 @@ class SalonFirestore {
   /// bill but dated by the bill's own time. One transaction per bill
   /// re-checks `settled`, so two owner devices can't count a bill twice.
   /// Returns how many it finished.
-  Future<int> settleReceptionBills() async {
+  ///
+  /// [needsPay]: false on a plan with no commission or salaries, where nobody
+  /// has pay set and waiting for it would hold every bill back for good.
+  Future<int> settleReceptionBills({Future<bool>? needsPay}) async {
     final pending = await db.collection('bills').where('settled', isEqualTo: false).limit(100).get();
     if (pending.docs.isEmpty) return 0;
+    final waitForPay = await needsPay ?? true;
     // Pay merged with any still on the roster docs (mergePay), like loads.
     final staff = {for (final e in await listEmployeesWithPay()) e.id: e};
     final services = <String, Map<String, dynamic>?>{};
@@ -1186,7 +1192,7 @@ class SalonFirestore {
       // A stylist whose pay isn't set yet would earn 0% for good, so the bill
       // waits until the owner sets it.
       // shortcut: waiting bills use up the 100 above, page past them if a salon ever leaves pay unset that long
-      if (itemDocs.any((it) {
+      if (waitForPay && itemDocs.any((it) {
         final e = staff[it.data()['employeeId']];
         return e != null && e.active && e.role != 'OWNER' && !e.paySet;
       })) {
@@ -1398,6 +1404,7 @@ class SalonFirestore {
             ],
             firstVisit: firstVisit,
             reminderReturn: reminderReturn,
+            walkIn: customerId.isEmpty,
             monthly: monthly,
             packageUsed: credit,
             packageBonus: packageBonusOf(draws, packages),
@@ -1955,7 +1962,7 @@ class SalonFirestore {
           note: note,
         ).toFirestore(isCreate: true),
       );
-      tx.update(db.collection('customers').doc(bill.customerId), customerTouch({
+      if (bill.customerId.isNotEmpty) tx.update(db.collection('customers').doc(bill.customerId), customerTouch({
         'outstandingBalance': FieldValue.increment(-applied),
       }));
 
@@ -2954,6 +2961,10 @@ class SalonFirestore {
     final snap = await all.get(const GetOptions(source: Source.server));
     return {for (final d in snap.docs) d.id: d.data()};
   }
+
+  /// One month's totals, by "YYYY-MM": the Staff work page. One read.
+  Future<Map<String, dynamic>> monthTotals(String key) async =>
+      (await db.collection('monthlyStats').doc(key).get(const GetOptions(source: Source.server))).data() ?? const {};
 
   /// `backfilledAt`: Reports' one-time history backfill has run.
   /// `changedAt`: a finished month last changed (a bill cancelled or

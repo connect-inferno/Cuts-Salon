@@ -467,7 +467,7 @@ class ClientMixCard extends StatelessWidget {
             const SizedBox(height: 18),
             const Align(
               alignment: Alignment.centerLeft,
-              child: Text('First visits each month', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+              child: Text('First visits each month', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
             ),
             const SizedBox(height: 8),
             ColumnChart(
@@ -517,7 +517,7 @@ class ClientValueCard extends StatelessWidget {
                   ('Came once only', _pct(v.oneVisit / v.billedClients * 100), 'worth a follow-up'),
                 ]),
                 const SizedBox(height: 16),
-                const Text('Top clients', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                const Text('Top clients', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                 const SizedBox(height: 4),
                 for (final c in v.topClients)
                   DsListRow(
@@ -658,7 +658,7 @@ class StockHealthCard extends StatelessWidget {
     Widget section(String title, String hint, List<Widget> rows) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+            Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
             Text(hint, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
             const SizedBox(height: 10),
             ...rows,

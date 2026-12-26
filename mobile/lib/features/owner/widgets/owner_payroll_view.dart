@@ -7,6 +7,7 @@ import '../../../data/salary_provider.dart';
 import '../../../data/staff_leave.dart';
 import '../../../router.dart';
 import '../../../theme.dart';
+import '../../../widgets/totals_lock.dart';
 import '../../../widgets/branch_button.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/async_state_views.dart';
@@ -40,6 +41,7 @@ class OwnerPayrollView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(totalsHiddenProvider)) return const TotalsLockedPage();
     final asyncData = ref.watch(appDataProvider);
     // Salary rows load with this screen rather than at sign-in. Both have to
     // be ready before anything renders: slipStatus is derived from them, and
@@ -141,14 +143,14 @@ class OwnerPayrollView extends ConsumerWidget {
                 children: [
                   Text(
                     'Total payroll · ${_kMonths[now.month - 1]} ${now.year}',
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                   ),
                   const SizedBox(height: 4),
                   // The design's headline: what goes out, and to how many.
                   DsCountUp(
                       value: totalBase + totalCommission - totalCut,
                       format: (v) => '${_rupees(v)} to pay · ${toPay.length} ${toPay.length == 1 ? 'person' : 'people'}',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5),
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5),
                   ),
                   const SizedBox(height: 10),
                   _summaryRow('Base salaries', _rupees(totalBase)),
@@ -188,7 +190,7 @@ class OwnerPayrollView extends ConsumerWidget {
           Text(
             label,
             style: TextStyle(
-              fontSize: emphasise ? 13.5 : 12.5,
+              fontSize: emphasise ? 14 : 13,
               fontWeight: emphasise ? FontWeight.w700 : FontWeight.w600,
               color: emphasise ? AppTheme.slateDark : AppTheme.slateMedium,
             ),
@@ -196,7 +198,7 @@ class OwnerPayrollView extends ConsumerWidget {
           Text(
             value,
             style: TextStyle(
-              fontSize: emphasise ? 17 : 12.5,
+              fontSize: emphasise ? 16 : 13,
               fontWeight: emphasise ? FontWeight.w700 : FontWeight.w700,
               color: emphasise ? AppTheme.slateDark : AppTheme.slateMedium,
               letterSpacing: emphasise ? -0.5 : 0,
@@ -248,34 +250,38 @@ class OwnerPayrollView extends ConsumerWidget {
                     row.employee.roleTitle.isEmpty ? 'Staff' : row.employee.roleTitle,
                     if (showBranch && row.employee.branchName != null) row.employee.branchName!,
                   ].join(' · '),
-                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                 ),
                 const SizedBox(height: 8),
                 Text.rich(
                   TextSpan(
                     style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
-                    children: [
-                      TextSpan(text: 'Base ${_rupees(row.base)} + Commission ${_rupees(row.commission)}'
-                          '${row.cut > 0 ? ' - Leave and late ${_rupees(row.cut)}' : ''} = '),
-                      TextSpan(text: _rupees(total), style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
-                    ],
+                    text: 'Base ${_rupees(row.base)} + Commission ${_rupees(row.commission)}'
+                        '${row.cut > 0 ? ' - Leave and late ${_rupees(row.cut)}' : ''}',
                   ),
                 ),
                 if (row.notOnSlip > 0)
                   Text(
                     '${_rupees(row.notOnSlip)} more commission is not on a slip yet - update this one, or make the slip for the month it was earned.',
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.accentAmber, height: 1.4),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.accentAmber, height: 1.4),
                   ),
               ],
             ),
           ),
           const SizedBox(width: 10),
           // The slip is made on the person's page, so this is a status, not a button.
-          switch (row.slipStatus) {
-            null => const DsPill('Pending', color: AppTheme.accentAmber),
-            'PAID' => const DsPill('Paid', color: AppTheme.accentGreen),
-            _ => const DsPill('Slip made'),
-          },
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(_rupees(total), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+              const SizedBox(height: 6),
+              switch (row.slipStatus) {
+                null => const DsPill('Pending', color: AppTheme.accentAmber),
+                'PAID' => const DsPill('Paid', color: AppTheme.accentGreen),
+                _ => const DsPill('Slip made'),
+              },
+            ],
+          ),
         ],
       ),
         ),

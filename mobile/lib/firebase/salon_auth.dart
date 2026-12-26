@@ -312,17 +312,27 @@ class SalonAuth {
   // which conveniently also verifies it's correct - the same check the
   // REST backend's changePassword endpoint makes server-side.
   static Future<void> changeOwnPassword(FirebaseApp app, {required String currentPassword, required String newPassword}) async {
+    final user = await checkOwnPassword(app, currentPassword, wrong: 'Current password is incorrect');
+    try {
+      await user.updatePassword(newPassword);
+    } on FirebaseAuthException catch (e) {
+      throw SalonAuthException(_authErrorMessage(e));
+    }
+  }
+
+  /// The signed-in user, once [password] proves to be theirs.
+  static Future<User> checkOwnPassword(FirebaseApp app, String password, {String wrong = 'That is not your password'}) async {
     final auth = FirebaseAuth.instanceFor(app: app);
     final user = auth.currentUser;
     final email = user?.email;
     if (user == null || email == null) throw SalonAuthException('Not signed in');
 
     try {
-      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: currentPassword));
-      await user.updatePassword(newPassword);
+      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: password));
+      return user;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-        throw SalonAuthException('Current password is incorrect');
+        throw SalonAuthException(wrong);
       }
       throw SalonAuthException(_authErrorMessage(e));
     }

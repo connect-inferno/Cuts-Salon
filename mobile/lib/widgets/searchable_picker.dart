@@ -212,7 +212,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: AppTheme.slateDark),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.slateDark),
                     ),
                     if (subtitle != null && subtitle.isNotEmpty) ...[
                       const SizedBox(height: 1),
@@ -220,7 +220,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: AppTheme.slateLight, fontSize: 12.5),
+                        style: const TextStyle(color: AppTheme.slateLight, fontSize: 13),
                       ),
                     ],
                   ],
@@ -428,7 +428,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
               ),
               const SizedBox(height: 8),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
               if (note ?? widget.subtitleOf?.call(item) case final line?)
                 Text(line, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(

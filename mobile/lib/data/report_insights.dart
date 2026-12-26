@@ -16,7 +16,7 @@ class ReportKpi {
   /// "₹56,000 in Oct" - what the same figure was last month.
   final String? previous;
 
-  /// "+12%" / "-8%" / "+3 pts"; null when there is nothing to compare with.
+  /// "+12% vs Oct" / "-8% vs Oct, per day" / "+3 pts"; null when there is nothing to compare with.
   final String? change;
 
   /// 1 = better than last month, -1 = worse, 0 = level or not comparable.
@@ -112,7 +112,7 @@ List<ReportKpi> monthScorecard({
       label,
       fmt(c),
       previous: '${fmt(p)} in $was',
-      change: pct == 0 ? 'level' : '${pct > 0 ? '+' : ''}$pct%${current ? ' a day' : ''}',
+      change: pct == 0 ? 'level' : '${pct > 0 ? '+' : ''}$pct% vs $was${current ? ', per day' : ''}',
       trend: pct.sign,
       headline: headline,
     );

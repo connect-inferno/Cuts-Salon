@@ -7,10 +7,12 @@ import '../../../router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
+import '../../../widgets/totals_lock.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../widgets/hiding_bars.dart';
 import '../../../widgets/liquid_nav_bar.dart';
 import '../../../data/models.dart';
+import '../../../data/salon_plan.dart';
 import '../../../data/attendance_labels.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
@@ -328,16 +330,14 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.accentAmber)),
                           )
                         else if (followUpFor(cust, now) == FollowUp.overdue)
-                          _followUpMarker(cust, now)
-                        else
-                          const Icon(PhosphorIconsBold.caretRight, size: 14, color: AppTheme.borderStrong),
+                          _followUpMarker(cust, now),
                       ],
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
                     cust.erased ? 'Details erased' : cust.phone,
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium),
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -364,7 +364,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
-                child: const Text('Finish erasing', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                child: const Text('Finish erasing', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               )
             else if (archived) ...[
               TextButton(
@@ -447,7 +447,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
           subtitle: 'They will appear in the directory and billing again.',
           child: const Text(
             'Their visit history and totals are unchanged - nothing was lost while they were archived.',
-            style: TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
+            style: TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
           ),
           actions: AppDialogActions(
             submitLabel: 'Restore',
@@ -495,7 +495,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                 : 'Their name, phone number, email, gender, birthday, notes and WhatsApp consent are removed for good, '
                     'and their bills and messages will say "$kErasedClientName".\n\n'
                     'Bill amounts and dates are kept for your accounts and GST. This cannot be undone.',
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
+            style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
           ),
           actions: AppDialogActions(
             submitLabel: finishing ? 'Finish' : 'Erase',
@@ -671,7 +671,7 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
     final isMobile = MediaQuery.of(context).size.width < 768;
 
     return Container(
-      color: AppTheme.bgSubtle,
+      color: AppTheme.bgSurface,
       // topCenter, not Center: this only exists to cap the content width on
       // desktop. A plain Center also centres vertically, which left a big gap
       // above the header whenever the page was shorter than the viewport.
@@ -702,15 +702,15 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                     ),
                   ),
@@ -842,54 +842,8 @@ class _OwnerCustomersTabState extends State<OwnerCustomersTab> with _CustomerDet
   /// Their icon keeps its colour whether the chip is selected or not; that
   /// dot *is* the marker, so greying it out when unselected would hide the
   /// very thing the chip is named after.
-  Widget _buildFilterChip({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-    IconData? icon,
-    Color? accent,
-    Color? accentBg,
-  }) {
-    final fg = accent ?? AppTheme.primaryBlue;
-    final selectedBg = accentBg ?? AppTheme.primaryLight;
-    final selectedBorder = accent ?? AppTheme.primaryMid;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? selectedBg : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? selectedBorder : AppTheme.borderSubtle,
-            width: 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: accent != null ? 9 : 12,
-                color: accent ?? (isSelected ? fg : AppTheme.slateLight),
-              ),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? fg : AppTheme.slateLight,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildFilterChip({required String label, required bool isSelected, required VoidCallback onTap}) =>
+      DsFilterChip(label: label, selected: isSelected, onTap: onTap);
 }
 
 // Full-screen detail view for one client, pushed from the directory list.
@@ -954,7 +908,7 @@ class _OwnerCustomerDetailPageState extends ConsumerState<OwnerCustomerDetailPag
   Widget build(BuildContext context) {
     final asyncData = ref.watch(appDataProvider);
     return Scaffold(
-      backgroundColor: AppTheme.bgSubtle,
+      backgroundColor: AppTheme.bgSurface,
       body: asyncData.when(
         loading: () => const AppLoadingView(shape: SkeletonShape.detail),
         error: (err, st) => AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
@@ -1258,7 +1212,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                                   decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(10)),
                                   child: const Icon(PhosphorIconsBold.receipt, color: AppTheme.primaryBlue, size: 18),
                                 ),
-                                title: Text(_formatShortDate(bill.createdAt), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppTheme.slateDark)),
+                                title: Text(_formatShortDate(bill.createdAt), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.slateDark)),
                                 subtitle: Text('${bill.invoiceNumber}  ·  ${itemNames.isNotEmpty ? itemNames : 'No services listed'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                                 trailing: Text(formatInr(bill.finalAmount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark)),
                               );
@@ -1411,7 +1365,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                 padding: const EdgeInsets.only(right: 10),
                 child: Text(
                   notes.isEmpty ? 'Allergies, colour formula, preferences' : notes,
-                  style: TextStyle(fontSize: 13.5, height: 1.4, color: notes.isEmpty ? AppTheme.textMuted : AppTheme.slateDark),
+                  style: TextStyle(fontSize: 14, height: 1.4, color: notes.isEmpty ? AppTheme.textMuted : AppTheme.slateDark),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1513,7 +1467,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 
   /// "Global colour, Haircut" - real items only, else the invoice number.
   String _billItems(Bill bill) {
-    final names = bill.lines.map((i) => i.serviceName ?? i.productName ?? '').where((s) => s.isNotEmpty).join(', ');
+    final names = bill.whatDone;
     return names.isEmpty ? bill.invoiceNumber : names;
   }
 
@@ -1564,6 +1518,7 @@ class OwnerEmployeesTab extends StatefulWidget {
 
 class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDetailSections {
   EmployeeProfile? _selectedEmployee;
+  SalonPlan _plan = SalonPlan.full;
   final TextEditingController _searchController = TextEditingController();
   String _activeFilter = 'All';
   // null = every branch. Staff are branch-scoped, so the roster needs a way
@@ -1601,7 +1556,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
     openAppSubPage(
       context,
       title: 'Add Staff',
-      subtitle: 'Their details and pay',
+      subtitle: _plan.has(SalonFeature.pay) ? 'Their details and pay' : null,
       child: AddEmployeePage(assignableBranches: assignable),
     );
   }
@@ -1633,8 +1588,8 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
 
     Widget statusPill(String label, Color bg, Color fg) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-          child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg)),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
         );
 
     final pill = !emp.active
@@ -1680,10 +1635,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     [if (emp.payMissing) 'Pay not set', emp.roleTitle.isEmpty ? 'Staff' : emp.roleTitle, if (branch != null) branch].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                   ),
-                  const SizedBox(height: 7),
-                  pill,
+                  if (_plan.has(SalonFeature.attendance) || !emp.active) ...[
+                    const SizedBox(height: 7),
+                    pill,
+                  ],
                 ],
               ),
             ),
@@ -1702,7 +1659,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text('This month', style: TextStyle(fontSize: 11.5, color: AppTheme.slateLight)),
+                  const Text('This month', style: TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                 ],
               ),
             ],
@@ -1728,6 +1685,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
 
   Widget _buildBody(BuildContext context, WidgetRef ref, AppData state, bool isMobile) {
     _twoPane = !isMobile;
+    _plan = state.plan;
     if (isMobile) return _buildMobileStaffView(context, ref, state);
     final selected = _selectedEmployee == null
         ? null
@@ -1739,9 +1697,24 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
         Expanded(
           child: selected == null
-              ? const Center(
-                  child: Text('Choose someone to see their work, target and pay',
-                      style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(PhosphorIconsRegular.identificationCard, size: 40, color: AppTheme.primaryMid),
+                      const SizedBox(height: 14),
+                      const Text('Choose someone', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                      const SizedBox(height: 4),
+                      Text(
+                          switch ((_plan.has(SalonFeature.attendance), _plan.has(SalonFeature.pay))) {
+                            (true, true) => 'Their work, attendance and pay show here.',
+                            (true, false) => 'Their work and attendance show here.',
+                            (false, true) => 'Their work and pay show here.',
+                            _ => 'Their work shows here.',
+                          },
+                          style: const TextStyle(fontSize: 14, color: AppTheme.slateLight)),
+                    ],
+                  ),
                 )
               : Align(
                   alignment: Alignment.topCenter,
@@ -1781,6 +1754,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 child: AppErrorView(error: err, onRetry: () => ref.read(appDataProvider.notifier).refresh()),
               ),
               data: (state) {
+                if (ref.watch(totalsHiddenProvider)) return const AppSubPage(title: 'Team', child: TotalsLockedPage());
                 final team = state.employees.where((e) => e.active && e.worksAt(_branchFilterId)).length;
                 return Container(
                   color: AppTheme.bgSurface,
@@ -1824,48 +1798,12 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
   /// in brackets after the label: "All (4)" and "Present (0)" set at the same
   /// weight made the number look like part of the name, and a bare zero read
   /// as if the filter itself were broken.
-  Widget _buildFilterChip(String label, String filterKey, {int? count}) {
-    final isSelected = _activeFilter == filterKey;
-    return InkWell(
-      onTap: () => setState(() => _activeFilter = filterKey),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primaryLight : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppTheme.primaryMid : AppTheme.borderSubtle,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
-              ),
-            ),
-            if (count != null) ...[
-              const SizedBox(width: 5),
-              Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: isSelected ? AppTheme.primaryBlue : AppTheme.textMuted,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildFilterChip(String label, String filterKey, {int? count}) => DsFilterChip(
+        label: label,
+        count: count,
+        selected: _activeFilter == filterKey,
+        onTap: () => setState(() => _activeFilter = filterKey),
+      );
 
   bool get _smallPhone => MediaQuery.sizeOf(context).width < 360;
 
@@ -1908,6 +1846,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
       );
 
   Widget _buildMobileStaffView(BuildContext context, WidgetRef ref, AppData state) {
+    final attendance = _plan.has(SalonFeature.attendance), pay = _plan.has(SalonFeature.pay);
     // One pass for all four chip counts - the roster rebuilds on every
     // keystroke in the search box, so a separate .where().length per chip
     // walks the staff list four extra times per character.
@@ -1957,12 +1896,14 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
         children: [
           // Attendance and Payroll are daily/monthly team jobs, so they're
           // on the page - they used to hide behind a "Team settings" gear.
+          if (attendance || pay) ...[
           DsCard(
             padding: EdgeInsets.zero,
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (attendance)
                   _teamJob(PhosphorIconsRegular.clockUser, (AppTheme.accentBlueBg, AppTheme.accentBlue), 'Attendance', '$presentCount of ${team.length} in today',
                       () => openAppSubPage(
                             context,
@@ -1970,7 +1911,9 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                             subtitle: "Your shift, and today's roster",
                             child: const OwnerAttendanceTab(),
                           )),
+                  if (attendance && pay)
                   const VerticalDivider(width: 1, thickness: 1, color: AppTheme.borderSubtle),
+                  if (pay)
                   _teamJob(PhosphorIconsRegular.money, (AppTheme.tintTealBg, AppTheme.tintTeal), 'Payroll', 'Salary slips',
                       () => openAppSubPage(
                             context,
@@ -1983,6 +1926,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             ),
           ),
           const SizedBox(height: 14),
+          ],
 
           // Search only earns its row once the team is too long to scan;
           // kept while a search is typed so it can be cleared.
@@ -2010,15 +1954,15 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
                     ),
                   ),
@@ -2033,7 +1977,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
                 // A chip that would say 0 is left out (unless it's the one
                 // selected): "Reception 0" told the owner nothing.
                 _buildFilterChip('All', 'All', count: team.length),
-                if (presentCount > 0 || _activeFilter == 'Present') ...[
+                if (attendance && presentCount > 0 || _activeFilter == 'Present') ...[
                   const SizedBox(width: 8),
                   _buildFilterChip('In today', 'Present', count: presentCount),
                 ],
@@ -2074,7 +2018,7 @@ class _OwnerEmployeesTabState extends State<OwnerEmployeesTab> with _EmployeeDet
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppTheme.borderSubtle),
                 boxShadow: AppTheme.cardShadow,
               ),
@@ -2231,28 +2175,38 @@ class _OwnerEmployeeDetailPageState extends State<OwnerEmployeeDetailPage> with 
 mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
   /// Everything about one person, in order - matches Staff Detail design.
   List<Widget> _detailSections(BuildContext context, WidgetRef ref, AppData state, EmployeeProfile emp) {
+    final locked = ref.watch(totalsHiddenProvider);
+    final attendance = state.plan.has(SalonFeature.attendance), pay = state.plan.has(SalonFeature.pay) && !locked;
     return [
       _buildSelectedStaffCard(context, ref, state, emp),
       const SizedBox(height: 16),
-      _buildMetricsGrid(context, ref, state, emp),
+      locked ? const TotalsLockedCard() : _buildMetricsGrid(context, ref, state, emp),
       const SizedBox(height: 14),
-      _buildPayCard(context, ref, state, emp),
-      const SizedBox(height: 14),
+      if (pay) ...[
+        _buildPayCard(context, ref, state, emp),
+        const SizedBox(height: 14),
+      ],
       // The owner isn't on payroll.
-      if (emp.role != 'OWNER') ...[
+      if (pay && emp.role != 'OWNER') ...[
         SalarySlipsCard(key: ValueKey('slips-${emp.id}'), employee: emp),
         const SizedBox(height: 14),
       ],
-      if (emp.role == 'EMPLOYEE') ...[
-        StylistWorkRow(employee: emp, state: state, owner: true),
+      if (emp.role == 'EMPLOYEE' && !locked) ...[
+        StylistWorkRow(employee: emp, state: state, owner: pay),
         const SizedBox(height: 14),
-        StaffAdvancesCard(employee: emp),
+        if (pay) ...[
+          StaffAdvancesCard(employee: emp),
+          const SizedBox(height: 14),
+        ],
+      ],
+      if (attendance) ...[
+        _buildAttendanceDots(context, state, emp),
         const SizedBox(height: 14),
       ],
-      _buildAttendanceDots(context, state, emp),
-      const SizedBox(height: 14),
-      _buildSalesTargetCard(context, ref, state, emp),
-      const SizedBox(height: 14),
+      if (pay) ...[
+        _buildSalesTargetCard(context, ref, state, emp),
+        const SizedBox(height: 14),
+      ],
       _buildRoleCard(state, emp),
       const SizedBox(height: 18),
       _buildRemoveFromTeamButton(context, ref, emp),
@@ -2328,6 +2282,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
       ...branches.where((b) => !b.active && b.id == emp.branchId),
     ];
     bool active = emp.active;
+    final pay = ref.read(appDataProvider).valueOrNull?.plan.has(SalonFeature.pay) ?? true;
     // Firestore rules gate almost every write/read on isActiveEmployee()
     // (via myProfile().active) - if the owner flipped this off on their own
     // record, isOwner() would also go false on their next request, and only
@@ -2373,6 +2328,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                     onChanged: (val) => setDialogState(() => branchId = val),
                   ),
                 ),
+              if (pay) ...[
               TextField(controller: salaryController, keyboardType: TextInputType.number, decoration: appDialogFieldDecoration(label: 'Base salary (₹ per month)', error: noPay(salaryController)), onChanged: (_) => setDialogState(() {})),
               const SizedBox(height: 14),
               const Align(
@@ -2388,6 +2344,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 ],
               ),
               const SizedBox(height: 8),
+              ],
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(color: AppTheme.bgSubtle, borderRadius: BorderRadius.circular(12)),
@@ -2445,9 +2402,11 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   'name': name,
                   'phone': phone,
                   'roleTitle': roleController.text.trim(),
-                  'baseSalary': salary,
-                  'serviceCommissionPct': serviceComm,
-                  'productCommissionPct': productComm,
+                  if (pay) ...{
+                    'baseSalary': salary,
+                    'serviceCommissionPct': serviceComm,
+                    'productCommissionPct': productComm,
+                  },
                   'branchId': branchId,
                   'active': active,
                 });
@@ -2514,7 +2473,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 ? 'Their past bills, commissions, attendance and salary slips stay exactly as they are. '
                     'You can bring them back any time from Team > Removed.'
                 : 'They go back on the team list and can be picked in billing again.',
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium, height: 1.4),
+            style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium, height: 1.4),
           ),
           actions: AppDialogActions(
             submitLabel: removing ? 'Remove' : 'Bring back',
@@ -2631,9 +2590,9 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                           color: type == val ? Colors.white : Colors.transparent,
                           elevation: type == val ? 0.5 : 0,
                           shadowColor: Colors.black26,
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(8),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(9),
+                            borderRadius: BorderRadius.circular(8),
                             onTap: () => setDialogState(() => type = val),
                             child: Center(
                               child: Padding(
@@ -2644,7 +2603,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                                     label,
                                     maxLines: 1,
                                     style: TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 13,
                                       fontWeight: type == val ? FontWeight.w600 : FontWeight.w500,
                                       color: type == val ? AppTheme.slateDark : AppTheme.slateLight,
                                     ),
@@ -2793,7 +2752,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               const SizedBox(height: 2),
               Text(
                 [emp.roleTitle.isEmpty ? 'Stylist' : emp.roleTitle, if (branch != null) branch].join(' · '),
-                style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
+                style: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
               ),
             ],
           ),
@@ -2822,7 +2781,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight))),
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: AppTheme.slateLight))),
             Text(
               value,
               style: const TextStyle(
@@ -2892,7 +2851,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     return DsCard(
       padding: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: () => _showScheduleSheet(context, emp, state),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -2968,7 +2927,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                 children: [
                   const Text('Sales target', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                   const SizedBox(height: 3),
-                  Text('No sales target running', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                  Text('No sales target running', style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ],
               ),
             ),
@@ -2998,7 +2957,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
               Text(
                 '${(targetPct * 100).round()}%',
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.primaryBlue,
                   fontFeatures: [FontFeature.tabularFigures()],
@@ -3020,7 +2979,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
           Text(
             '${target.type == 'PRODUCT_SALES_COUNT' ? '${targetAchieved.round()} of ${targetGoal.round()} products' : '${formatInr(targetAchieved)} of ${formatInr(targetGoal)}'}'
             ' by ${_formatDate(target.endDate)}',
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
           ),
         ],
       ),
@@ -3059,7 +3018,7 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
                   child: Text(
                     value,
                     style: const TextStyle(
-                      fontSize: 17,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.slateDark,
                       fontFeatures: [FontFeature.tabularFigures()],
@@ -3073,10 +3032,14 @@ mixin _EmployeeDetailSections<T extends StatefulWidget> on State<T> {
     return Row(
       children: [
         tile('Sales', covers ? formatInr(sales) : '-'),
-        const SizedBox(width: 8),
-        tile('Commission', covers ? formatInr(commission) : '-'),
-        const SizedBox(width: 8),
-        tile('Days in', '$daysIn/${now.day}'),
+        if (state.plan.has(SalonFeature.pay)) ...[
+          const SizedBox(width: 8),
+          tile('Commission', covers ? formatInr(commission) : '-'),
+        ],
+        if (state.plan.has(SalonFeature.attendance)) ...[
+          const SizedBox(width: 8),
+          tile('Days in', '$daysIn/${now.day}'),
+        ],
       ],
     );
   }
@@ -3391,7 +3354,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
               children: [
                 Text(
                   emp?.name ?? 'Staff Member',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Row(
@@ -3484,23 +3447,26 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
+              DsAvatar(emp.name, size: 36),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Text(emp.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.slateDark)),
+                    const SizedBox(height: 4),
+                    // Under the name: beside it, a small phone showed "Amit ...".
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(emp.name,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: AppTheme.slateDark)),
-                        ),
-                        const SizedBox(width: 8),
                         pill,
+                        if (times != null) Text(times, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(times ?? 'In — · Out —', style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
                   ],
                 ),
               ),
@@ -3612,7 +3578,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
       ..sort(compareAttendanceNewestFirst);
 
     return Container(
-      color: AppTheme.bgSubtle,
+      color: AppTheme.bgSurface,
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: isMobile ? double.infinity : 680),
@@ -3679,75 +3645,6 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   onChanged: (id) => setState(() => _branchId = id),
                 ),
 
-                // 3. Date & Quick Action Status Pills Row
-                Row(
-                  children: [
-                    // Status Pill
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.borderSubtle),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppTheme.accentGreen, shape: BoxShape.circle)),
-                            const SizedBox(width: 6),
-                            // Just the count - the date was squeezed to
-                            // "Today, ..." beside it on a phone.
-                            Flexible(
-                              child: Text(
-                                '$presentCount of ${staff.length} in today',
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    // Mark All Present Pill
-                    InkWell(
-                      onTap: () {
-                        setState(() {
-                          for (final emp in staff) {
-                            // Anyone on leave today stays on leave.
-                            if (!isOffStatus(_statusFor(state, emp.id))) _pendingRosterEdits[emp.id] = 'PRESENT';
-                          }
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Marked present - tap Save attendance to keep it.'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 2)),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryLight,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.primarySoft),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(PhosphorIconsBold.check, size: 13, color: AppTheme.primaryBlue),
-                            SizedBox(width: 5),
-                            Text(
-                              'All present',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
                 // 4. Card 1: Mark Roster Today
                 Container(
                   padding: const EdgeInsets.all(18),
@@ -3781,11 +3678,26 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                todayFormatted,
-                                style: const TextStyle(fontSize: 12, color: AppTheme.slateLight, fontWeight: FontWeight.w500),
+                                '$todayFormatted · $presentCount of ${staff.length} in',
+                                style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                               ),
                             ],
                           ),
+                          if (staff.isNotEmpty)
+                            TextButton(
+                              onPressed: () {
+                                setState(() {
+                                  for (final emp in staff) {
+                                    // Anyone on leave today stays on leave.
+                                    if (!isOffStatus(_statusFor(state, emp.id))) _pendingRosterEdits[emp.id] = 'PRESENT';
+                                  }
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Marked present - tap Save attendance to keep it.'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 2)),
+                                );
+                              },
+                              child: const Text('All present'),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 18),
@@ -3810,45 +3722,15 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                       SizedBox(
                         width: double.infinity,
                         height: 50,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: _pendingRosterEdits.isEmpty ? AppTheme.borderSubtle : AppTheme.primaryBlue,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ElevatedButton(
-                            onPressed: _submittingRoster || _pendingRosterEdits.isEmpty
-                                ? null
-                                : () => _confirmRoster(ref, state),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              shadowColor: Colors.transparent,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            ),
-                            child: _submittingRoster
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(PhosphorIconsBold.checkCircle, color: Colors.white, size: 18),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _pendingRosterEdits.isEmpty
-                                            ? 'Mark staff above to save'
-                                            : 'Save attendance (${_pendingRosterEdits.length})',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
+                        child: ElevatedButton(
+                          onPressed: _submittingRoster || _pendingRosterEdits.isEmpty
+                              ? null
+                              : () => _confirmRoster(ref, state),
+                          child: _submittingRoster
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                              : Text(_pendingRosterEdits.isEmpty
+                                  ? 'Mark staff above to save'
+                                  : 'Save attendance (${_pendingRosterEdits.length})'),
                         ),
                       ),
                     ],
@@ -3971,13 +3853,13 @@ class _ClientQuickActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         boxShadow: AppTheme.cardShadow,
       ),
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppTheme.borderSubtle),
         ),
         clipBehavior: Clip.antiAlias,
@@ -4017,7 +3899,7 @@ class _ClientQuickActionButton extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: subtitleWeight,
                           color: subtitleColor,
                           fontFeatures: const [FontFeature.tabularFigures()],

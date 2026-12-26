@@ -125,7 +125,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
             if (grandTotal > 0) ...[
               Text(
                 '${_rupees(grandTotal)} due from ${allDues.length} client${allDues.length == 1 ? '' : 's'}',
-                style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium),
+                style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium),
               ),
               const SizedBox(height: 14),
             ],
@@ -205,7 +205,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
         children: [
           Icon(PhosphorIconsRegular.magnifyingGlass, size: 30, color: AppTheme.borderStrong),
           SizedBox(height: 10),
-          Text('No client matches that search', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+          Text('No client matches that search', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           SizedBox(height: 4),
           Text('Only clients with dues appear here.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ],
@@ -256,7 +256,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                               style: isStale ? const TextStyle(color: AppTheme.accentRed, fontWeight: FontWeight.w600) : null,
                             ),
                           ]),
-                          style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                          style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                         ),
                       ],
                     ),
@@ -279,7 +279,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                       _rupees(due.total),
                       textAlign: TextAlign.right,
                       style: const TextStyle(
-                        fontSize: 15.5,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: dueAmber,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -318,14 +318,14 @@ class _DuesViewState extends ConsumerState<DuesView> {
               children: [
                 Text(
                   '${bill.invoiceNumber} · ${_shortDate(bill.createdAt)}',
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   partial
                       ? '${_rupees(bill.amountDue)} due · ${_rupees(bill.amountPaid)} of ${_rupees(bill.finalAmount)} paid'
                       : '${_rupees(bill.amountDue)} due',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: dueAmber),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: dueAmber),
                 ),
               ],
             ),
@@ -339,7 +339,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
               shape: const StadiumBorder(),
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             child: Text(widget.requestOnly ? 'Request' : 'Collect'),
           ),
@@ -585,15 +585,15 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
                         color: _method == m ? Colors.white : Colors.transparent,
                         elevation: _method == m ? 0.5 : 0,
                         shadowColor: Colors.black26,
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(8),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(8),
                           onTap: _submitting ? null : () => setState(() => _method = m),
                           child: Center(
                             child: Text(
                               paymentMethodLabel(m),
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 fontWeight: _method == m ? FontWeight.w600 : FontWeight.w500,
                                 color: _method == m ? AppTheme.slateDark : AppTheme.slateLight,
                               ),
@@ -610,7 +610,7 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   _submitError!,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.accentRed),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentRed),
                 ),
               ),
             ],
@@ -641,9 +641,9 @@ class _AmountModeSegment extends StatelessWidget {
         color: selected ? Colors.white : Colors.transparent,
         elevation: selected ? 0.5 : 0,
         shadowColor: Colors.black26,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -656,7 +656,7 @@ class _AmountModeSegment extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                       color: selected ? AppTheme.slateDark : AppTheme.slateLight,
                     ),
@@ -668,7 +668,7 @@ class _AmountModeSegment extends StatelessWidget {
                     sublabel,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                       color: selected ? AppTheme.primaryBlue : AppTheme.textMuted,
                       fontFeatures: const [FontFeature.tabularFigures()],

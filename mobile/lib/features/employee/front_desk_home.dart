@@ -11,6 +11,7 @@ import '../../data/app_data.dart';
 import '../../data/attendance_labels.dart';
 import '../../data/birthday.dart';
 import '../../data/models.dart';
+import '../../data/salon_plan.dart';
 import '../../data/money.dart';
 import '../../data/staff_leave.dart';
 import '../../data/whatsapp_messages.dart';
@@ -68,7 +69,7 @@ class FrontDeskToday extends ConsumerWidget {
     final team = state.employees.where((e) => e.active && !e.isReceptionist && e.branchId == branchId).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
 
-    const muted = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+    const muted = TextStyle(fontSize: 13, color: AppTheme.slateLight);
     const figure = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,11 +93,11 @@ class FrontDeskToday extends ConsumerWidget {
             ),
           ),
         ],
-        if (team.isNotEmpty) ...[
+        if (team.isNotEmpty && state.plan.has(SalonFeature.attendance)) ...[
           const SizedBox(height: 12),
           _TeamToday(team: team),
         ],
-        for (final c in d.birthdays) ...[
+        if (state.plan.has(SalonFeature.clients)) for (final c in d.birthdays) ...[
           const SizedBox(height: 12),
           DsCard(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),

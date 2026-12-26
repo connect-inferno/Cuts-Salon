@@ -1,5 +1,6 @@
 import 'client_package.dart';
 import 'models.dart';
+import 'salon_plan.dart';
 
 // Split out of app_data_provider.dart so both the REST provider and
 // firebase/firestore_app_data.dart's Firestore assembler can build one
@@ -63,6 +64,10 @@ class AppData {
   /// don't bill, so they've no use for a client's balance.
   final List<ClientPackage> clientPackages;
 
+  /// Which parts of the app this salon has. What it doesn't have is left out
+  /// of the lists above too (see loadAppData), so nothing can show it.
+  final SalonPlan plan;
+
   AppData({
     required this.branches,
     required this.employees,
@@ -81,6 +86,7 @@ class AppData {
     required this.dashboard,
     required this.settings,
     this.clientPackages = const [],
+    this.plan = SalonPlan.full,
   });
 
   /// Bills loaded, cancelled ones included - what to compare with
@@ -179,6 +185,7 @@ class AppData {
       dashboard: dashboard ?? this.dashboard,
       settings: settings ?? this.settings,
       clientPackages: clientPackages ?? this.clientPackages,
+      plan: plan,
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../../data/client_reminders.dart';
 import '../../../data/models.dart';
 import '../../../data/money.dart';
 import '../../../data/notices.dart';
+import '../../../data/salon_plan.dart';
 import '../../../theme.dart';
 import '../../../router.dart';
 import '../../../widgets/ds.dart';
@@ -14,7 +15,7 @@ import '../../../widgets/motion.dart';
 import '../../../widgets/whatsapp_send.dart';
 import 'owner_customers_employees_tab.dart' show FollowUp, OwnerCustomerDetailPage, followUpFor;
 
-enum AttentionKind { payNotSet, dues, lowStock, dueForVisit }
+enum AttentionKind { planEnding, payNotSet, dues, lowStock, dueForVisit }
 
 typedef AttentionItem = ({AttentionKind kind, IconData icon, String title, String subtitle, Color tone});
 
@@ -26,6 +27,8 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
   final dueTotal = owing.fold<double>(0, (sum, b) => sum + b.amountDue);
   final dueClients = owing.map((b) => b.customerId).toSet().length;
   final lowStock = state.dashboard?.lowStockItemCount ?? 0;
+  // Without the client list there is no page to call them back from.
+  final hasClients = state.plan.has(SalonFeature.clients);
   final back = state.customers.where((c) => followUpFor(c, now) == FollowUp.overdue).toList();
   // Clients with their own reminder are named one by one (clientNotices), so
   // this row is only needed when someone else is due too. It still counts
@@ -33,7 +36,18 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
   final overdue = back.any((c) => dueReminders(c, now).isEmpty) ? back.length : 0;
   final noPay = state.employees.where((e) => e.active && e.payMissing).toList();
   String s(int n) => n == 1 ? '' : 's';
+  // Owner only: nobody else's copy of the plan carries its end date.
+  final daysLeft = state.plan.daysLeft(now);
   return [
+    if (daysLeft != null && daysLeft <= 30)
+      (kind: AttentionKind.planEnding, icon: PhosphorIconsRegular.calendarCheck,
+          title: switch (daysLeft) {
+            < 0 => 'Your plan has ended. Renew it',
+            0 => 'Your plan ends today',
+            1 => 'Your plan ends tomorrow',
+            _ => 'Your plan ends in $daysLeft days',
+          },
+          subtitle: 'See your plan', tone: daysLeft < 0 ? AppTheme.accentRed : AppTheme.accentAmber),
     if (noPay.isNotEmpty)
       (kind: AttentionKind.payNotSet, icon: PhosphorIconsRegular.userPlus,
           title: noPay.length == 1
@@ -46,7 +60,7 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
     if (lowStock > 0)
       (kind: AttentionKind.lowStock, icon: PhosphorIconsRegular.package, title: '$lowStock product${s(lowStock)} low on stock',
           subtitle: 'Restock before they run out', tone: AppTheme.accentRed),
-    if (overdue > 0)
+    if (overdue > 0 && hasClients)
       (kind: AttentionKind.dueForVisit, icon: PhosphorIconsRegular.clockCounterClockwise,
           title: '$overdue client${s(overdue)} due back', subtitle: 'Call or message them', tone: AppTheme.accentBlue),
   ];
@@ -54,7 +68,10 @@ List<AttentionItem> attentionItems(AppData state, DateTime now) {
 
 /// The client notices not yet marked done.
 List<ClientNotice> openNotices(AppData state, Set<String> done, DateTime now) =>
-    [for (final n in clientNotices(state, now)) if (!done.contains(n.id)) n];
+    [
+      if (state.plan.has(SalonFeature.clients))
+        for (final n in clientNotices(state, now)) if (!done.contains(n.id)) n,
+    ];
 
 /// The bell's badge: payments to confirm plus one per row on its page.
 int bellCount(AppData state, Set<String> done) {
@@ -236,7 +253,7 @@ class _NoticeRow extends ConsumerWidget {
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(notice.text, maxLines: 2, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5, height: 1.3, color: AppTheme.slateMedium)),
+                            style: const TextStyle(fontSize: 13, height: 1.3, color: AppTheme.slateMedium)),
                       ),
                     ],
                   ),

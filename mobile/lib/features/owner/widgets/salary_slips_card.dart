@@ -119,7 +119,7 @@ class _SalarySlipsCardState extends ConsumerState<SalarySlipsCard> {
                 Text(
                   'Base ${formatInr(r.baseSalary)} + Commission ${formatInr(r.commissionEarned)}'
                   '${r.deductions > 0 ? ' - Leave and late ${formatInr(r.deductions)}' : ''}',
-                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                 ),
               ]),
             ),

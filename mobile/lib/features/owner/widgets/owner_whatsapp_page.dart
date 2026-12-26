@@ -131,11 +131,11 @@ class _MasterSwitchCardState extends ConsumerState<_MasterSwitchCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Automatic messages',
-                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                     const SizedBox(height: 2),
                     Text(
                       on ? 'On - messages go out as set below' : 'Off - nothing is being sent',
-                      style: TextStyle(fontSize: 12.5, color: on ? AppTheme.accentGreen : AppTheme.slateLight, fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: 13, color: on ? AppTheme.accentGreen : AppTheme.slateLight, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -153,7 +153,7 @@ class _MasterSwitchCardState extends ConsumerState<_MasterSwitchCard> {
           Text(
             "Sent from your salon's WhatsApp Business number, only to clients who said OK to WhatsApp messages - "
             '$optedIn of $total clients so far.',
-            style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppTheme.slateMedium),
+            style: const TextStyle(fontSize: 13, height: 1.45, color: AppTheme.slateMedium),
           ),
           if (!on) ...[
             const SizedBox(height: 6),
@@ -332,12 +332,12 @@ class _TaskRow extends StatelessWidget {
                 children: [
                   Text(task.title,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: on ? AppTheme.slateDark : AppTheme.slateLight,
                       )),
                   const SizedBox(height: 2),
-                  Text(task.rule(settings), style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium)),
+                  Text(task.rule(settings), style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
                   if (countText != null) ...[
                   const SizedBox(height: 3),
                   Text(
@@ -446,7 +446,7 @@ class _OwnerWhatsAppTaskPageState extends ConsumerState<OwnerWhatsAppTaskPage> {
                     Text('Send ${task.title.toLowerCase()}s',
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                     const SizedBox(height: 2),
-                    Text(task.rule(settings), style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium)),
+                    Text(task.rule(settings), style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
                   ],
                 ),
               ),
@@ -516,7 +516,7 @@ class _OwnerWhatsAppTaskPageState extends ConsumerState<OwnerWhatsAppTaskPage> {
             runSpacing: 8,
             children: [
               for (final (label, value) in options)
-                _ChoiceChip(
+                DsFilterChip(
                   key: Key('whatsappChoice_$value'),
                   label: label,
                   selected: value == current,
@@ -583,7 +583,7 @@ class _ServiceGapsCard extends StatelessWidget {
                         own[i].name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -609,36 +609,6 @@ class _ServiceGapsCard extends StatelessWidget {
 }
 
 /// A pill choice in the app's navy - picked is filled, the rest outlined.
-class _ChoiceChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-  const _ChoiceChip({super.key, required this.label, required this.selected, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppTheme.primaryBlue : AppTheme.cardBg,
-      shape: StadiumBorder(side: BorderSide(color: selected ? AppTheme.primaryBlue : AppTheme.borderStrong)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppTheme.slateDark,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// What the client receives, with the suggested template wording from
 /// functions/whatsapp.md. The approved template in the salon's WhatsApp
 /// Manager is what really goes, so the card says so.
@@ -675,9 +645,9 @@ class _PreviewCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppTheme.bgSurface,
                 borderRadius: const BorderRadius.only(
-                  topRight: Radius.circular(14),
-                  bottomLeft: Radius.circular(14),
-                  bottomRight: Radius.circular(14),
+                  topRight: Radius.circular(12),
+                  bottomLeft: Radius.circular(12),
+                  bottomRight: Radius.circular(12),
                   topLeft: Radius.circular(4),
                 ),
                 border: Border.all(color: AppTheme.borderSubtle),
@@ -879,7 +849,7 @@ class _StatusNote extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(text, style: TextStyle(fontSize: 12.5, height: 1.4, color: color, fontWeight: FontWeight.w600)),
+                Text(text, style: TextStyle(fontSize: 13, height: 1.4, color: color, fontWeight: FontWeight.w600)),
                 if (action != null && onAction != null)
                   TextButton(
                     onPressed: onAction,
@@ -889,7 +859,7 @@ class _StatusNote extends StatelessWidget {
                       foregroundColor: color,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: Text('$action  ›', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    child: Text('$action  ›', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ),
               ],
             ),

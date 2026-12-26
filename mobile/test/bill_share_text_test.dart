@@ -46,13 +46,13 @@ void main() {
   });
 
   test('a service shared by two stylists is one line at its full price', () {
-    BillItem half(String who) => BillItem(
+    BillItem half(String who, double price) => BillItem(
           id: who,
           type: 'SERVICE',
           serviceId: 's1',
-          serviceName: 'Beard trim',
+          serviceName: 'Majirel',
           quantity: 1,
-          unitPrice: 50,
+          unitPrice: price,
           discountAmount: 0,
           employeeId: who,
           employeeName: who,
@@ -60,23 +60,27 @@ void main() {
         );
     final bill = Bill(
       id: 'b3',
-      invoiceNumber: 'INV-0066',
+      invoiceNumber: 'INV-0049',
       customerId: 'c1',
       branchId: 'br1',
-      subTotal: 400,
+      subTotal: 801,
       discountAmount: 0,
       taxAmount: 0,
-      finalAmount: 400,
+      finalAmount: 801,
       paymentMethod: 'UPI',
-      amountPaid: 400,
+      amountPaid: 801,
       status: 'COMPLETED',
-      items: [half('Ravi'), half('Meena'), _line('Haircut', 300)],
+      items: [_line('Haircut', 300), half('Ravi', 251), half('Meena', 250)],
     );
-    expect(bill.lines.first.employeeName, 'Ravi & Meena');
+    expect(bill.lines.length, 2);
+    expect(bill.lines.last.employeeName, 'Ravi & Meena');
+    expect(bill.whatDone, 'Haircut, Majirel');
     expect(bill.itemCount, 2);
+    final text = billShareText(bill, 'Cuts', [for (final i in bill.lines) i.serviceName!], '23 Dec 2026');
+    expect('Majirel'.allMatches(text).length, 1);
+    expect(text, contains('Majirel  ₹501'));
+    expect(bill.lines.last.unitPrice, 501);
     expect(bill.items.length, 3); // each stylist's own line, for commission
-    expect(billShareText(bill, 'Newme', [for (final i in bill.lines) i.serviceName!], '24 Dec 2026'),
-        contains('\nBeard trim  ₹100\nHaircut  ₹300\nTotal  ₹400\n'));
   });
 
   test('older bills lose a category that only repeats the name', () {
@@ -122,6 +126,7 @@ void main() {
     expect(text, contains('Shop 12, Pune'));
     expect(text, contains('Invoice INV-0020'));
     expect(text, contains('SAC 9997'));
+    expect(text, contains('Haircut  ₹300'));
     expect(text, contains('CGST  ₹27'));
     expect(text, contains('SGST  ₹27'));
     expect(text, isNot(contains('GST  ₹54')));

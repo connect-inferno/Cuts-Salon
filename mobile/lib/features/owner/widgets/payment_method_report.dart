@@ -124,7 +124,7 @@ class PaymentMethodReport extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
@@ -144,7 +144,7 @@ class PaymentMethodReport extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.slateDark,
                       ),
@@ -342,7 +342,7 @@ class PaymentMethodReport extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: muted ? AppTheme.textMuted : AppTheme.slateDark,
                 ),
@@ -370,7 +370,7 @@ class PaymentMethodReport extends StatelessWidget {
               formatCurrency(amount),
               maxLines: 1,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: muted ? AppTheme.textMuted : AppTheme.slateDark,
               ),

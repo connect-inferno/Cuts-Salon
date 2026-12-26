@@ -165,7 +165,7 @@ class PayPeriodPicker extends StatelessWidget {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
         alignment: Alignment.center,
@@ -175,7 +175,7 @@ class PayPeriodPicker extends StatelessWidget {
               : disabled
                   ? AppTheme.bgSubtle
                   : Colors.white,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selected ? AppTheme.primaryBlue : AppTheme.borderSubtle,
           ),

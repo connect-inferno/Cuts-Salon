@@ -75,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 10),
-                Text(error!, style: const TextStyle(fontSize: 12.5, color: AppTheme.accentRed)),
+                Text(error!, style: const TextStyle(fontSize: 13, color: AppTheme.accentRed)),
               ],
             ],
           ),
@@ -161,7 +161,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue, letterSpacing: -0.3)),
                       const SizedBox(height: 72),
                       const Text('Welcome back',
-                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppTheme.slateDark, letterSpacing: -0.8)),
+                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppTheme.slateDark, letterSpacing: -0.8)),
                       const SizedBox(height: 4),
                       const Text('Sign in to your salon', style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
                       const SizedBox(height: 28),
@@ -253,12 +253,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         children: [
                           TextButton(
                             onPressed: () => openPrivacyPolicy(context),
-                            child: const Text('Privacy policy', style: TextStyle(fontSize: 12.5)),
+                            child: const Text('Privacy policy', style: TextStyle(fontSize: 13)),
                           ),
                           const Text('·', style: TextStyle(color: AppTheme.textMuted)),
                           TextButton(
                             onPressed: () => openDisclaimer(context),
-                            child: const Text('Disclaimer', style: TextStyle(fontSize: 12.5)),
+                            child: const Text('Disclaimer', style: TextStyle(fontSize: 13)),
                           ),
                         ],
                       ),
@@ -269,7 +269,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                           decoration: BoxDecoration(
                             color: AppTheme.bgSubtle,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppTheme.borderSubtle),
                           ),
                           child: Row(

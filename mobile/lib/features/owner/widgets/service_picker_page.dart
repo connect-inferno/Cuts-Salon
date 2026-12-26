@@ -41,13 +41,13 @@ class AudienceChoice extends StatelessWidget {
                 button: true,
                 child: InkWell(
                   onTap: () => onChanged(option),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                   child: Container(
                     height: 36,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: option == value ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(8),
                       boxShadow: option == value ? AppTheme.cardShadow : null,
                     ),
                     child: Text(
@@ -133,7 +133,7 @@ class MenuRail extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                         decoration: BoxDecoration(
                           color: entry.warning ? AppTheme.accentAmber : AppTheme.primaryBlue,
-                          borderRadius: BorderRadius.circular(9),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           '${entry.count}',
@@ -317,7 +317,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     final current = entries.contains(_entry) ? _entry : opening;
 
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: AppTheme.borderSubtle),
     );
 
@@ -760,7 +760,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                       '$quantity',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.slateDark,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -883,7 +883,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                     Text(
                       formatInr(item.price),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: out ? AppTheme.textMuted : AppTheme.slateLight,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -893,7 +893,7 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
                       decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(99)),
                       child: Text(
                         badgeLabel,
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: badgeFg),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: badgeFg),
                       ),
                     ),
                   ],

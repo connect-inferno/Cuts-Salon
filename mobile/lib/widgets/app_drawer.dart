@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../data/salon_plan.dart';
 import '../features/support/help_page.dart';
 import '../theme.dart';
 import 'app_sub_page.dart';
@@ -231,9 +232,13 @@ class AppDrawer extends StatelessWidget {
   /// The item whose page is open beside this menu (desktop), by its label.
   final String? openPage;
 
+  /// For Help, which answers only about screens this salon has.
+  final SalonPlan plan;
+
   const AppDrawer({
     super.key,
     this.openPage,
+    this.plan = SalonPlan.full,
     required this.title,
     this.subtitle,
     required this.userName,
@@ -303,12 +308,11 @@ class AppDrawer extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
                       child: Text(
-                        sections[i].title.toUpperCase(),
+                        sections[i].title,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _white(0.55),
-                          letterSpacing: 0.6,
+                          color: _white(0.6),
                         ),
                       ),
                     ),
@@ -323,7 +327,7 @@ class AppDrawer extends StatelessWidget {
                       openAppSubPage(
                         context,
                         title: 'Help & support',
-                        child: HelpSupportPage(salonName: title, role: userRole),
+                        child: HelpSupportPage(salonName: title, role: userRole, plan: plan),
                       );
                     },
                   )),
@@ -350,11 +354,11 @@ class AppDrawer extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               _initialsOf(title),
-              style: const TextStyle(color: _panel, fontSize: 13.5, fontWeight: FontWeight.w800),
+              style: const TextStyle(color: _panel, fontSize: 14, fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(width: 11),
@@ -430,13 +434,13 @@ class AppDrawer extends StatelessWidget {
                 userName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
               ),
               Text(
                 userRole,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: _white(0.60)),
+                style: TextStyle(fontSize: 12, color: _white(0.60)),
               ),
             ],
           ),
@@ -489,35 +493,28 @@ class AppDrawer extends StatelessWidget {
   Widget _buildItem(AppDrawerItem item) {
     final selected = item.selected || item.label == openPage;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      // Closer together beside a page, so a tablet or laptop shows the whole menu.
+      padding: EdgeInsets.only(bottom: isModal ? 4 : 0),
       child: Material(
         color: selected ? _white(0.14) : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: item.onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           hoverColor: _white(0.06),
           splashColor: _white(0.08),
           highlightColor: _white(0.06),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: isModal ? 7 : 5),
             child: Row(
               children: [
-                Container(
-                  width: 34,
+                SizedBox(
+                  width: 32,
                   height: 34,
-                  decoration: BoxDecoration(
-                    color: _white(selected ? 0.16 : 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    item.icon,
-                    size: 17,
-                    color: selected ? Colors.white : _white(0.75),
-                  ),
+                  child: Icon(item.icon, size: 20, color: selected ? Colors.white : _white(0.75)),
                 ),
-                const SizedBox(width: 11),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     item.label,
@@ -540,7 +537,7 @@ class AppDrawer extends StatelessWidget {
                     child: Text(
                       '${item.badgeCount}',
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: _panel,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -548,9 +545,7 @@ class AppDrawer extends StatelessWidget {
                     ),
                   )
                 else if (item.trailingText != null)
-                  Text(item.trailingText!, style: TextStyle(fontSize: 12, color: _white(0.6)))
-                else if (!selected)
-                  Icon(PhosphorIconsRegular.caretRight, size: 13, color: _white(0.45)),
+                  Text(item.trailingText!, style: TextStyle(fontSize: 12, color: _white(0.6))),
               ],
             ),
           ),

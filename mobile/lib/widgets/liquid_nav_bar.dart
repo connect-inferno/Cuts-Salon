@@ -48,7 +48,7 @@ class LiquidNavBar extends StatelessWidget {
     this.centerLabel = 'New',
     this.centerIcon = Icons.add_rounded,
     this.drawerProgress = 0.0,
-  }) : assert(items.length == 5);
+  }) : assert(items.length >= 2 && items.length <= 5);
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +244,7 @@ class _SpringNavTabState extends State<_SpringNavTab> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   height: 1.15,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                   color: color,

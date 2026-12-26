@@ -49,6 +49,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // What each salon pays for (the operator dashboard's plan choice), read
+    // by that salon's app on opening. Public `get` because salon users have
+    // no account in this project; it says only "Basic" or "Full" and which
+    // add-ons and the day it is paid until, and picks which screens show - it
+    // guards no data. Never the fee. Kept apart from salons/ below, which
+    // holds owners' details.
+    match /salonPlans/{salonId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['plan', 'extras', 'paidUntil'])
+        && request.resource.data.plan in ['BASIC', 'FULL']
+        && request.resource.data.extras is list
+        && request.resource.data.extras.size() <= 20
+        && (!('paidUntil' in request.resource.data)
+          || (request.resource.data.paidUntil is string
+            && request.resource.data.paidUntil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+      allow delete: if false;
+    }
+
     match /salons/{salonId} {
       allow read, write: if request.auth != null;
     }

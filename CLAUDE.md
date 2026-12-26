@@ -31,6 +31,81 @@ There is no trusted server here — the Flutter client talks to Firestore direct
 - An employee document's Firestore ID *is* their Firebase Auth UID (`employees/{uid}`) — this is what lets `firestore.rules` check "is this my own record" with a direct `get()` instead of a query (rules can't run arbitrary queries).
 - Firebase web config values (apiKey, appId, etc.) are not secrets by design — see the comment in `salon_directory.dart`. The real access boundary is Firestore Security Rules + Firebase Auth.
 
+## Plans: Basic, Full and add-ons
+
+One app, two plans. **Full** is everything. **Basic** is billing, who did what,
+and daily / monthly totals; any part of Full can be added to it alone.
+
+- `salonPlans/{salonId}` `{plan: 'BASIC'|'FULL', extras: ['products', ...]}` in
+  the **shared** `salon-saas-87b6a` project (rule in
+  `mobile/firebase-directory.rules`: anyone may `get` one, only the operator
+  writes). Set from the operator dashboard (Edit salon > Plan). No doc, or
+  anything that isn't plainly BASIC, reads as Full. Read once per load
+  (`firebase/salon_plan_store.dart`); if it can't be read, the last plan that
+  device saw, else Full.
+- The add-ons are `SalonFeature` (`lib/data/salon_plan.dart`). **A new screen
+  that isn't billing, services or team names belongs to one of them**: check
+  `state.plan.has(...)` (`watchPlan(ref)` in menus). A new add-on also goes in
+  `operator-dashboard/src/utils/plan.js` (a test compares the two; that
+  folder is git-ignored, so CI skips it).
+- **When the plan ends:** the doc may carry `paidUntil` ("YYYY-MM-DD"), sent by
+  the dashboard on Record payment and Edit salon (`sharePlan.js`, apart from the
+  payment itself, so a refusal never loses one). Never put the fee there: the
+  doc is publicly readable. **Your plan** (`your_plan_page.dart`; Profile, and
+  the menu names the plan) shows days left, what is included and what can be
+  added, each a WhatsApp message to us. From 30 days before, the owner's bell
+  and Home say so. It is a notice only: nothing stops when a plan ends, and the
+  page says that, so change its words if that ever changes. Staff never get the
+  date (`withoutEnd` in `loadAppData`).
+- **It hides screens; it is not security.** The salon's own rules don't know
+  the plan. Nothing is deleted on a change of plan: turning a part back on
+  shows its old data. `loadAppData` leaves switched-off products, packages,
+  offers and "pay not set" out of `AppData`, so nothing can show them.
+- **A bill needs no client on Basic**, even with Clients or Appointments added
+  (`customerId: ''`, `customerName: 'Walk-in'`, `Bill.isWalkIn`): lists show
+  who did it and what instead. One can still be added, and must be when money
+  is left to pay. Full always asks for one.
+  Anything new that uses a bill's `customerId` must allow `''`. The rollups
+  count these in `walkIns`, so Reports' "Came back" leaves them out.
+- **On Basic, New Bill asks who did it and Cash or UPI**, every time (nothing
+  is picked for you, except the only person there is): a cash bill left on UPI
+  makes End of day wrong. Full still starts on the first person and on UPI.
+- **Basic bills on a simple till** (`simple_till.dart`, `_simple(state)` in the
+  billing tab): who did it, services as big buttons, Cash or UPI, Save bill. It
+  never lists a long menu whole (asked 2026-12-24, too much scrolling): the
+  popular ones, one category ("More services"), or a search. Side by side from
+  740px of content, upright tablets too. It is only a layout: the bill, its
+  sums and saving stay in `OwnerBillingTab`, so never add money rules there.
+  Each line on the bill is the full form's own (`_billLines`: "by amit" to share
+  or change who did it, Add again, the price pencil), with Discount, Split or
+  later and Client as links under them: there is no More options page any more
+  (asked 2026-12-26). Editing a bill still uses the full form. Who did it is
+  cleared after every bill.
+- **PIN lock = a billing device** (`widgets/totals_lock.dart`; Basic, owner's
+  login only): 4 numbers for a shop device where staff bill on the owner's
+  login. Locked: Home's takings and last 7 days, End of day, Staff work, Team,
+  Reports, Payroll. Open: billing, History's list, dues, Services, logging an
+  expense. Kept **on that device only**, so the owner's phone stays open. The
+  PIN opens things for 2 minutes; setting, changing or turning it off takes the
+  **owner's account password** (`checkPasswordProvider`; asked 2026-12-26). Any
+  new screen with a salon or per-person total must check
+  `totalsHiddenProvider`. It hides screens; it is not security.
+- **End of day** (asked 2026-12-26) is a menu item, not a Billing tab: Daily
+  closing under Basic's name, always there for the owner, with "+ Expense" in
+  its header and a bin on each expense, as Basic has no Expenses page. The
+  `expenses` add-on is that page (and Daily closing for the front desk).
+- **Staff work** (`staff_work_page.dart`) is Basic's answer to Reports: today
+  and this week from the loaded bills, this and last month from that month's `monthlyStats`
+  doc (one read). It has a tab when Clients or Appointments leaves a slot
+  free, else a menu item; Full doesn't show it.
+- Old stylists' logins are not narrowed by the plan, only the owner's and the
+  front desk's. Automatic WhatsApp messages are sent by the server, which
+  doesn't know the plan: switch them off on the WhatsApp page before taking
+  that add-on away.
+- **Deploy order:** the directory rule (from a scratch folder, see "The login
+  directory"), then the app. An app with this code and no rule is just Full.
+  The rule is live since 2026-12-26 (additive).
+
 ## WhatsApp messages (Cloud Functions)
 
 `mobile/functions/` holds the only server-side code: Cloud Functions that
@@ -613,8 +688,13 @@ fills in ~10 days, so anything summed from them under-reports.
   gradients, no coloured glows, no rainbow icon tiles - those read as
   AI-generated and were removed on purpose. Amber / red (and muted green
   for "Paid") are for status only. All tokens live in `lib/theme.dart`
-  (`AppTheme`). Cards use `AppTheme.cardShadow` + a `borderSubtle` hairline,
-  16 radius.
+  (`AppTheme`). Cards use `AppTheme.cardShadow` + a `borderSubtle` hairline.
+- **One scale** (2026-12-24, it had grown to 25 text sizes and 20 corners): text
+  12 13 14 15 16 18 20 24 28 34, never a half size; corners 16 for cards, 12 for
+  buttons and boxes, 10 / 8 / 6 for small tiles, fully round for chips. Letter
+  spacing is 0 for body text (Material's default is too loose for this font),
+  negative only on big figures. Filters are `DsFilterChip`: the picked one is
+  solid navy everywhere.
 - **Building blocks** in `lib/widgets/ds.dart`: `DsCard`, `DsSectionLabel`,
   `DsSectionTitle`, `DsStatTile`/`DsStat`, `DsListRow`, `DsAvatar`,
   `DsPill`, `DsValueRow`, `DsProgressBar`. New screens should be built
@@ -940,8 +1020,8 @@ expenses with her `branchId`. The app that uses both can merge any time after.
 
 ## Onboarding a new salon
 
-**Current status: five provisioned projects - `cuts-salon`, `instyle-salon`
-(onboarded 2026-10-05), `lavish-look-23bda` (project set up 2026-12-17), `newme-salon` (project set up 2026-12-17) and `test-salon-ee06a` (a test salon added 2026-10-14
+**Current status: six provisioned projects - `cuts-salon`, `instyle-salon`
+(onboarded 2026-10-05), `lavish-look-23bda` (project set up 2026-12-17), `newme-salon` (project set up 2026-12-17), `unixs-salon` (project set up 2026-12-26, Basic plan) and `test-salon-ee06a` (a test salon added 2026-10-14
 for trying the WhatsApp Business API).** Consequences: every per-project
 deploy (rules, indexes) has to be run against ALL of them, and it is easy to ship a
 change that silently works only on the salon you happened to test. The login

@@ -4,6 +4,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/salon_plan.dart';
 import '../../../data/text_case.dart';
 import '../../../theme.dart';
 import '../../../widgets/app_dialog.dart';
@@ -39,6 +40,12 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
   bool _receptionist = false;
   bool _obscurePassword = true;
   bool _submitting = false;
+
+  late final SalonPlan _plan = ref.read(appDataProvider).valueOrNull?.plan ?? SalonPlan.full;
+
+  /// Salary and commission are asked: never at the front desk, nor on a plan
+  /// without pay.
+  late final bool _asksPay = !widget.frontDesk && _plan.has(SalonFeature.pay);
 
   @override
   void initState() {
@@ -80,7 +87,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       _receptionist && _emailController.text.trim().isEmpty ? 'Enter the email they will sign in with.' : null;
   String? get _passwordError =>
       _receptionist && _passwordController.text.length < 8 ? 'Password must be at least 8 characters.' : null;
-  String? get _salaryError => !widget.frontDesk &&
+  String? get _salaryError => _asksPay &&
           double.tryParse(_salaryController.text.replaceAll(',', '').replaceAll('₹', '').trim()) == null
       ? 'Enter their monthly base salary (0 if they are paid only commission).'
       : null;
@@ -127,9 +134,11 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
           'name': name,
           'phone': phone,
           'branchId': _branchId,
-          'baseSalary': salary,
-          'serviceCommissionPct': serviceComm,
-          'productCommissionPct': productComm,
+          if (_asksPay) ...{
+            'baseSalary': salary,
+            'serviceCommissionPct': serviceComm,
+            'productCommissionPct': productComm,
+          },
         });
       }
       return;
@@ -141,9 +150,9 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             name: name,
             phone: phone,
             roleTitle: _receptionist ? 'Receptionist' : 'Stylist',
-            baseSalary: widget.frontDesk ? null : salary,
-            serviceCommissionPct: widget.frontDesk ? 0 : serviceComm,
-            productCommissionPct: widget.frontDesk ? 0 : productComm,
+            baseSalary: _asksPay ? salary : null,
+            serviceCommissionPct: _asksPay ? serviceComm : 0,
+            productCommissionPct: _asksPay ? productComm : 0,
             // Typed, then switched to Stylist: not a login.
             email: _receptionist ? email : '',
             password: _receptionist ? password : '',
@@ -179,10 +188,10 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
           cancelLabel: 'Go back',
           onSubmit: () => Navigator.pop(ctx, true),
         ),
-        child: const Text(
+        child: Text(
           'This number belongs to someone you removed from the team. They come back with the '
-          'name and pay you just typed, and keep their old bills and attendance.',
-          style: TextStyle(fontSize: 13.5, color: AppTheme.slateMedium, height: 1.4),
+          '${_asksPay ? 'name and pay' : 'name'} you just typed, and keep their old bills and attendance.',
+          style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
         ),
       ),
     );
@@ -247,7 +256,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       textCapitalization: TextCapitalization.words,
                     ),
                     const SizedBox(height: 14),
-                    if (!widget.frontDesk) ...[
+                    if (!widget.frontDesk && _plan.has(SalonFeature.frontDesk)) ...[
                       _rolePicker(),
                       const SizedBox(height: 14),
                     ],
@@ -290,11 +299,11 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                       const SizedBox(height: 14),
                     ],
                     _phoneField(),
-                    if (!widget.frontDesk) ...[
-                      if (widget.assignableBranches.length > 1) ...[
-                        const SizedBox(height: 14),
-                        _branchDropdown(),
-                      ],
+                    if (!widget.frontDesk && widget.assignableBranches.length > 1) ...[
+                      const SizedBox(height: 14),
+                      _branchDropdown(),
+                    ],
+                    if (_asksPay) ...[
                       const SizedBox(height: 14),
                       _field(
                         controller: _salaryController,
@@ -337,7 +346,9 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                     ? 'The owner sets their salary and commission.'
                     : _receptionist
                         ? 'They sign in to bill and book clients.'
-                        : 'Stylists don\'t sign in. Mark their attendance in Team > Attendance.',
+                        : _plan.has(SalonFeature.attendance)
+                            ? 'Stylists don\'t sign in. Mark their attendance in Team > Attendance.'
+                            : 'They don\'t sign in. Pick their name on each bill they work on.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
               ),
@@ -370,7 +381,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Phone (optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        const Text('Phone (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         const SizedBox(height: 6),
         Container(
           height: 46,
@@ -390,7 +401,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                   color: AppTheme.bgMuted,
                   border: Border(right: BorderSide(color: AppTheme.borderSubtle)),
                 ),
-                child: const Text('+91', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                child: const Text('+91', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
               ),
               Expanded(
                 child: TextField(
@@ -399,7 +410,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                   decoration: const InputDecoration(
                     hintText: '98201 45678',
-                    hintStyle: TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+                    hintStyle: TextStyle(fontSize: 14, color: AppTheme.textMuted),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
@@ -420,7 +431,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Job', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        const Text('Job', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         const SizedBox(height: 6),
         Container(
           height: 42,
@@ -439,11 +450,11 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
 
   Widget _segment(String label, bool selected, VoidCallback onTap) => Material(
         color: selected ? Colors.white : Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(8),
         elevation: selected ? 0.5 : 0,
         shadowColor: Colors.black26,
         child: InkWell(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Center(
             child: Text(
@@ -518,7 +529,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
         ),
         const SizedBox(height: 6),
         TextField(
@@ -534,7 +545,7 @@ class _AddEmployeePageState extends ConsumerState<AddEmployeePage> {
             hintText: hint,
             errorText: error,
             errorMaxLines: 2,
-            hintStyle: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+            hintStyle: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
             suffixIcon: suffix,
             filled: true,
             fillColor: Colors.white,

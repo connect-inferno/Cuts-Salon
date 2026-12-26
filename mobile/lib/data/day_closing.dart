@@ -17,7 +17,10 @@ class MoneyLine {
   final String method;
   final double amount;
 
-  const MoneyLine(this.kind, this.title, this.method, this.amount);
+  /// The expense this is, so a mistyped one can be taken off.
+  final Expense? expense;
+
+  const MoneyLine(this.kind, this.title, this.method, this.amount, {this.expense});
 
   bool get isOut => kind == MoneyKind.expense || kind == MoneyKind.advance;
 }
@@ -86,7 +89,7 @@ DayClosing dayClosing({
     lines.add(MoneyLine(MoneyKind.package, clientName?.call(p.customerId) ?? 'Client', p.paymentMethod, p.paidAmount));
   }
   for (final e in expenses.where((e) => here(e.branchId) && _on(e.date, day))) {
-    lines.add(MoneyLine(MoneyKind.expense, e.title, e.method, e.amount));
+    lines.add(MoneyLine(MoneyKind.expense, e.title, e.method, e.amount, expense: e));
   }
   for (final a in advances.where((a) => here(a.branchId) && _on(a.createdAt, day))) {
     lines.add(MoneyLine(MoneyKind.advance, staffName?.call(a.employeeId) ?? 'Staff', a.method, a.amount));

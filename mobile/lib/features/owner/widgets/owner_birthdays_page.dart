@@ -92,7 +92,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                                   ),
                                   Text(
                                     missing[i].phone,
-                                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                                    style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                                   ),
                                 ],
                               ),
@@ -148,7 +148,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
           Container(
             width: 38,
             height: 38,
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10)),
             child: Icon(kWhatsAppIcon, size: 19, color: color),
           ),
           const SizedBox(width: 12),
@@ -165,7 +165,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                   autoOn
                       ? 'Clients who agreed to WhatsApp get a wish at 10 AM on their birthday.'
                       : 'Turn them on in Profile > Business > WhatsApp Messages, or send wishes yourself below.',
-                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.4),
                 ),
               ],
             ),
@@ -218,7 +218,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${formatBirthday(cust.birthday)} · Today',
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                      style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                     ),
                   ],
                 ],
@@ -238,7 +238,7 @@ class OwnerBirthdaysPage extends ConsumerWidget {
                 children: [
                   Text(
                     formatBirthday(cust.birthday) ?? '',
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                   ),
                   const SizedBox(height: 2),
                   Text(

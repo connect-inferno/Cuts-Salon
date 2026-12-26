@@ -5,6 +5,7 @@ import '../../../widgets/app_dialog.dart';
 
 import '../../support/help_page.dart';
 import '../../appointments/appointments_page.dart' show UpcomingAppointmentsCard;
+import '../../../data/money.dart';
 import '../../../data/insights.dart';
 import '../../../data/appointment.dart' show Appointment;
 
@@ -15,13 +16,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/notices.dart' show doneNoticesProvider;
+import '../../../data/salon_plan.dart';
 import '../../../data/attendance_labels.dart';
 import '../../../data/staff_leave.dart';
 import '../../../theme.dart';
+import '../../../widgets/totals_lock.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/ds.dart';
 import '../../auth/auth_provider.dart';
+import 'your_plan_page.dart' show openYourPlan;
 import 'needs_attention.dart';
+import 'staff_work_page.dart' show staffWorkSince;
 import 'owner_billing_inventory_expenses_tab.dart' show showAddExpenseDialog;
 import 'owner_qr_codes.dart';
 import '../../../firebase/salon_qr.dart' show QrKind;
@@ -62,6 +67,8 @@ class OwnerDashboardTab extends ConsumerWidget {
   final VoidCallback? onOpenProducts;
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenDues;
+  /// Set only while Staff work has a tab (a Basic salon).
+  final VoidCallback? onOpenStaffWork;
   /// Given the pill, so the list can open under it.
   final ValueChanged<BuildContext>? onSelectBranch;
   final VoidCallback? onOpenAppointments;
@@ -86,6 +93,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     this.onOpenProducts,
     this.onOpenTeam,
     this.onOpenDues,
+    this.onOpenStaffWork,
     this.onSelectBranch,
     this.onOpenAppointments,
     this.onStartBill,
@@ -207,7 +215,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                         alignment: Alignment.center,
                         child: Text(
                           '$badge',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
                         ),
                       ),
                     ),
@@ -242,7 +250,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                                 child: Text(
                                   _greeting(ref),
                                   style: const TextStyle(
-                                    fontSize: 23,
+                                    fontSize: 24,
                                     fontWeight: FontWeight.w800,
                                     color: AppTheme.slateDark,
                                     letterSpacing: -0.5,
@@ -255,7 +263,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                                 _headerSubtitle(state),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
+                                style: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
                               ),
                             ],
                           ),
@@ -326,6 +334,7 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     final dashboard = _scopedSummary(state);
+    final locked = ref.watch(totalsHiddenProvider);
 
     // The salon's day, in the order the owner asks about it: how today is
     // going (takings, money in, target), what is waiting on them, who is in,
@@ -333,9 +342,9 @@ class OwnerDashboardTab extends ConsumerWidget {
     // mostly-zero tiles and the separate target and payments cards repeated
     // the takings card. A laptop gets two columns instead of a phone strip.
     final day = [
-      _buildTodaySummary(context, ref, dashboard, state),
+      locked ? const TotalsLockedCard() : _buildTodaySummary(context, ref, dashboard, state),
       const SizedBox(height: 12),
-      _buildQuickActions(context, ref),
+      _buildQuickActions(context, ref, state.plan),
       const SizedBox(height: 18),
     ];
     final setup = [
@@ -343,7 +352,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       ..._buildSetupChecklist(state),
     ];
     final people = [
-      if (onOpenAppointments != null && onStartBill != null) ...[
+      if (state.plan.has(SalonFeature.appointments) && onOpenAppointments != null && onStartBill != null) ...[
         UpcomingAppointmentsCard(
           onOpenAll: onOpenAppointments!,
           onStartBill: onStartBill!,
@@ -351,7 +360,8 @@ class OwnerDashboardTab extends ConsumerWidget {
         ),
         const SizedBox(height: 18),
       ],
-      ..._buildStaffToday(state),
+      if (!state.plan.isFull && !locked) ..._buildWorkToday(state),
+      if (state.plan.has(SalonFeature.attendance)) ..._buildStaffToday(state),
     ];
     // The first few things the bell says need doing; more fit on a laptop.
     NeedsAttentionCard attention(int limit) => NeedsAttentionCard(
@@ -359,6 +369,7 @@ class OwnerDashboardTab extends ConsumerWidget {
       onSeeAll: onOpenNotifications,
       onStartBill: onStartBillFor,
       onOpen: (kind) => switch (kind) {
+        AttentionKind.planEnding => () => openYourPlan(context),
         AttentionKind.payNotSet => onOpenTeam,
         AttentionKind.dues => onOpenDues,
         AttentionKind.lowStock => onOpenProducts,
@@ -383,7 +394,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(flex: 5, child: column([...day, ...setup, _buildWeek(state)])),
+                          Expanded(flex: 5, child: column([...day, ...setup, if (!locked) _buildWeek(state)])),
                           const SizedBox(width: 24),
                           // Lined up with the takings card, under the greeting.
                           Expanded(
@@ -424,7 +435,8 @@ class OwnerDashboardTab extends ConsumerWidget {
   }
 
   /// The jobs this page is opened for, under the takings card.
-  Widget _buildQuickActions(BuildContext context, WidgetRef ref) {
+  Widget _buildQuickActions(BuildContext context, WidgetRef ref, SalonPlan plan) {
+    final expenses = plan.has(SalonFeature.expenses), attendance = plan.has(SalonFeature.attendance);
     Widget small(IconData icon, Color color, String label, VoidCallback onPressed) => Expanded(
           child: SizedBox(
             height: 48,
@@ -436,26 +448,29 @@ class OwnerDashboardTab extends ConsumerWidget {
             ),
           ),
         );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 48,
-          child: ElevatedButton.icon(
-            onPressed: onOpenBilling,
-            icon: const Icon(PhosphorIconsBold.plus, size: 16),
-            label: const Text('New bill'),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            small(PhosphorIconsFill.wallet, AppTheme.accentOrange, 'Expense', () => showAddExpenseDialog(context, ref)),
-            const SizedBox(width: 10),
-            small(PhosphorIconsFill.userCheck, AppTheme.accentBlue, 'Attendance', onOpenAttendance),
-          ],
-        ),
-      ],
+    final newBill = SizedBox(
+      height: 48,
+      child: ElevatedButton.icon(
+        onPressed: onOpenBilling,
+        icon: const Icon(PhosphorIconsBold.plus, size: 16),
+        label: const Text('New bill'),
+      ),
+    );
+    final others = [
+      if (expenses)
+        small(PhosphorIconsFill.wallet, AppTheme.accentOrange, 'Expense', () => showAddExpenseDialog(context, ref)),
+      if (expenses && attendance) const SizedBox(width: 10),
+      if (attendance) small(PhosphorIconsFill.userCheck, AppTheme.accentBlue, 'Attendance', onOpenAttendance),
+    ];
+    if (others.isEmpty) return newBill;
+    return LayoutBuilder(
+      // One row where there is room: a button the width of a tablet looks lost.
+      builder: (context, c) => c.maxWidth >= 480
+          ? Row(children: [Expanded(child: newBill), const SizedBox(width: 10), ...others])
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [newBill, const SizedBox(height: 10), Row(children: others)],
+            ),
     );
   }
 
@@ -478,7 +493,10 @@ class OwnerDashboardTab extends ConsumerWidget {
                 child: Text("Today's takings", style: TextStyle(fontSize: 13, color: AppTheme.onNavyMuted)),
               ),
               Text(
-                '$bills bill${bills == 1 ? '' : 's'} · $clients client${clients == 1 ? '' : 's'}',
+                [
+                  '$bills bill${bills == 1 ? '' : 's'}',
+                  if (state.plan.has(SalonFeature.clients)) '$clients client${clients == 1 ? '' : 's'}',
+                ].join(' · '),
                 style: const TextStyle(fontSize: 12, color: AppTheme.onNavyMuted),
               ),
             ],
@@ -511,31 +529,25 @@ class OwnerDashboardTab extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           // Last 7 days' takings, today last.
-          SizedBox(
-            height: 44,
-            width: double.infinity,
-            child: CustomPaint(painter: _SparklinePainter(trend)),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var ago = 6; ago >= 0; ago--)
-                Text(
-                  _weekdayShort(ago)[0],
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: ago == 0 ? FontWeight.w700 : FontWeight.w400,
-                    color: ago == 0 ? Colors.white : AppTheme.onNavyMuted,
-                  ),
-                ),
-            ],
-          ),
+          _WeekBars(trend, [for (var ago = 6; ago >= 0; ago--) _weekdayShort(ago)]),
           const SizedBox(height: 14),
           Divider(height: 1, color: Colors.white.withValues(alpha: 0.16)),
           const SizedBox(height: 12),
           _buildMoneyIn(dashboard),
           const SizedBox(height: 12),
+          // Reports says it otherwise.
+          if (!state.plan.has(SalonFeature.reports)) ...[
+            Row(
+              children: [
+                const Expanded(child: Text('This month', style: TextStyle(fontSize: 13, color: AppTheme.onNavyMuted))),
+                Text(
+                  _formatCurrency(dashboard.monthSales),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildTargetLine(context, ref, dashboard.todaySales, state.settings?.dailyRevenueTarget ?? 0),
         ],
       ),
@@ -567,6 +579,10 @@ class OwnerDashboardTab extends ConsumerWidget {
   /// "+₹150 vs yesterday" in green, or the fall in red - how today compares
   /// is the first question after "how much".
   Widget _buildDeltaPill(double today, double yesterday) {
+    // Before the first bill, a red "-₹1,800" would be bad news about nothing.
+    if (today == 0 && yesterday > 0) {
+      return Text('Yesterday ${_formatCurrency(yesterday)}', style: const TextStyle(fontSize: 13, color: AppTheme.onNavyMuted));
+    }
     final diff = today - yesterday;
     final up = diff >= 0;
     final color = diff == 0 ? AppTheme.onNavyMuted : (up ? AppTheme.onNavyGood : AppTheme.onNavyBad);
@@ -575,7 +591,7 @@ class OwnerDashboardTab extends ConsumerWidget {
         : '${up ? '+' : '-'}${_formatCurrency(diff.abs())} vs yesterday';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(16)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -640,13 +656,13 @@ class OwnerDashboardTab extends ConsumerWidget {
       (
         done: state.employees.length > 1,
         title: 'Add your staff',
-        detail: 'So they can log in, clock in and bill',
+        detail: 'So each bill says who did the work',
         onTap: onOpenTeam,
       ),
       (
         done: state.bills.isNotEmpty,
         title: 'Make your first bill',
-        detail: 'Pick a client, tick services, take payment',
+        detail: 'Tick the services, say who did them, take payment',
         onTap: onOpenBilling,
       ),
     ];
@@ -684,7 +700,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                             Text(
                               step.title,
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w500,
                                 color: step.done ? AppTheme.textMuted : AppTheme.slateDark,
                               ),
@@ -721,7 +737,7 @@ class OwnerDashboardTab extends ConsumerWidget {
               child: Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.slateDark,
                   letterSpacing: -0.3,
@@ -736,7 +752,7 @@ class OwnerDashboardTab extends ConsumerWidget {
   Widget _statusBadge(String label, {required Color bg, required Color fg}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
-        child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg)),
+        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
       );
 
   /// Big screens: the last seven days - takings, what sold most, who earned.
@@ -744,7 +760,7 @@ class OwnerDashboardTab extends ConsumerWidget {
     final bills = selectedBranchId == null ? state.bills : state.bills.where((b) => b.branchId == selectedBranchId).toList();
     final week = lastSevenDays(bills, DateTime.now());
     if (week.bills == 0) return const SizedBox.shrink();
-    const heading = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
+    const heading = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
     List<Widget> ranked(List<SoldLine> lines) => [
           for (final line in lines.take(5)) ...[
             DsValueRow(label: '${line.name} × ${line.count}', value: _formatCurrency(line.sales)),
@@ -764,12 +780,12 @@ class OwnerDashboardTab extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DsSectionTitle('Last ${week.days} days', actionLabel: 'Reports', onAction: onOpenReports),
+          DsSectionTitle('Last ${week.days} days', actionLabel: state.plan.has(SalonFeature.reports) ? 'Reports' : null, onAction: onOpenReports),
           const SizedBox(height: 4),
           Text(
             '${_formatCurrency(week.takings)} from ${week.bills} bill${week.bills == 1 ? '' : 's'}'
             ' · ${_formatCurrency(week.takings / week.bills)} a bill',
-            style: const TextStyle(fontSize: 13.5, color: AppTheme.slateLight),
+            style: const TextStyle(fontSize: 14, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 14),
           DsColumns(
@@ -813,10 +829,18 @@ class OwnerDashboardTab extends ConsumerWidget {
   }
 
   Widget _billRow(Bill bill) {
-    final name = (bill.customerName?.isNotEmpty ?? false) ? bill.customerName! : 'Walk-in';
+    // A walk-in has no name to show, so who did it and what lead instead.
+    final walkIn = bill.isWalkIn && bill.doneBy.isNotEmpty;
+    final name = walkIn
+        ? bill.doneBy
+        : (bill.customerName?.isNotEmpty ?? false) ? bill.customerName! : kWalkInName;
     final services = bill.itemCount;
-    final detail = '${bill.invoiceNumber} · ${billWhenLabel(bill.createdAt, DateTime.now())}'
-        '${services > 0 ? ' · $services item${services == 1 ? '' : 's'}' : ''}';
+    final detail = [
+      if (walkIn) bill.whatDone,
+      bill.invoiceNumber,
+      billWhenLabel(bill.createdAt, DateTime.now()),
+      if (!walkIn && services > 0) '$services item${services == 1 ? '' : 's'}',
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       child: Row(
@@ -831,14 +855,14 @@ class OwnerDashboardTab extends ConsumerWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   detail,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.3),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.3),
                 ),
               ],
             ),
@@ -869,6 +893,43 @@ class OwnerDashboardTab extends ConsumerWidget {
   }
 
   // ─── Staff today ──────────────────────────────────────────────────────────
+
+  /// Basic: who did how much today. Tapping it opens Staff work.
+  List<Widget> _buildWorkToday(AppData state) {
+    final now = DateTime.now();
+    final work = staffWorkSince(
+      state.bills.where((b) => selectedBranchId == null || b.branchId == selectedBranchId),
+      DateTime(now.year, now.month, now.day),
+    );
+    final people = state.employees.where((e) => work.containsKey(e.id)).toList()
+      ..sort((a, b) => work[b.id]!.amount.compareTo(work[a.id]!.amount));
+    return [
+      const SizedBox(height: 18),
+      _homeSectionHeader('Work today', 'Staff work', onOpenStaffWork),
+      DsCard(
+        padding: EdgeInsets.zero,
+        child: people.isEmpty
+            ? const DsListRow(title: 'No bills yet today', subtitle: 'Who did what shows here as you bill')
+            : Column(
+                children: [
+                  for (final (i, e) in people.indexed) ...[
+                    if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: AppTheme.borderSubtle),
+                    DsListRow(
+                      leading: DsAvatar(e.name),
+                      title: e.name,
+                      subtitle: '${work[e.id]!.bills} bill${work[e.id]!.bills == 1 ? '' : 's'}',
+                      trailing: Text(
+                        _formatCurrency(work[e.id]!.amount),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                      ),
+                      onTap: onOpenStaffWork,
+                    ),
+                  ],
+                ],
+              ),
+      ),
+    ];
+  }
 
   List<Widget> _buildStaffToday(AppData state) {
     final staff = state.employees.where((e) => e.active).toList();
@@ -934,7 +995,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                               emp.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                             ),
                             if (emp.roleTitle.isNotEmpty) ...[
                               const SizedBox(height: 2),
@@ -942,7 +1003,7 @@ class OwnerDashboardTab extends ConsumerWidget {
                                 emp.roleTitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                                style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                               ),
                             ],
                           ],
@@ -1155,55 +1216,65 @@ class OwnerDashboardTab extends ConsumerWidget {
 
 /// A small area sparkline: light blue line and a soft fill on the navy card, a dot on
 /// today's value. Draws a flat baseline when every day is zero.
-class _SparklinePainter extends CustomPainter {
+/// The last 7 days as bars, each with its amount: what sold on which day,
+/// without a tap. They grow in once, when Home opens.
+class _WeekBars extends StatelessWidget {
   final List<double> values;
+  final List<String> days;
 
-  _SparklinePainter(this.values);
+  const _WeekBars(this.values, this.days);
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-    final maxV = values.reduce((a, b) => a > b ? a : b);
-    final n = values.length;
-    final dx = n > 1 ? size.width / (n - 1) : size.width;
-    Offset point(int i) {
-      final y = maxV <= 0 ? size.height - 2 : size.height - 4 - (values[i] / maxV) * (size.height - 10);
-      return Offset(i * dx, y);
-    }
-
-    final line = Path()..moveTo(point(0).dx, point(0).dy);
-    for (var i = 1; i < n; i++) {
-      final p0 = point(i - 1);
-      final p1 = point(i);
-      final mid = (p0.dx + p1.dx) / 2;
-      line.cubicTo(mid, p0.dy, mid, p1.dy, p1.dx, p1.dy);
-    }
-    final fill = Path.from(line)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppTheme.onNavyLine.withValues(alpha: 0.22), AppTheme.onNavyLine.withValues(alpha: 0.0)],
-        ).createShader(Offset.zero & size),
+  Widget build(BuildContext context) {
+    final most = values.fold<double>(0, (a, b) => a > b ? a : b);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 500),
+      curve: Curves.easeOutCubic,
+      builder: (context, grown, _) => Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final (i, value) in values.indexed)
+            Expanded(
+              child: Semantics(
+                label: '${days[i]}, ${formatInr(value)}',
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Column(
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          value == 0 ? '' : formatInrCompact(value),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: i == values.length - 1 ? Colors.white : AppTheme.onNavyMuted),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        height: most == 0 ? 3 : 3 + 45 * (value / most) * grown,
+                        constraints: const BoxConstraints(maxWidth: 34),
+                        decoration: BoxDecoration(
+                          color: i == values.length - 1 ? Colors.white : AppTheme.onNavyLine.withValues(alpha: value == 0 ? 0.3 : 0.6),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        days[i],
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: i == values.length - 1 ? FontWeight.w700 : FontWeight.w400,
+                          color: i == values.length - 1 ? Colors.white : AppTheme.onNavyMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = AppTheme.onNavyLine
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
-    final last = point(n - 1);
-    canvas.drawCircle(last, 4.5, Paint()..color = Colors.white);
-    canvas.drawCircle(last, 3, Paint()..color = AppTheme.onNavyLine);
   }
-
-  @override
-  bool shouldRepaint(_SparklinePainter old) => old.values != values;
 }

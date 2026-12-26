@@ -245,7 +245,7 @@ class _DayList extends ConsumerWidget {
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               elevation: 0,
             ),
             onPressed: onBook,
@@ -259,7 +259,7 @@ class _DayList extends ConsumerWidget {
         else if (error)
           const DsCard(
             child: Text("Couldn't load appointments. Check the connection and pull down to try again.",
-                style: TextStyle(fontSize: 13.5, color: AppTheme.slateMedium)),
+                style: TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
           )
         else if (appointments.isEmpty)
           DsCard(
@@ -271,7 +271,7 @@ class _DayList extends ConsumerWidget {
                 const Text('Nothing booked for this day', style: TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
                 const SizedBox(height: 4),
                 const Text('Tap Book to add one. You can send it to the client on WhatsApp.',
-                    textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
               ],
             ),
           )
@@ -368,7 +368,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
       '${_monthNames[_month.month - 1]} ${_month.year}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
     );
 
     return Column(
@@ -581,7 +581,7 @@ class AppointmentRow extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (showDayText)
-                      Text(dayLabel, style: const TextStyle(fontSize: 11.5, color: AppTheme.slateLight)),
+                      Text(dayLabel, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                     Text(
                       appointmentTime(a.startAt),
                       style: TextStyle(
@@ -603,7 +603,7 @@ class AppointmentRow extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: a.isBooked ? AppTheme.slateDark : AppTheme.textMuted,
                       decoration: cancelled ? TextDecoration.lineThrough : null,
@@ -614,7 +614,7 @@ class AppointmentRow extends ConsumerWidget {
                     _servicesWithStaff(s, a),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                    style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                   ),
                 ],
               ),
@@ -1080,7 +1080,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                           deleteIcon: const Icon(PhosphorIconsBold.x, size: 12),
                           backgroundColor: AppTheme.bgMuted,
                           side: BorderSide.none,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           labelStyle: const TextStyle(fontSize: 13, color: AppTheme.slateDark),
                         ),
                     ],
@@ -1101,14 +1101,14 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                   children: [
                     for (final e in staffList)
                       InkWell(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(16),
                         onTap: () => setState(() => _employeeId = e.id),
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 40),
                           padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
                           decoration: BoxDecoration(
                             color: e.id == _employeeId ? AppTheme.primaryLight : Colors.white,
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(16),
                             border: Border.all(color: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.borderSubtle),
                           ),
                           child: Row(
@@ -1119,7 +1119,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                                 backgroundColor: e.id == _employeeId ? AppTheme.primaryBlue : AppTheme.avatarColorsFor(e.name).$1,
                                 child: Text(e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
                                     style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         color: e.id == _employeeId ? Colors.white : AppTheme.avatarColorsFor(e.name).$2)),
                               ),
@@ -1147,7 +1147,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                   Container(
                     padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppTheme.borderSubtle),
                     ),
                     child: Column(
@@ -1229,7 +1229,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
 
   Widget _warn(String text) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Text(text, style: const TextStyle(fontSize: 12.5, color: AppTheme.accentAmber)),
+        child: Text(text, style: const TextStyle(fontSize: 13, color: AppTheme.accentAmber)),
       );
 
   Widget _field({required IconData icon, String? text, String hint = '', required VoidCallback onTap}) => Material(
@@ -1258,14 +1258,14 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
       );
 
   Widget _chip(String text, bool on, VoidCallback onTap) => InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: on ? AppTheme.primaryLight : AppTheme.bgMuted,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: on ? AppTheme.primaryBlue : Colors.transparent),
           ),
           child: Text(text,
@@ -1309,7 +1309,7 @@ class UpcomingAppointmentsCard extends ConsumerWidget {
                   child: Text(
                     'Upcoming appointments',
                     style: TextStyle(
-                      fontSize: 16.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.slateDark,
                       letterSpacing: -0.3,
@@ -1336,7 +1336,7 @@ class UpcomingAppointmentsCard extends ConsumerWidget {
               child: Row(
                 children: [
                   const Expanded(
-                    child: Text('Nothing booked yet.', style: TextStyle(fontSize: 13.5, color: AppTheme.slateLight)),
+                    child: Text('Nothing booked yet.', style: TextStyle(fontSize: 14, color: AppTheme.slateLight)),
                   ),
                   TextButton.icon(
                     onPressed: () => openAppointmentForm(context, day: DateTime.now()),

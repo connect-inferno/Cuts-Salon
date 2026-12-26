@@ -145,7 +145,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: hasValue ? 14 : 13.5,
+                    fontSize: hasValue ? 14 : 14,
                     fontWeight: FontWeight.w500,
                     color: hasValue ? AppTheme.slateDark : AppTheme.textMuted,
                   ),
@@ -207,7 +207,7 @@ class _BirthdayPickerState extends State<BirthdayPicker> {
                         child: Text(
                           item.label,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                             color: isSelected ? Colors.white : AppTheme.slateDark,
                             fontFeatures: const [FontFeature.tabularFigures()],
@@ -276,7 +276,7 @@ class WhatsAppOptInTile extends StatelessWidget {
                       value: value,
                       onChanged: (v) => onChanged(v ?? false),
                       activeColor: AppTheme.primaryBlue,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                       side: const BorderSide(color: AppTheme.borderStrong, width: 1.5),
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       visualDensity: VisualDensity.compact,
@@ -286,7 +286,7 @@ class WhatsAppOptInTile extends StatelessWidget {
                   const Expanded(
                     child: Text(
                       'OK to send WhatsApp messages',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                     ),
                   ),
                 ],

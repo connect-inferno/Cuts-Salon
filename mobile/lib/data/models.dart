@@ -134,6 +134,9 @@ class EmployeeProfile {
 /// must match.
 const kErasedClientName = 'Removed client';
 
+/// The name on a bill made without a client.
+const kWalkInName = 'Walk-in';
+
 class Customer {
   final String id;
   final String name;
@@ -546,6 +549,8 @@ class Bill {
 
   bool get isCancelled => status == kBillCancelled;
 
+  bool get isWalkIn => customerId.isEmpty;
+
   /// [items] as a client should read them. A service shared by two stylists is
   /// saved as one line each, for their commission; here it is one line at its
   /// full price, "by Ravi & Meena", so it never looks charged twice.
@@ -573,6 +578,14 @@ class Bill {
     }
     return out;
   }
+
+  /// Everyone who worked on it: "Ravi & Neha". What lists show in place of a
+  /// walk-in's name.
+  String get doneBy => {for (final i in items) if (i.employeeName?.isNotEmpty ?? false) i.employeeName!}.join(' & ');
+
+  /// "Haircut, Beard trim".
+  String get whatDone =>
+      lines.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
 
   /// This bill with [later] as everything collected after the counter. Giving
   /// the same payments twice changes nothing.

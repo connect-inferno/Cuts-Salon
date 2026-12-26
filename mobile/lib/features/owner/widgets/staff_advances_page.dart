@@ -6,6 +6,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/salon_plan.dart';
 import '../../../data/money.dart';
 import '../../../data/staff_advance.dart';
 import '../../../data/text_case.dart';
@@ -77,11 +78,11 @@ class DeskTeamPage extends ConsumerWidget {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(e.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                           Text(e.roleTitle.isEmpty ? 'Stylist' : e.roleTitle,
-                              style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                              style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                         ]),
                       ),
                       Text(_monthLabel(advanceTotalThisMonth(advances, e.id)),
-                          style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium)),
+                          style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
                       const SizedBox(width: 4),
                       const Icon(Icons.chevron_right_rounded, size: 20, color: AppTheme.textMuted),
                     ]),
@@ -123,7 +124,7 @@ class _DeskStaffPage extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(employee.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                Text(employee.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                 Text(employee.phone.isEmpty ? (employee.roleTitle.isEmpty ? 'Stylist' : employee.roleTitle) : employee.phone,
                     style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
               ]),
@@ -135,7 +136,8 @@ class _DeskStaffPage extends StatelessWidget {
             return state == null ? const SizedBox.shrink() : StylistWorkRow(employee: employee, state: state, owner: false);
           }),
           const SizedBox(height: 14),
-          StaffAdvancesCard(employee: employee),
+          Consumer(builder: (_, ref, __) =>
+              watchPlan(ref).has(SalonFeature.pay) ? StaffAdvancesCard(employee: employee) : const SizedBox.shrink()),
         ],
       ),
     );
@@ -192,7 +194,7 @@ class StaffAdvancesCard extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$when · ${paymentMethodLabel(a.method)}$by',
                   style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium)),
-              if (a.note.isNotEmpty) Text(a.note, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+              if (a.note.isNotEmpty) Text(a.note, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
             ]),
           ),
           Text(formatInr(a.amount), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),

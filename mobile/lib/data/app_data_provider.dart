@@ -11,6 +11,7 @@ import '../firebase/firestore_app_data.dart';
 import '../firebase/firestore_models.dart';
 import '../firebase/salon_auth.dart';
 import '../firebase/salon_firestore.dart';
+import '../firebase/salon_plan_store.dart';
 import 'app_data.dart';
 import 'attendance_qr.dart';
 import 'staff_leave.dart';
@@ -25,6 +26,7 @@ import 'client_retention.dart';
 import 'service_menu.dart';
 import 'phone.dart';
 import 'whatsapp_tasks.dart';
+import 'salon_plan.dart';
 
 export 'app_data.dart';
 
@@ -148,7 +150,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       var settled = 0;
       if (ref.read(authControllerProvider).isOwner) {
         try {
-          settled = await _fs.settleReceptionBills();
+          settled = await _fs.settleReceptionBills(
+              needsPay: Future.value(state.value?.plan.has(SalonFeature.pay) ?? true));
         } catch (e) {
           debugPrint('[Stylux] could not settle front-desk bills yet: $e');
         }
@@ -224,7 +227,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
   Future<void> _reloadClients(Set<String> ids) async {
     final fresh = {
-      for (final c in await Future.wait(ids.map(_fs.getCustomer)))
+      // '' is a walk-in's bill: no client to read.
+      for (final c in await Future.wait(ids.where((id) => id.isNotEmpty).map(_fs.getCustomer)))
         if (c != null) c.id: customerFromFS(c),
     };
     final latest = state.value;
@@ -467,7 +471,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // Read only now that every await is done - see the note in addService.
     final latest = state.value;
     if (latest == null) return;
-    final created = employeeFromFS(fsEmployee, canSeePay: auth.isOwner, forOwner: auth.isOwner);
+    final created = employeeFromFS(fsEmployee, canSeePay: auth.isOwner, forOwner: auth.isOwner && latest.plan.has(SalonFeature.pay));
     state = AsyncData(latest.copyWith(
       employees: [...latest.employees, created],
       branches: [for (final b in latest.branches) b.id == branchId ? _withEmployeeCountDelta(b, 1) : b],
@@ -1320,6 +1324,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   // --- Billing ---
 
   Future<Bill> createBill({
+    /// '' = a walk-in with no client record, allowed only on Basic
+    /// (data/salon_plan.dart).
     required String customerId,
     required String branchId,
     required String paymentMethod,
@@ -1357,8 +1363,11 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       throw Exception('Say why the discount was given');
     }
 
-    final customerMatch = current.customers.where((c) => c.id == customerId);
-    if (customerMatch.isEmpty) throw Exception('Customer not found');
+    final customer = current.customers.where((c) => c.id == customerId).firstOrNull;
+    // Correcting a walk-in's bill may leave it a walk-in, whatever the plan.
+    final walkInOk = customerId.isEmpty &&
+        (!current.plan.isFull || (replaces != null && replaces.customerId.isEmpty));
+    if (customer == null && !walkInOk) throw Exception('Choose a client first');
     if (current.branchById(branchId) == null) throw Exception('Branch not found');
 
     // Resolve catalog price, employee commission rate, and stock
@@ -1447,10 +1456,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
     // For Reports: a first ever visit, and a visit within 30 days of the
     // WhatsApp come-back reminder (the reminder gets the credit).
-    final customer = customerMatch.first;
-    final reminderAt = customer.lastReminderAt;
+    final reminderAt = customer?.lastReminderAt;
+    final ownReminders = customer?.serviceReminders ?? const <String, ServiceReminder>{};
     var reminderReturn = reminderAt != null && DateTime.now().difference(reminderAt).inDays <= 30;
-    var firstVisit = customer.visitCount == 0;
+    var firstVisit = customer?.visitCount == 0;
     // The come-back reminder's date when a service on this bill has its own
     // gap (the earliest wins); null leaves the client on the salon's general
     // gap. See functions/index.js runDailyMessages.
@@ -1459,13 +1468,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final ownGap = earliestServiceReminderDays([
       // One this client has their own reminder for goes by that instead.
       for (final id in served)
-        if (!customer.serviceReminders.containsKey(id)) ...current.services.where((s) => s.id == id),
+        if (!ownReminders.containsKey(id)) ...current.services.where((s) => s.id == id),
     ]);
     // Correcting a bill: count from where they stood before it.
     final remindersBefore = {
-      ...customer.serviceReminders,
+      ...ownReminders,
       if (replaces?.customerId == customerId)
-        ...putBackBy(customer.serviceReminders, [for (final i in replaces!.items) i.serviceId], visit),
+        ...putBackBy(ownReminders, [for (final i in replaces!.items) i.serviceId], visit),
     };
     final restarted = restartedBy(remindersBefore, served, visit);
     final reminders = {...remindersBefore, ...restarted};
@@ -1493,7 +1502,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
     final creating = _fs.createBill(
       customerId: customerId,
-      customerName: customerMatch.first.name,
+      customerName: customer?.name ?? kWalkInName,
       branchId: branchId,
       paymentMethod: paymentMethod,
       createdBy: auth.userId!,
@@ -2072,9 +2081,21 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final updated = settingsFromFS(
       await _fs.getSettings(),
       whatsappReady: current?.settings?.whatsappReady ?? false,
+      plan: current?.plan ?? SalonPlan.full,
     );
     if (current != null) state = AsyncData(current.copyWith(settings: updated));
   }
 }
 
 final appDataProvider = AsyncNotifierProvider<AppDataNotifier, AppData>(AppDataNotifier.new);
+
+final _lastPlanProvider = FutureProvider<SalonPlan>(
+    (ref) => lastSeenPlan(ref.watch(authControllerProvider.select((a) => a.salonId)) ?? ''));
+
+/// The plan for menus and tabs. While the salon's data is still loading it is
+/// the last one seen here, so a Basic salon's bar doesn't open with tabs that
+/// then vanish.
+SalonPlan watchPlan(WidgetRef ref) =>
+    ref.watch(appDataProvider.select((d) => d.valueOrNull?.plan)) ??
+    ref.watch(_lastPlanProvider).valueOrNull ??
+    SalonPlan.full;

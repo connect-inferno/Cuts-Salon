@@ -291,7 +291,7 @@ class _QrDisplayViewState extends ConsumerState<QrDisplayView> {
               const SizedBox(height: 4),
               Text(kind.caption,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium)),
+                  style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
               const SizedBox(height: 18),
               AspectRatio(
                 aspectRatio: 1,
@@ -334,7 +334,7 @@ class _QrDisplayViewState extends ConsumerState<QrDisplayView> {
           const SizedBox(height: 6),
           Text(kind.uploadHint,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4)),
+              style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.4)),
           const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,

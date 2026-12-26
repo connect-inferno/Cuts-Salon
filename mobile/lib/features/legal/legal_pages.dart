@@ -194,7 +194,7 @@ class LegalDocumentView extends StatelessWidget {
               children: [
                 Text(
                   intro,
-                  style: const TextStyle(fontSize: 14.5, height: 1.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                  style: const TextStyle(fontSize: 15, height: 1.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 4),
                 for (final section in sections) ...[
@@ -205,7 +205,7 @@ class LegalDocumentView extends StatelessWidget {
                   ),
                   for (final p in section.paragraphs) ...[
                     const SizedBox(height: 8),
-                    Text(p, style: const TextStyle(fontSize: 13.5, height: 1.55, color: AppTheme.slateMedium)),
+                    Text(p, style: const TextStyle(fontSize: 14, height: 1.55, color: AppTheme.slateMedium)),
                   ],
                 ],
                 const SizedBox(height: 18),

@@ -55,7 +55,7 @@ class ClientRemindersCard extends ConsumerWidget {
           ),
           if (reminders.isEmpty)
             const Text('Due back $kFollowUpDays days after each visit',
-                style: TextStyle(fontSize: 13.5, color: AppTheme.textMuted)),
+                style: TextStyle(fontSize: 14, color: AppTheme.textMuted)),
           for (final r in reminders)
             Padding(
               padding: const EdgeInsets.only(right: 10, bottom: 6),
@@ -63,7 +63,7 @@ class ClientRemindersCard extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text('${r.name}, ${_every(r.days)}',
-                        style: const TextStyle(fontSize: 13.5, color: AppTheme.slateDark)),
+                        style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
                   ),
                   const SizedBox(width: 8),
                   _due(r),
@@ -78,7 +78,7 @@ class ClientRemindersCard extends ConsumerWidget {
   Widget _due(ServiceReminder r) {
     final due = r.dueOn;
     if (due == null) {
-      return const Text('Starts at first bill', style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted));
+      return const Text('Starts at first bill', style: TextStyle(fontSize: 13, color: AppTheme.textMuted));
     }
     final past = daysSinceVisit(due, DateTime.now());
     return Text(
@@ -90,7 +90,7 @@ class ClientRemindersCard extends ConsumerWidget {
               ? 'Due since ${due.day} ${_months[due.month - 1]}'
               : 'Due ${due.day} ${_months[due.month - 1]}',
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: 13,
         fontWeight: past >= -1 ? FontWeight.w600 : FontWeight.w400,
         color: past >= -1 ? AppTheme.accentBlue : AppTheme.slateLight,
       ),
@@ -219,7 +219,7 @@ class _RemindersDialogState extends ConsumerState<_RemindersDialog> {
             _days.isEmpty
                 ? 'They are due back $kFollowUpDays days after each visit. Add a service to set their own days for it.'
                 : 'Counted from the last time they had it. You are reminded the day before.',
-            style: const TextStyle(fontSize: 13.5, color: AppTheme.slateMedium, height: 1.4),
+            style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium, height: 1.4),
           ),
           const SizedBox(height: 12),
           for (final id in _days.keys)
@@ -236,7 +236,7 @@ class _RemindersDialogState extends ConsumerState<_RemindersDialog> {
                             style: const TextStyle(
                                 fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                         const SizedBox(height: 2),
-                        Text(_countsFrom(id), style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted)),
+                        Text(_countsFrom(id), style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
                       ],
                     ),
                   ),
