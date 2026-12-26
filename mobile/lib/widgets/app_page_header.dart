@@ -95,8 +95,8 @@ class AppPageHeader extends StatelessWidget {
       title,
       style: TextStyle(
         // "Appointments" beside a branch, on the smallest phones.
-        fontSize: MediaQuery.sizeOf(context).width < 360 ? 16 : 18,
-        fontWeight: FontWeight.w600,
+        fontSize: switch (MediaQuery.sizeOf(context).width) { < 360 => 16, < 800 => 18, _ => 20 },
+        fontWeight: FontWeight.w700,
         color: AppTheme.slateDark,
         letterSpacing: -0.3,
         height: 1.2,
@@ -121,7 +121,8 @@ class AppPageHeader extends StatelessWidget {
             crossAxisAlignment: below != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
               _buildLeading(context),
-              const SizedBox(width: 10),
+              // With nothing before it, the title lines up with the cards.
+              if (leading == AppPageLeading.back || onLeadingTap != null) const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,10 +207,10 @@ class _AppHeaderIconButton extends StatelessWidget {
           message: action.tooltip,
           child: Material(
             color: AppTheme.primaryBlue,
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             child: InkWell(
               onTap: action.onTap,
-              customBorder: const StadiumBorder(),
+              borderRadius: BorderRadius.circular(12),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 40),
                 padding: const EdgeInsets.symmetric(horizontal: 14),

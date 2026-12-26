@@ -3,7 +3,7 @@
   "private": true,
   "description": "Checks mobile/firestore.rules against the local Firestore emulator - never a real salon project.",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-salon-rules \"node rules.test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-salon-rules \"node rules.test.mjs && node directory.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "4.0.1",

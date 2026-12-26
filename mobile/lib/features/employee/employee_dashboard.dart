@@ -12,6 +12,7 @@ import '../../theme.dart';
 import '../../data/app_data_provider.dart';
 import '../../data/salary_provider.dart';
 import '../../data/models.dart';
+import '../../data/salon_plan.dart';
 import '../../data/attendance_labels.dart';
 import '../../data/attendance_shift.dart';
 import '../../data/staff_leave.dart';
@@ -110,7 +111,7 @@ String _targetTypeLabel(String type) {
 
 Widget _statusBadge(String label, Color bg, Color fg) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
       child: Text(_readableCode(label), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
     );
 
@@ -151,6 +152,20 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   // the "My work" and "Clients" slots - same screens, locked to their
   // branch - and keeps Home (their own shift) and Earnings (their own pay).
   bool get _desk => ref.watch(authControllerProvider).isReceptionist;
+  SalonPlan _plan = SalonPlan.full;
+
+  /// The tabs, in order. The plan narrows the front desk's only: a stylist's
+  /// own login (salons no longer make new ones) keeps all four.
+  List<EmployeeTab> get _tabs => [
+        for (final t in EmployeeTab.values)
+          if (!_desk ||
+              switch (t) {
+                EmployeeTab.clients => _plan.has(SalonFeature.clients),
+                EmployeeTab.earnings => _plan.has(SalonFeature.appointments),
+                _ => true,
+              })
+            t,
+      ];
   String? _billFor;
   Appointment? _billAppointment;
 
@@ -263,7 +278,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                     title: 'Dues', subtitle: 'Money due from clients', child: const DuesView()),
                 AttentionKind.dueForVisit => _openDueBack(),
                 // Owner-only rows; her data never produces them.
-                AttentionKind.payNotSet || AttentionKind.lowStock => null,
+                AttentionKind.planEnding || AttentionKind.payNotSet || AttentionKind.lowStock => null,
               },
             ),
           ],
@@ -313,6 +328,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
     }
 
     return AppDrawer(
+      plan: _desk ? _plan : SalonPlan.full,
       isModal: isModal,
       entranceAnimation: entranceAnimation,
       onClose: onClose,
@@ -346,12 +362,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
               selected: !overPage && _activeTab == EmployeeTab.work,
               onTap: () => jump(EmployeeTab.work),
             ),
+            if (_tabs.contains(EmployeeTab.clients))
             AppDrawerItem(
               icon: PhosphorIconsRegular.usersThree,
               label: 'Clients',
               selected: !overPage && _activeTab == EmployeeTab.clients,
               onTap: () => jump(EmployeeTab.clients),
             ),
+            if (_tabs.contains(EmployeeTab.earnings))
             AppDrawerItem(
               icon: _desk ? PhosphorIconsRegular.calendarDots : PhosphorIconsRegular.wallet,
               label: _desk ? 'Appointments' : 'Earnings',
@@ -364,11 +382,21 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           AppDrawerSection(
             title: 'Front desk',
             items: [
+              // Dues are otherwise on the Clients page.
+              if (!_plan.has(SalonFeature.clients))
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.handCoins,
+                label: 'Dues',
+                onTap: () => openAppSubPage(context,
+                    title: 'Dues', subtitle: 'Money due from clients', child: const DuesView()),
+              ),
+              if (_plan.has(SalonFeature.expenses))
               AppDrawerItem(
                 icon: PhosphorIconsRegular.coins,
                 label: 'Daily closing',
                 onTap: () => openDailyClosing(context),
               ),
+              if (_plan.has(SalonFeature.packages))
               AppDrawerItem(
                 icon: PhosphorIconsRegular.ticket,
                 label: 'Packages & offers',
@@ -389,17 +417,19 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
               ),
             ],
           ),
+        if (!_desk || _plan.has(SalonFeature.pay) || _plan.has(SalonFeature.attendance))
         AppDrawerSection(
           title: 'You',
           items: [
             // The front desk's bar slot is Appointments, so her pay is here.
-            if (_desk)
+            if (_desk && _plan.has(SalonFeature.pay))
               AppDrawerItem(
                 icon: PhosphorIconsRegular.wallet,
                 label: 'Earnings',
                 onTap: () => go('Earnings', 'Your pay and salary slips',
                     (live) => _EmployeeSalaryTab(profile: profile, state: live)),
               ),
+            if (!_desk || _plan.has(SalonFeature.attendance))
             AppDrawerItem(
               icon: PhosphorIconsRegular.calendarBlank,
               label: 'Attendance',
@@ -429,7 +459,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
   }) {
     return LiquidNavBar(
       drawerProgress: drawerProgress,
-      selectedIndex: _activeTab.index,
+      selectedIndex: _tabs.indexOf(_activeTab),
       items: [
         LiquidNavItem(
           icon: PhosphorIconsRegular.house,
@@ -443,12 +473,14 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
           label: _desk ? 'Billing' : 'My work',
           onTap: () => _switchToTab(EmployeeTab.work),
         ),
+        if (_tabs.contains(EmployeeTab.clients))
         LiquidNavItem(
           icon: PhosphorIconsRegular.usersThree,
           activeIcon: PhosphorIconsFill.usersThree,
           label: 'Clients',
           onTap: () => _switchToTab(EmployeeTab.clients),
         ),
+        if (_tabs.contains(EmployeeTab.earnings))
         LiquidNavItem(
           icon: _desk ? PhosphorIconsRegular.calendarDots : PhosphorIconsRegular.wallet,
           activeIcon: _desk ? PhosphorIconsFill.calendarDots : PhosphorIconsFill.wallet,
@@ -489,6 +521,10 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
 
   Widget _buildScaffold(BuildContext context, EmployeeProfile empProfile, AppData state) {
     final isMobile = MediaQuery.of(context).size.width < _kMobileBreakpoint;
+    _plan = state.plan;
+    // A tab the plan has just lost.
+    if (!_tabs.contains(_activeTab)) _activeTab = EmployeeTab.home;
+    final active = _tabs.indexOf(_activeTab);
     return SpatialDrawerShell(
       key: _menu,
       enabled: isMobile,
@@ -502,7 +538,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
       ),
       bodyBuilder: (ctx, drawerT, openMenu) {
         final pages = _buildPages(ctx, empProfile, state);
-        return HidingBars(page: _activeTab.index, child: Scaffold(
+        return HidingBars(page: active, child: Scaffold(
           backgroundColor: AppTheme.bgSurface,
           extendBody: isMobile,
           bottomNavigationBar: isMobile
@@ -512,7 +548,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             bottom: !isMobile,
             child: isMobile
                 ? SpatialTabView(
-                    index: _activeTab.index,
+                    index: active,
                     children: pages,
                   )
                 : Row(
@@ -523,11 +559,11 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                           fit: StackFit.passthrough,
                           children: [
                             if (_activeTab != EmployeeTab.work && OwnerBillingTab.hasDraft(_billKey))
-                              Offstage(child: pages[EmployeeTab.work.index]),
+                              Offstage(child: pages[_tabs.indexOf(EmployeeTab.work)]),
                             AppPageSwitcher(
                               key: const ValueKey('tabs'),
-                              index: _activeTab.index,
-                              child: pages[_activeTab.index],
+                              index: active,
+                              child: pages[active],
                             ),
                           ],
                         ),
@@ -636,7 +672,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         ],
         child: StylistWorkView(profile: profile, state: state),
       ),
-      if (_desk)
+      if (_desk && !_tabs.contains(EmployeeTab.clients)) ...[]
+      else if (_desk)
         PullToRefresh(
           key: ValueKey('clients-$_clientsOpened'),
           child: OwnerCustomersTab(
@@ -674,7 +711,8 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
         child: _EmployeeCustomersTab(profile: profile),
       ),
       // The front desk's fourth slot (the enum keeps its old name).
-      if (_desk)
+      if (_desk && !_tabs.contains(EmployeeTab.earnings)) ...[]
+      else if (_desk)
         AppointmentsPage(
           key: const ValueKey('appointments'),
           onStartBill: _startBillFromAppointment,
@@ -764,6 +802,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
+    final plan = desk ? state.plan : SalonPlan.full;
     final todayRecord = _todayAttendance(state, profile.id);
     final isClockedIn = todayRecord != null && todayRecord.clockIn != null && todayRecord.clockOut == null;
     final shiftDone = todayRecord != null && todayRecord.clockIn != null && todayRecord.clockOut != null;
@@ -777,11 +816,12 @@ class _EmployeeDashboardTab extends ConsumerWidget {
     // Stats
     final todayBills = myBills.where((b) => b.createdAt != null && _isSameDay(b.createdAt!, now)).toList();
     // The front desk counts everyone billed at her branch today, not her own work.
-    final todayCustomers = (desk
-            ? state.bills.where((b) =>
-                b.branchId == profile.branchId && b.createdAt != null && _isSameDay(b.createdAt!, now))
-            : todayBills)
+    final deskBills = state.bills
+        .where((b) => b.branchId == profile.branchId && b.createdAt != null && _isSameDay(b.createdAt!, now));
+    final deskBillsToday = desk ? deskBills.length : 0;
+    final todayCustomers = (desk ? deskBills : todayBills)
         .map((b) => b.customerId)
+        .where((id) => id.isNotEmpty)
         .toSet()
         .length;
     var todayServices = 0;
@@ -808,7 +848,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
     final target = _currentTarget();
 
     Widget card(Widget child, {EdgeInsets padding = const EdgeInsets.all(16)}) => DsCard(padding: padding, child: child);
-    const muted = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+    const muted = TextStyle(fontSize: 13, color: AppTheme.slateLight);
 
     // Shift: before it starts, one big Clock in; on shift, a quiet row with
     // a small Clock out (it was easy to tap by accident when it was big).
@@ -883,7 +923,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 Text(label, style: muted),
                 const SizedBox(height: 4),
                 Text(value,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
                 if (note != null)
                   Text(note, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.accentAmber)),
               ],
@@ -898,6 +938,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Clocking in or out swaps the card with a short fade and grow.
+          if (plan.has(SalonFeature.attendance)) ...[
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
             transitionBuilder: (child, anim) => FadeTransition(
@@ -907,11 +948,13 @@ class _EmployeeDashboardTab extends ConsumerWidget {
             child: KeyedSubtree(key: ValueKey('shift-$isClockedIn-$shiftDone'), child: shift),
           ),
           const SizedBox(height: 12),
+          ],
           InstallAppCard(salonName: state.settings?.salonName ?? '', role: desk ? 'Receptionist' : 'Staff'),
           if (desk) ...[
             Row(
               children: [
                 Expanded(child: _buildShortcut(icon: PhosphorIconsRegular.receipt, colors: (AppTheme.tintTealBg, AppTheme.tintTeal), label: 'New bill', onTap: onOpenWork)),
+                if (plan.has(SalonFeature.appointments)) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildShortcut(
@@ -921,6 +964,8 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                     onTap: () => openAppointmentForm(context, day: DateTime.now()),
                   ),
                 ),
+                ],
+                if (plan.has(SalonFeature.expenses)) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildShortcut(
@@ -930,19 +975,25 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                     onTap: () => showAddExpenseDialog(context, ref),
                   ),
                 ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
             IntrinsicHeight(child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                stat('Clients today', '$todayCustomers'),
+                // Bills without a client would all count as one.
+                plan.has(SalonFeature.clients)
+                    ? stat('Clients today', '$todayCustomers')
+                    : stat('Bills today', '$deskBillsToday'),
+                if (plan.has(SalonFeature.appointments)) ...[
                 const SizedBox(width: 10),
                 Builder(builder: (context) {
                   final b = openBookingsToday(ref);
                   return stat('Open bookings', '${b.open}',
                       note: b.missed > 0 ? '${b.missed} not billed or cancelled' : null);
                 }),
+                ],
               ],
             )),
             FrontDeskToday(
@@ -955,7 +1006,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
                 child: const DuesView(),
               ),
             ),
-            if (onOpenAppointments != null && onStartBill != null) ...[
+            if (plan.has(SalonFeature.appointments) && onOpenAppointments != null && onStartBill != null) ...[
               const SizedBox(height: 12),
               UpcomingAppointmentsCard(onOpenAll: onOpenAppointments!, onStartBill: onStartBill!),
             ],
@@ -1249,7 +1300,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
                           ? OutlinedButton.icon(
                               onPressed: () => _toggleClock(context, ref, true),
                               style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               ),
                               icon: const Icon(PhosphorIconsRegular.signOut, size: 16),
                               label: const Text('Clock out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
@@ -1261,7 +1312,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
                                 backgroundColor: AppTheme.primaryBlue,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               ),
                               icon: const Icon(PhosphorIconsRegular.fingerprint, size: 16, color: Colors.white),
                               label: Text(
@@ -1674,7 +1725,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
             ),
           ],
         ),
@@ -1683,29 +1734,12 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
     );
   }
 
-  Widget _filterChip(String label, int count) {
-    final isSelected = _filter == label;
-    return InkWell(
-      onTap: () => setState(() => _filter = label),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primaryLight : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? AppTheme.primaryBlue : AppTheme.borderSubtle),
-        ),
-        child: Text(
-          '$label ($count)',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _filterChip(String label, int count) => DsFilterChip(
+        label: label,
+        count: count,
+        selected: _filter == label,
+        onTap: () => setState(() => _filter = label),
+      );
 
   Widget _clientRow(BuildContext context, Customer c, List<Bill> myBills) {
     return InkWell(
@@ -1777,7 +1811,7 @@ class _EmployeeCustomersTabState extends State<_EmployeeCustomersTab> {
               // claiming credit for someone else's work.
               Text(
                 formatInr(_myRevenueFor(myBills)),
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark),
               ),
               const SizedBox(height: 2),
               Text(
@@ -2122,7 +2156,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       child: Text(
                         'Base salary',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.slateMedium,
                         ),
@@ -2161,7 +2195,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                           const Text(
                             'Commission so far',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.slateMedium,
                             ),
@@ -2211,7 +2245,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(label, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                            Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                             Text(value,
                                 style: TextStyle(
                                     fontSize: 16,
@@ -2284,7 +2318,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       Text(
                         _inr(serviceCommission),
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.slateDark,
                         ),
@@ -2355,7 +2389,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                       Text(
                         _inr(productCommission),
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.slateDark,
                         ),
@@ -2386,7 +2420,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
                   Text(
                     'Past months',
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.slateDark,
                     ),
@@ -2435,7 +2469,7 @@ class _EmployeeSalaryTab extends ConsumerWidget {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppTheme.bgMuted),
               boxShadow: AppTheme.cardShadow,
             ),
@@ -2632,7 +2666,7 @@ class _AllPayoutsView extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppTheme.bgMuted),
             ),
             child: Column(
@@ -2781,7 +2815,7 @@ class TargetHeroCard extends StatelessWidget {
             children: [
               Text(
                 _fmt(target.type, target.progressValue),
-                style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -1),
+                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -1),
               ),
               const SizedBox(width: 6),
               Text(
@@ -2910,7 +2944,7 @@ class _EmployeeTargetTab extends StatelessWidget {
                   children: [
                     const Text(
                       'All Targets',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                     ),
                     Text(
                       '$achieved of ${targets.length} achieved',
@@ -2975,7 +3009,7 @@ class _EmployeeTargetTab extends StatelessWidget {
                   children: [
                     Text(
                       _targetTypeLabel(target.type),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.slateDark),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.slateDark),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -3005,7 +3039,7 @@ class _EmployeeTargetTab extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     _fmt(target.type, target.progressValue),
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: statusColor, letterSpacing: -0.5),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: statusColor, letterSpacing: -0.5),
                   ),
                 ],
               ),
@@ -3101,7 +3135,7 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppTheme.borderSubtle),
                 ),
                 padding: const EdgeInsets.all(24.0),
@@ -3119,7 +3153,7 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
                             shape: BoxShape.circle,
                           ),
                           child: Center(
-                            child: Text(initials.toUpperCase(), style: TextStyle(color: AppTheme.avatarColorsFor(profile.name).$2, fontSize: 26, fontWeight: FontWeight.w700)),
+                            child: Text(initials.toUpperCase(), style: TextStyle(color: AppTheme.avatarColorsFor(profile.name).$2, fontSize: 28, fontWeight: FontWeight.w700)),
                           ),
                         ),
                         Container(

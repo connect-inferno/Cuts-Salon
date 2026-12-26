@@ -18,6 +18,7 @@ import '../../../data/report_insights.dart';
 import '../../../data/report_summary.dart';
 import '../../../data/salary_provider.dart';
 import '../../../theme.dart';
+import '../../../widgets/totals_lock.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/csv_export.dart';
@@ -96,6 +97,7 @@ class _OwnerReportsTabState extends ConsumerState<OwnerReportsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(totalsHiddenProvider)) return const TotalsLockedPage();
     final asyncData = ref.watch(appDataProvider);
     return asyncData.when(
       loading: () => const AppLoadingView(shape: SkeletonShape.report),
@@ -483,34 +485,12 @@ class _SectionChips extends StatelessWidget {
         children: [
           for (var i = 0; i < ReportSection.values.length; i++) ...[
             if (i > 0) const SizedBox(width: 6),
-            Builder(builder: (context) {
-              final s = ReportSection.values[i];
-              final isSelected = s == selected;
-              return Material(
-                color: isSelected ? AppTheme.primaryBlue : Colors.white,
-                shape: StadiumBorder(
-                  side: BorderSide(color: isSelected ? AppTheme.primaryBlue : AppTheme.borderSubtle),
-                ),
-                elevation: isSelected ? 0 : 0.5,
-                shadowColor: const Color(0xFF101828).withValues(alpha: 0.06),
-                child: InkWell(
-                  key: Key('reportsChip_${s.name}'),
-                  customBorder: const StadiumBorder(),
-                  onTap: () => onSelect(s),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    child: Text(
-                      s.title,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        color: isSelected ? Colors.white : AppTheme.slateMedium,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
+            DsFilterChip(
+              key: Key('reportsChip_${ReportSection.values[i].name}'),
+              label: ReportSection.values[i].title,
+              selected: ReportSection.values[i] == selected,
+              onTap: () => onSelect(ReportSection.values[i]),
+            ),
           ],
         ],
       ),
@@ -545,9 +525,9 @@ class _TrendPill extends StatelessWidget {
     final fg = up ? AppTheme.accentGreen : AppTheme.accentRed;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
       child: Text(
-        '${up ? '▲' : '▼'} $pct${text!.endsWith('a day') ? ' a day' : ''}',
+        '${up ? '▲' : '▼'} $pct${text!.split('%').last}',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
       ),
     );
@@ -643,7 +623,7 @@ class _KVRow extends StatelessWidget {
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: AppTheme.slateMedium,
               ),
@@ -653,7 +633,7 @@ class _KVRow extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: valueColor ?? AppTheme.slateDark,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -969,13 +949,13 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Takings', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                    const Text('Takings', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
                     const SizedBox(height: 4),
                     Text(
                       formatInr(cur.sales),
                       key: const Key('reportsAnswer'),
                       style: const TextStyle(
-                        fontSize: 27,
+                        fontSize: 28,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.7,
                         color: AppTheme.slateDark,
@@ -997,7 +977,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text((s.pnl?.payrollEstimated ?? false) ? 'Profit before salaries' : 'Profit',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
                     const SizedBox(height: 8),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1005,7 +985,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                       child: Text(
                         s.pnl == null ? '-' : formatInr(s.pnl!.profit),
                         style: TextStyle(
-                          fontSize: 19,
+                          fontSize: 18,
                           fontWeight: FontWeight.w700,
                           color: (s.pnl?.profit ?? 0) < 0 ? AppTheme.accentRed : AppTheme.slateDark,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -1023,12 +1003,12 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Bills', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                    const Text('Bills', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
                     const SizedBox(height: 8),
                     Text(
                       '${cur.billCount}',
                       style: const TextStyle(
-                        fontSize: 19,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.slateDark,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -1079,7 +1059,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                   children: [
                     const Text(
                       'More figures',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateMedium),
                     ),
                     const SizedBox(width: 4),
                     Icon(
@@ -1223,13 +1203,13 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                     Expanded(
                       child: Text(
                         loss ? 'Loss' : 'Profit',
-                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                       ),
                     ),
                     Text(
                       formatInr(p.profit.abs()),
                       style: TextStyle(
-                        fontSize: 16.5,
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: loss ? AppTheme.accentRed : AppTheme.slateDark,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -1261,7 +1241,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: AppTheme.primaryBlue, borderRadius: BorderRadius.circular(20)),
+                    decoration: BoxDecoration(color: AppTheme.primaryBlue, borderRadius: BorderRadius.circular(16)),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1317,11 +1297,11 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                   if (i > 0) const SizedBox(height: 14),
                   Row(
                     children: [
-                      Expanded(child: Text(paid[i].$1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark))),
+                      Expanded(child: Text(paid[i].$1, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark))),
                       Text(
                         formatInr(paid[i].$2),
                         style: const TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.slateDark,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -1400,7 +1380,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                           const SizedBox(height: 3),
                           Text(
                             formatInr(packageSold),
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark, fontFeatures: [FontFeature.tabularFigures()]),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark, fontFeatures: [FontFeature.tabularFigures()]),
                           ),
                         ],
                       ),
@@ -1413,7 +1393,7 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                           const SizedBox(height: 3),
                           Text(
                             formatInr(packageUsed),
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppTheme.slateDark, fontFeatures: [FontFeature.tabularFigures()]),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.slateDark, fontFeatures: [FontFeature.tabularFigures()]),
                           ),
                         ],
                       ),
@@ -1511,7 +1491,7 @@ class _KpiTile extends StatelessWidget {
               k.value,
               maxLines: 1,
               style: const TextStyle(
-                fontSize: 17,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
                 color: AppTheme.slateDark,
@@ -1566,7 +1546,7 @@ class _AdviceRow extends StatelessWidget {
                 children: [
                   Text(a.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark, height: 1.3)),
                   const SizedBox(height: 2),
-                  Text(a.detail, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.35)),
+                  Text(a.detail, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.35)),
                 ],
               ),
             ),
@@ -1652,7 +1632,7 @@ class _TeamSection extends StatelessWidget {
                                 formatInr(working[i].sales),
                                 maxLines: 1,
                                 style: const TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   color: AppTheme.slateDark,
                                   fontFeatures: [FontFeature.tabularFigures()],
@@ -1734,7 +1714,7 @@ class _ClientsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final waReady = state.settings?.whatsappReady ?? false;
-    final firstVisits = s.cur.newClients, returning = math.max(0, s.cur.billCount - firstVisits);
+    final firstVisits = s.cur.newClients, returning = math.max(0, s.cur.billCount - firstVisits - s.cur.walkIns);
 
     final groups = clientsToCallBack(state.customers, DateTime.now());
     final first = groups.values.expand((g) => g).toList()..sort((a, b) => b.totalSpent.compareTo(a.totalSpent));
@@ -1766,14 +1746,14 @@ class _ClientsSection extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'First visit $firstVisits',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                       ),
                     ),
                     Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.primaryMid, shape: BoxShape.circle)),
                     const SizedBox(width: 7),
                     Text(
                       'Came back $returning',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
                     ),
                   ],
                 ),
@@ -1828,7 +1808,7 @@ class _ClientsSection extends StatelessWidget {
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('They have spent the most', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                    child: Text('They have spent the most', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                   ),
                   for (final c in first.take(3))
                     FollowUpRow(c, list: 'reports-client', salonName: state.settings?.salonName, onStartBill: onStartBill),
@@ -1856,7 +1836,7 @@ class _ClientsSection extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   '${s.cur.reminderReturns} client${s.cur.reminderReturns == 1 ? '' : 's'} came back after a reminder',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.accentGreen),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.accentGreen),
                 ),
               ],
             ),
@@ -1875,7 +1855,7 @@ class _ClientsSection extends StatelessWidget {
             Text(
               value,
               style: const TextStyle(
-                fontSize: 17,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.slateDark,
                 fontFeatures: [FontFeature.tabularFigures()],
@@ -1895,7 +1875,7 @@ class _ClientsSection extends StatelessWidget {
       onTap: count == 0 ? null : () => onFollowUp(band),
       trailing: Text(
         '$count',
-        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: count == 0 ? AppTheme.textMuted : AppTheme.slateDark),
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: count == 0 ? AppTheme.textMuted : AppTheme.slateDark),
       ),
     );
   }
@@ -1964,21 +1944,21 @@ class _ServicesSection extends StatelessWidget {
                     children: [
                       Text(
                         '${i + 1}. ',
-                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                       ),
                       Expanded(
                         child: Text(
                           services[i].name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         formatInr(services[i].takings),
                         style: const TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.slateDark,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -2041,7 +2021,7 @@ class _ServicesSection extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
                               color: critical ? AppTheme.accentRedBg : AppTheme.accentAmberBg,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             child: Text(
                               '${p.left} left',
@@ -2081,14 +2061,14 @@ class _ServicesSection extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Services ${formatInr(cur.serviceSales)}',
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                       ),
                     ),
                     Container(width: 8, height: 8, decoration: const BoxDecoration(color: AppTheme.primaryMid, shape: BoxShape.circle)),
                     const SizedBox(width: 7),
                     Text(
                       'Products ${formatInr(cur.productSales)}',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight),
                     ),
                   ],
                 ),
@@ -2140,14 +2120,14 @@ class _ServicesSection extends StatelessWidget {
                           catNames[sortedCats[i].key] ?? 'Uncategorised',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         formatInr(sortedCats[i].value),
                         style: const TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.slateDark,
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -2185,7 +2165,7 @@ class _ServicesSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Stock on the shelf right now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+              const Text('Stock on the shelf right now', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
               const SizedBox(height: 6),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -2195,7 +2175,7 @@ class _ServicesSection extends StatelessWidget {
                     child: Text(
                       formatInr(st.valueAtCost),
                       style: const TextStyle(
-                        fontSize: 27,
+                        fontSize: 28,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.7,
                         color: AppTheme.slateDark,
@@ -2203,7 +2183,7 @@ class _ServicesSection extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Text('at cost', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                  const Text('at cost', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ],
               ),
             ],

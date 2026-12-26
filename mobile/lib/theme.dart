@@ -9,7 +9,8 @@ TextStyle _pjs({
   required double fontSize,
   FontWeight fontWeight = FontWeight.w400,
   Color? color,
-  double? letterSpacing,
+  // Material's own spacing is made for Roboto; it sets this font too loose.
+  double letterSpacing = 0,
 }) {
   return TextStyle(
     fontFamily: 'Plus Jakarta Sans',
@@ -135,17 +136,17 @@ class AppTheme {
 
     final textTheme = baseTextTheme.copyWith(
       headlineSmall: _pjs(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: slateDark),
-      titleLarge: _pjs(fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: slateDark),
+      titleLarge: _pjs(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: slateDark),
       titleMedium: _pjs(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.1, color: slateDark),
-      titleSmall: _pjs(fontSize: 13.5, fontWeight: FontWeight.w600, color: slateDark),
+      titleSmall: _pjs(fontSize: 14, fontWeight: FontWeight.w600, color: slateDark),
       bodyLarge: _pjs(fontSize: 15, fontWeight: FontWeight.w400, color: slateDark),
       bodyMedium: _pjs(fontSize: 14, fontWeight: FontWeight.w400, color: slateMedium),
-      bodySmall: _pjs(fontSize: 12.5, fontWeight: FontWeight.w400, color: slateLight),
-      labelLarge: _pjs(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.1),
-      labelMedium: _pjs(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: slateMedium),
+      bodySmall: _pjs(fontSize: 13, fontWeight: FontWeight.w400, color: slateLight),
+      labelLarge: _pjs(fontSize: 14, fontWeight: FontWeight.w600),
+      labelMedium: _pjs(fontSize: 13, fontWeight: FontWeight.w600, color: slateMedium),
     );
 
-    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
     const buttonPadding = EdgeInsets.symmetric(horizontal: 22, vertical: 15);
 
     return ThemeData(
@@ -212,7 +213,7 @@ class AppTheme {
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: borderSubtle, width: 1),
         ),
         margin: EdgeInsets.zero,
@@ -238,7 +239,7 @@ class AppTheme {
           side: _focusRing(onNavyLine),
           shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(buttonPadding),
-          textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: 0.1)),
+          textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600)),
           animationDuration: const Duration(milliseconds: 150),
         ),
       ),
@@ -254,7 +255,7 @@ class AppTheme {
           side: _focusRing(onNavyLine),
           shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(buttonPadding),
-          textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: 0.1)),
+          textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -277,7 +278,7 @@ class AppTheme {
           }),
           shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(buttonPadding),
-          textStyle: WidgetStateProperty.all(_pjs(fontSize: 14, fontWeight: FontWeight.w600)),
+          textStyle: WidgetStateProperty.all(_pjs(fontSize: 15, fontWeight: FontWeight.w600)),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -303,27 +304,27 @@ class AppTheme {
         fillColor: bgSubtle,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: borderSubtle, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: borderSubtle, width: 1),
         ),
         disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: borderSubtle.withValues(alpha: 0.6), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: primaryBlue, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: accentRed, width: 1.3),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: accentRed, width: 1.6),
         ),
         labelStyle: _pjs(fontSize: 14, color: slateMedium, fontWeight: FontWeight.w500),
@@ -340,7 +341,7 @@ class AppTheme {
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           shadowColor: WidgetStatePropertyAll(slateDark.withValues(alpha: 0.15)),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: borderSubtle)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: borderSubtle)),
           ),
         ),
       ),
@@ -349,25 +350,31 @@ class AppTheme {
         elevation: 6,
         surfaceTintColor: Colors.transparent,
         shadowColor: slateDark.withValues(alpha: 0.15),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: borderSubtle)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: borderSubtle)),
         textStyle: _pjs(fontSize: 14, color: slateDark),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: bgSurface,
-        selectedColor: primaryLight,
+        // The same look as DsFilterChip.
+        backgroundColor: Colors.white,
+        selectedColor: primaryBlue,
         disabledColor: bgSurface,
-        labelStyle: _pjs(fontSize: 13, fontWeight: FontWeight.w600, color: slateDark),
-        secondaryLabelStyle: _pjs(fontSize: 13, fontWeight: FontWeight.w600, color: primaryDark),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        side: const BorderSide(color: borderSubtle),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        showCheckmark: false,
+        labelStyle: _pjs(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : slateMedium),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        side: WidgetStateBorderSide.resolveWith(
+            (s) => BorderSide(color: s.contains(WidgetState.selected) ? primaryBlue : borderSubtle)),
+        shape: const StadiumBorder(),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: Colors.white,
         elevation: 3,
         surfaceTintColor: Colors.transparent,
         shadowColor: slateDark.withValues(alpha: 0.12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         titleTextStyle: _pjs(fontSize: 18, fontWeight: FontWeight.w700, color: slateDark),
         contentTextStyle: _pjs(fontSize: 14, color: slateMedium),
       ),
@@ -376,7 +383,7 @@ class AppTheme {
         contentTextStyle: _pjs(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w500),
         actionTextColor: primarySoft,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         elevation: 6,
       ),
       tooltipTheme: TooltipThemeData(
@@ -427,7 +434,7 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: slateLight,
         textColor: slateDark,
-        titleTextStyle: _pjs(fontSize: 14.5, fontWeight: FontWeight.w600, color: slateDark),
+        titleTextStyle: _pjs(fontSize: 15, fontWeight: FontWeight.w600, color: slateDark),
         subtitleTextStyle: _pjs(fontSize: 13, color: slateLight),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../data/salon_plan.dart';
 import '../../data/support_contact.dart';
 import '../../theme.dart';
 import '../../widgets/app_sub_page.dart';
@@ -20,7 +21,10 @@ class HelpSupportPage extends StatelessWidget {
   /// Tests pass a fixed value; the app asks the browser.
   final InstallHow? install;
 
-  const HelpSupportPage({super.key, required this.salonName, required this.role, this.install});
+  /// Leaves out answers about screens this salon doesn't have.
+  final SalonPlan plan;
+
+  const HelpSupportPage({super.key, required this.salonName, required this.role, this.install, this.plan = SalonPlan.full});
 
   /// Only salon name and role: never a client's name, phone or bill.
   String get _message => 'Hi, I need help with Stylux.\nSalon: $salonName\nI am: $role';
@@ -36,6 +40,7 @@ class HelpSupportPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final how = install ?? installHow();
+    final answers = _answersFor(plan);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
@@ -75,9 +80,9 @@ class HelpSupportPage extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              for (var i = 0; i < _answers.length; i++) ...[
+              for (var i = 0; i < answers.length; i++) ...[
                 if (i > 0) const Divider(height: 1, color: AppTheme.borderSubtle),
-                _Answer(question: _answers[i].$1, answer: _answers[i].$2),
+                _Answer(question: answers[i].$1, answer: answers[i].$2),
               ],
             ],
           ),
@@ -98,13 +103,13 @@ class HelpSupportPage extends StatelessWidget {
   }
 }
 
-const _answers = [
+List<(String, String)> _answersFor(SalonPlan plan) => [
   (
     'I forgot my password',
     'On the sign-in screen tap "Forgot password?" and enter your email. '
         'You get an email with a link to set a new one.',
   ),
-  (
+  if (plan.has(SalonFeature.attendance)) (
     "I can't clock in",
     'Clocking in needs the owner\'s QR code: the owner opens Team > Attendance > '
         '"Show attendance QR for staff", then you tap Clock in and scan it. '
@@ -112,7 +117,7 @@ const _answers = [
   ),
   (
     'How do I collect dues?',
-    'Clients > Dues lists every client with money due. Tap the client, then Collect, '
+    '${plan.has(SalonFeature.clients) ? 'Clients' : 'Menu'} > Dues lists every client with money due. Tap the client, then Collect, '
         'and choose Cash or UPI.',
   ),
   (
@@ -140,10 +145,10 @@ class _Answer extends StatelessWidget {
       // No divider lines from the tile itself; the card draws its own.
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        title: Text(question, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        title: Text(question, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         expandedAlignment: Alignment.centerLeft,
-        children: [Text(answer, style: const TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.slateMedium))],
+        children: [Text(answer, style: const TextStyle(fontSize: 14, height: 1.45, color: AppTheme.slateMedium))],
       ),
     );
   }
@@ -162,7 +167,7 @@ class _InstallSteps extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(why, style: TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.slateMedium)),
+          const Text(why, style: TextStyle(fontSize: 14, height: 1.45, color: AppTheme.slateMedium)),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: promptInstall,
@@ -186,7 +191,7 @@ class _InstallSteps extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(why, style: TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.slateMedium)),
+        const Text(why, style: TextStyle(fontSize: 14, height: 1.45, color: AppTheme.slateMedium)),
         for (var i = 0; i < steps.length; i++)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -282,7 +287,6 @@ class _InstallAppCardState extends State<InstallAppCard> {
   static const _small = ButtonStyle(
     minimumSize: WidgetStatePropertyAll(Size(0, 34)),
     padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 6)),
-    shape: WidgetStatePropertyAll(StadiumBorder()),
     visualDensity: VisualDensity.standard,
     tapTargetSize: MaterialTapTargetSize.padded,
   );
@@ -307,7 +311,7 @@ class _InstallAppCardState extends State<InstallAppCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Add Stylux to your home screen',
-                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                       SizedBox(height: 2),
                       Text('Opens like an app and stays signed in.',
                           style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),

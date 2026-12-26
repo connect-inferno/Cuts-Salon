@@ -59,7 +59,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.bgMuted),
       ),
       child: const Column(
@@ -68,7 +68,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
           SizedBox(height: 10),
           Text(
             'No requests sent yet',
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
           ),
           SizedBox(height: 4),
           Text(
@@ -107,7 +107,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
                   r.customerName ?? 'Client',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -131,7 +131,7 @@ class EmployeePaymentRequestsView extends ConsumerWidget {
               const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(7)),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
                 child: Text(
                   label,
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),

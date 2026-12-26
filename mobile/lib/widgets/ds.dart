@@ -54,7 +54,7 @@ class _DsCardState extends State<DsCard> {
       duration: const Duration(milliseconds: 160),
       transform: Matrix4.translationValues(0, lifted ? -1.5 : 0, 0),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: lifted
             ? [
                 BoxShadow(color: AppTheme.slateDark.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 2)),
@@ -65,7 +65,7 @@ class _DsCardState extends State<DsCard> {
       child: Material(
         color: widget.color ?? AppTheme.cardBg,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           side: widget.color == null ? const BorderSide(color: AppTheme.borderSubtle) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
@@ -154,7 +154,7 @@ class DsListRow extends StatelessWidget {
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                      style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ],
               ],
             ),
@@ -293,7 +293,7 @@ class DsStat extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
-          Text(label, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+          Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -351,7 +351,7 @@ class DsValueRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: emphasise ? FontWeight.w600 : FontWeight.w400,
                 color: emphasise ? AppTheme.slateDark : AppTheme.slateMedium,
               ),
@@ -360,7 +360,7 @@ class DsValueRow extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: valueColor ?? AppTheme.slateDark,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -457,7 +457,7 @@ class DsStatTile extends StatelessWidget {
                     TextSpan(
                       text: value,
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: tone ?? AppTheme.slateDark,
                         letterSpacing: -0.4,
@@ -503,7 +503,7 @@ class DsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(16)),
       child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
     );
   }
@@ -593,5 +593,62 @@ class DsColumns extends StatelessWidget {
         children: [for (var n = 0; n < count; n++) Expanded(child: column(n))],
       );
     });
+  }
+}
+
+/// One choice in a row of filters ("All", "Dues", "VIP"). The picked one is
+/// solid navy everywhere, so it never has to be looked for.
+class DsFilterChip extends StatelessWidget {
+  final String label;
+  final int? count;
+
+  /// After the label: a caret on a chip that opens a list.
+  final IconData? icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const DsFilterChip({super.key, required this.label, this.count, this.icon, required this.selected, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    const duration = Duration(milliseconds: 160);
+    final color = selected ? Colors.white : AppTheme.slateMedium;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: AnimatedContainer(
+            duration: duration,
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: ShapeDecoration(
+              color: selected ? AppTheme.primaryBlue : Colors.white,
+              shape: StadiumBorder(side: BorderSide(color: selected ? AppTheme.primaryBlue : AppTheme.borderSubtle)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // One weight for both states, so picking one never nudges the rest.
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+                ),
+                if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 12, color: color)],
+                if (count != null) ...[
+                  const SizedBox(width: 5),
+                  Text('$count', style: TextStyle(fontSize: 13, color: color)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

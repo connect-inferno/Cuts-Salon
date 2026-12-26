@@ -106,7 +106,7 @@ class _ChoiceRow<T> extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                         color: option.danger ? AppTheme.accentRed : AppTheme.slateDark,
                       ),
@@ -250,7 +250,7 @@ class AppSelectField<T> extends StatelessWidget {
       children: [
         Text(
           label!,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
         ),
         const SizedBox(height: 6),
         control,

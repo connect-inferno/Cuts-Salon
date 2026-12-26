@@ -8,6 +8,7 @@ import '../../../widgets/ds.dart';
 import '../../../data/branch_menu.dart';
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/salon_plan.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../widgets/app_select_field.dart';
@@ -227,7 +228,7 @@ class OwnerBranchTab extends StatelessWidget {
                 final revenuePerEmployee = branch.employeeCount > 0 ? branch.monthlyRevenue / branch.employeeCount : 0.0;
 
                 final mainId = mainBranchId([for (final b in state.branches) (id: b.id, name: b.name)]);
-                const small = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+                const small = TextStyle(fontSize: 13, color: AppTheme.slateLight);
                 Widget stat(String label, String value) => Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(label, style: small),
@@ -630,7 +631,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                           decoration: BoxDecoration(
                             color: AppTheme.bgSubtle,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: AppTheme.borderSubtle),
                           ),
                           child: SwitchListTile(
@@ -697,6 +698,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                             ],
                           ),
                         ),
+                        if (watchPlan(ref).has(SalonFeature.pay) && watchPlan(ref).has(SalonFeature.attendance)) ...[
                         const SizedBox(height: 14),
                         DsCard(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -731,6 +733,8 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                             ],
                           ),
                         ),
+                        ],
+                        if (watchPlan(ref).has(SalonFeature.clients)) ...[
                         const SizedBox(height: 14),
                         DsCard(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -759,6 +763,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                             ],
                           ),
                         ),
+                        ],
                         const SizedBox(height: 18),
 
                         // Save - the app's flat primary button colour.
@@ -766,7 +771,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                           height: 48,
                           decoration: BoxDecoration(
                             color: AppTheme.primaryBlue,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Material(
                             color: Colors.transparent,
@@ -804,7 +809,7 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
                   ),
                   const SizedBox(height: 20),
 
-                  const OwnerWhatsAppCard(),
+                  if (watchPlan(ref).has(SalonFeature.whatsapp)) const OwnerWhatsAppCard(),
                   const SizedBox(height: 24),
 
                   // Navbar spacing
@@ -845,11 +850,11 @@ class _OwnerSettingsTabState extends ConsumerState<OwnerSettingsTab> {
       // Without this, a disabled field (the GST rate while GST is off) falls
       // back to the theme's default and stops looking like the others.
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFEDF1F5)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
       ),
     );

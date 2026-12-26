@@ -255,6 +255,11 @@ void main() {
       expect(billLineName(gents, [gents, ladies]), 'Frizz hair');
     });
 
+    test('a category with the same name adds nothing', () {
+      final cut = _svc('7', 'Haircut', category: 'Haircut');
+      expect(billLineName(cut, [cut, _svc('8', 'Haircut', category: 'Kids')]), 'Haircut');
+    });
+
     test('a service with no category stays as it is', () {
       final plain = _svc('6', 'Regular');
       expect(billLineName(plain, [plain, regularCleanUp]), 'Regular');

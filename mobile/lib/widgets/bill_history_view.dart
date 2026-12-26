@@ -40,6 +40,9 @@ class BillHistoryView extends StatefulWidget {
   /// formatting a bill differently.
   final String? onlyEmployeeId;
 
+  /// False leaves out today's total (the owner's PIN, totals_lock.dart).
+  final bool showToday;
+
   /// When set, only this branch's bills are listed and counted. Null is every
   /// branch.
   final String? branchId;
@@ -51,6 +54,7 @@ class BillHistoryView extends StatefulWidget {
     this.onOpenReports,
     this.onlyEmployeeId,
     this.branchId,
+    this.showToday = true,
   });
 
   @override
@@ -93,7 +97,7 @@ class _HistoryHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   const _HistoryHeaderDelegate({required this.controls});
 
-  static const double _controlsH = 100; // search field + 12 gap + chip row
+  static const double _controlsH = 104; // search field + 12 gap + chip row
   static const double _topPad = 14;
   static const double _bottomPad = 12;
 
@@ -172,9 +176,11 @@ class _BillHistoryViewState extends State<BillHistoryView> {
   }
 
   String _customerNameFor(Bill bill) {
+    // No name to show, so who did the work leads.
+    if (bill.isWalkIn && bill.doneBy.isNotEmpty) return bill.doneBy;
     if (bill.customerName?.isNotEmpty == true) return bill.customerName!;
     final match = widget.state.customers.where((c) => c.id == bill.customerId);
-    return match.isEmpty ? 'Walk-in' : match.first.name;
+    return match.isEmpty ? kWalkInName : match.first.name;
   }
 
   @override
@@ -215,7 +221,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
           slivers: [
             // Today's Collections table — scrolls away with the list so it
             // doesn't compete for space with the pinned search header.
-            SliverToBoxAdapter(
+            if (widget.showToday) SliverToBoxAdapter(
               child: _todayCollectionsTable(
                 cash: todayCash,
                 upi: todayUpi,
@@ -263,7 +269,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppTheme.borderSubtle),
         ),
         clipBehavior: Clip.antiAlias,
@@ -279,7 +285,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                     children: [
                       // On bills, not Home's whole-day figure: a package sale
                       // is money in but isn't a bill, so it isn't counted here.
-                      const Text('Collected on bills today', style: TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                      const Text('Collected on bills today', style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                       const SizedBox(height: 2),
                       Text(
                         _rupees(total),
@@ -314,7 +320,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         TextField(
           controller: _searchController,
           onChanged: (_) => setState(() {}),
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           decoration: InputDecoration(
             isDense: true,
             hintText: 'Search invoice number or client',
@@ -343,15 +349,15 @@ class _BillHistoryViewState extends State<BillHistoryView> {
             fillColor: Colors.white,
             contentPadding: const EdgeInsets.symmetric(vertical: 13),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppTheme.borderSubtle),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppTheme.borderSubtle),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.4),
             ),
           ),
@@ -397,27 +403,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         break;
     }
 
-    return InkWell(
-      onTap: () => setState(() => _filter = label),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          // Light tint when selected - the same chip as Clients and Team.
-          color: selected ? AppTheme.primaryLight : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? AppTheme.primaryMid : AppTheme.borderSubtle),
-        ),
-        child: Text(
-          '$label ($count)',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: selected ? AppTheme.primaryBlue : AppTheme.slateMedium,
-          ),
-        ),
-      ),
-    );
+    return DsFilterChip(label: label, count: count, selected: selected, onTap: () => setState(() => _filter = label));
   }
 
   Widget _emptyState() {
@@ -449,7 +435,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                   : 'Bills you create appear here, newest first.',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: AppTheme.slateLight,
               ),
@@ -516,7 +502,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
     final time = w == null
         ? ''
         : '${w.hour % 12 == 0 ? 12 : w.hour % 12}:${w.minute.toString().padLeft(2, '0')} ${w.hour < 12 ? 'AM' : 'PM'}';
-    final items = bill.items.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
+    final items = bill.whatDone;
     // The pill says how it was paid; an unpaid balance reads amber.
     final pill = bill.isCancelled
         ? const DsPill('Cancelled')
@@ -654,7 +640,7 @@ Future<void> showBillDetailSheet(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (bill.isCancelled || bill.replacesInvoice != null) _billNote(bill),
-                        for (final item in bill.items) _billItemRow(item, state),
+                        for (final item in bill.lines) _billItemRow(item, state),
                         const SizedBox(height: 4),
                         Container(
                           padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
@@ -684,7 +670,7 @@ Future<void> showBillDetailSheet(
                                         ? '${_rupees(bill.amountPaid)} paid · ${_rupees(bill.amountDue)} due'
                                         : 'Nothing paid yet · ${_rupees(bill.amountDue)} due',
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: bill.isCancelled
                                       ? AppTheme.textMuted
@@ -706,7 +692,7 @@ Future<void> showBillDetailSheet(
                               text: () => billShareText(
                                 bill,
                                 state.settings?.salonName ?? '',
-                                [for (final i in bill.items) _itemName(i, state)],
+                                [for (final i in bill.lines) _itemName(i, state)],
                                 dateLabel,
                                 gstin: state.settings?.gstin,
                                 address: state.settings?.address,
@@ -735,7 +721,7 @@ Future<void> showBillDetailSheet(
                           ),
                         ],
                         if (!bill.isCancelled && !requestOnly)
-                          _OwnerBillActions(bill: bill, canEdit: customerMatch.isNotEmpty, page: context),
+                          _OwnerBillActions(bill: bill, canEdit: customerMatch.isNotEmpty || bill.isWalkIn, page: context),
                       ],
                     ),
                   ),
@@ -870,6 +856,7 @@ String _itemName(BillItem item, AppData state) =>
 
 /// The bill as a WhatsApp message the owner sends from their own phone -
 /// a copy for the client, or a resend. Lines, total, and paid or owed.
+/// [lineNames] go with [Bill.lines].
 String billShareText(
   Bill bill,
   String salonName,
@@ -881,9 +868,9 @@ String billShareText(
   final taxed = bill.taxAmount > 0;
   final gst = splitGst(bill.taxAmount);
   final lines = [
-    for (var i = 0; i < bill.items.length; i++)
-      '${lineNames[i]}${bill.items[i].quantity > 1 ? ' x${bill.items[i].quantity}' : ''}  '
-          '${_rupees(bill.items[i].unitPrice * bill.items[i].quantity - bill.items[i].discountAmount)}',
+    for (final (i, item) in bill.lines.indexed)
+      '${lineNames[i]}${item.quantity > 1 ? ' x${item.quantity}' : ''}  '
+          '${_rupees(item.unitPrice * item.quantity - item.discountAmount)}',
   ];
   return [
     if (salonName.isNotEmpty) 'Thank you for visiting $salonName!',
@@ -937,7 +924,7 @@ Widget _billItemRow(BillItem item, AppData state) {
               Text(
                 item.quantity > 1 ? '$name  ×${item.quantity}' : name,
                 style: const TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w500,
                   color: AppTheme.slateDark,
                 ),
@@ -957,7 +944,7 @@ Widget _billItemRow(BillItem item, AppData state) {
         Text(
           _rupees(lineTotal),
           style: const TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: AppTheme.slateDark,
           ),
@@ -990,7 +977,7 @@ Widget _totalRow(String label, String value, {bool emphasise = false, Color? val
         Expanded(child: Text(
           label,
           style: TextStyle(
-            fontSize: emphasise ? 14.5 : 12.5,
+            fontSize: emphasise ? 15 : 13,
             fontWeight: emphasise ? FontWeight.w700 : FontWeight.w600,
             color: emphasise ? AppTheme.slateDark : AppTheme.slateLight,
           ),
@@ -998,7 +985,7 @@ Widget _totalRow(String label, String value, {bool emphasise = false, Color? val
         Text(
           value,
           style: TextStyle(
-            fontSize: emphasise ? 17 : 12.5,
+            fontSize: emphasise ? 16 : 13,
             fontWeight: emphasise ? FontWeight.w700 : FontWeight.w700,
             color: valueColor ?? AppTheme.slateDark,
             letterSpacing: emphasise ? -0.5 : 0,

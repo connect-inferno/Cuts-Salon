@@ -75,7 +75,7 @@ void main() {
     expect(find.text('Late'), findsOneWidget);
     // A late arrival is in: the chip and the Attendance card count them.
     expect(find.text('In today'), findsOneWidget);
-    expect(find.text('1 of 2 in today'), findsOneWidget);
+    expect(find.textContaining('1 of 2 in'), findsOneWidget);
   });
 
   testWidgets('fits the smallest phone', (tester) async {

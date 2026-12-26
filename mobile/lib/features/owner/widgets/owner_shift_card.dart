@@ -93,7 +93,7 @@ class OwnerShiftCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.borderSubtle),
         boxShadow: AppTheme.cardShadow,
       ),
@@ -107,7 +107,7 @@ class OwnerShiftCard extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   color: accentBg,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   _isDone
@@ -130,7 +130,7 @@ class OwnerShiftCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: AppTheme.slateDark,
                             ),
@@ -208,7 +208,7 @@ class OwnerShiftCard extends StatelessWidget {
                               ? 'Clock out'
                               : 'Clock in',
                       style: const TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

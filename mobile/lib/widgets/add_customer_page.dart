@@ -156,7 +156,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                     const SizedBox(height: 14),
                     _phoneField(),
                     const SizedBox(height: 14),
-                    const Text('Gender (optional)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+                    const Text('Gender (optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
                     const SizedBox(height: 6),
                     Container(
                       height: 42,
@@ -173,7 +173,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                     const SizedBox(height: 14),
                     const Text(
                       'Birthday, day and month (optional)',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                     ),
                     const SizedBox(height: 6),
                     BirthdayPicker(compact: true, initial: _birthday, onChanged: (b) => _birthday = b),
@@ -231,7 +231,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Phone', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        const Text('Phone', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         const SizedBox(height: 6),
         Container(
           height: 46,
@@ -251,7 +251,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                   color: AppTheme.bgMuted,
                   border: Border(right: BorderSide(color: AppTheme.borderSubtle)),
                 ),
-                child: const Text('+91', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
+                child: const Text('+91', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
               ),
               Expanded(
                 child: TextField(
@@ -262,7 +262,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                   decoration: const InputDecoration(
                     hintText: '98201 45678',
-                    hintStyle: TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+                    hintStyle: TextStyle(fontSize: 14, color: AppTheme.textMuted),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
@@ -291,10 +291,10 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       color: selected ? Colors.white : Colors.transparent,
       elevation: selected ? 0.5 : 0,
       shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         key: Key('gender$label'),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(8),
         onTap: () => setState(() => _gender = selected ? null : code),
         child: Center(
           child: Text(
@@ -319,7 +319,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.bgMuted,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
@@ -329,17 +329,17 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           const SizedBox(height: 8),
           const Text(
             'We keep your name, phone, visit history, and formula notes.',
-            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.slateLight),
+            style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 6),
           const Text(
             'Used only for bookings, bills, and reminders you agree to.',
-            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.slateLight),
+            style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 6),
           const Text(
             'You can ask to view, change, or delete your details anytime.',
-            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.slateLight),
+            style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.slateLight),
           ),
           const SizedBox(height: 10),
           InkWell(
@@ -397,7 +397,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
+        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateDark)),
         const SizedBox(height: 6),
         TextField(
           inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst,
@@ -413,7 +413,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           decoration: InputDecoration(
             hintText: hint,
             errorText: error,
-            hintStyle: const TextStyle(fontSize: 13.5, color: AppTheme.textMuted),
+            hintStyle: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
             filled: true,
             fillColor: Colors.white,
             isDense: true,

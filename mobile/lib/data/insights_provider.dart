@@ -159,3 +159,12 @@ final pastMonthDaysProvider = FutureProvider.autoDispose.family<RollupStats, Dat
 
 final insightsProvider =
     AsyncNotifierProvider.autoDispose<InsightsNotifier, InsightsData>(InsightsNotifier.new);
+
+/// One month's totals (one read), by "YYYY-MM". Read again when a bill is
+/// added here, or on another device.
+final monthTotalsProvider = FutureProvider.autoDispose.family<RollupStats, String>((ref, key) async {
+  ref.watch(appDataProvider.select((d) => d.valueOrNull?.bills.firstOrNull?.id));
+  final app = SalonAuth.currentApp(ref.watch(authControllerProvider.select((a) => a.salonId)) ?? '');
+  if (app == null) return RollupStats.empty;
+  return RollupStats.fromDoc(await SalonFirestore(app).monthTotals(key));
+});

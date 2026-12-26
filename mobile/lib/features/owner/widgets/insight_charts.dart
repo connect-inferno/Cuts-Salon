@@ -29,10 +29,10 @@ const Color kChartNavy = AppTheme.primaryBlue;
 const Color kChartNavySoft = Color(0xFF9DB0C9);
 const Color kChartGrid = Color(0xFFEEF1F5);
 
-const _titleStyle = TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark);
+const _titleStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark);
 const _subStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
 const _labelStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight);
-const _valueStyle = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
+const _valueStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark);
 
 /// The card every insight sits in: title, one-line explanation, an optional
 /// headline figure on the right, then the chart.
@@ -245,7 +245,7 @@ class DonutChart extends StatelessWidget {
               children: [
                 Container(width: 10, height: 10, decoration: BoxDecoration(color: s.color, borderRadius: BorderRadius.circular(3))),
                 const SizedBox(width: 8),
-                Expanded(child: Text(s.label, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateMedium), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                Expanded(child: Text(s.label, style: const TextStyle(fontSize: 13, color: AppTheme.slateMedium), maxLines: 1, overflow: TextOverflow.ellipsis)),
                 const SizedBox(width: 8),
                 Text(s.valueText ?? formatInr(s.value), style: _valueStyle),
                 SizedBox(
@@ -647,7 +647,7 @@ class HBarList extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(items[k].label,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                   ),
@@ -693,7 +693,7 @@ class ShareBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark))),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark))),
           Text('${(f * 100).round()}%', style: _valueStyle),
           Text('  $part of $whole', style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ]),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/app_data_provider.dart';
 import '../../../data/models.dart';
+import '../../../data/salon_plan.dart';
 import '../../../data/phone.dart';
 import '../../../widgets/app_dialog.dart';
 import '../../../theme.dart';
@@ -11,8 +12,10 @@ import '../../../widgets/account_security.dart';
 import '../../auth/auth_provider.dart';
 import '../../../widgets/app_sub_page.dart';
 import '../../../widgets/ds.dart';
+import '../../../widgets/totals_lock.dart';
 import 'owner_management_tabs.dart' show OwnerBranchTab, OwnerSettingsTab;
 import 'owner_qr_codes.dart';
+import 'your_plan_page.dart';
 
 /// The signed-in owner's own account page.
 ///
@@ -59,6 +62,7 @@ class OwnerProfileView extends ConsumerWidget {
     final phone = me?.phone.isNotEmpty == true ? me!.phone : null;
     final salonName = state?.settings?.salonName ?? auth.salonName ?? 'Salon';
     final branchCount = state?.branches.length ?? 0;
+    final plan = watchPlan(ref);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -108,9 +112,14 @@ class OwnerProfileView extends ConsumerWidget {
                 DsListRow(
                   key: const Key('openBusiness'),
                   title: 'Business',
-                  subtitle: 'Name, GST, late-day pay cut, WhatsApp',
+                  subtitle: [
+                    'Name, GST',
+                    if (plan.has(SalonFeature.pay) && plan.has(SalonFeature.attendance)) 'late-day pay cut',
+                    if (plan.has(SalonFeature.whatsapp)) 'WhatsApp',
+                  ].join(', '),
                   onTap: () => openOwnerBusinessSettings(context),
                 ),
+                if (plan.has(SalonFeature.branches) || branchCount != 1)
                 DsListRow(
                   key: const Key('openBranches'),
                   title: 'Branches',
@@ -124,6 +133,13 @@ class OwnerProfileView extends ConsumerWidget {
                     child: const OwnerBranchTab(),
                   ),
                 ),
+                DsListRow(
+                  key: const Key('yourPlan'),
+                  title: 'Your plan',
+                  subtitle: planLine(plan, DateTime.now()),
+                  onTap: () => openYourPlan(context),
+                ),
+                if (!plan.isFull) const TotalsPinRow(),
                 const SizedBox(height: 6),
               ],
             ),
@@ -136,7 +152,7 @@ class OwnerProfileView extends ConsumerWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
               child: const Text(

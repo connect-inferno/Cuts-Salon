@@ -18,6 +18,8 @@ import 'widgets/owner_payment_requests_view.dart';
 import 'widgets/owner_profile_view.dart';
 import 'widgets/owner_whatsapp_page.dart';
 import 'widgets/owner_reports_page.dart';
+import 'widgets/staff_work_page.dart';
+import 'widgets/your_plan_page.dart';
 import '../../widgets/hiding_bars.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/desktop_menu.dart';
@@ -27,6 +29,7 @@ import '../../widgets/app_page_switcher.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
 import '../../data/models.dart';
+import '../../data/salon_plan.dart';
 import '../../data/notices.dart' show doneNoticesProvider;
 import '../../widgets/liquid_nav_bar.dart';
 import '../../widgets/pull_to_refresh.dart';
@@ -58,7 +61,11 @@ String _ownerInitials(String? name) {
 /// these four is either a section of one of their settings screens (tax and
 /// pricing under Billing, attendance under Team) or a destination in the
 /// drawer, which is where the once-a-month work lives.
-enum OwnerTab { dashboard, billing, clients, appointments }
+///
+/// Which of them show follows the salon's plan ([_OwnerDashboardState._tabs]);
+/// Staff work takes the slot a Basic salon's missing Clients or Appointments
+/// leaves.
+enum OwnerTab { dashboard, billing, staffWork, clients, appointments }
 
 class OwnerDashboard extends ConsumerStatefulWidget {
   const OwnerDashboard({super.key});
@@ -80,6 +87,38 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   String? _selectedBranchId;
 
   final _menu = GlobalKey<SpatialDrawerShellState>();
+
+  SalonPlan _plan = SalonPlan.full;
+
+  /// The bar's tabs, in order. A page's index is its place in this list.
+  List<OwnerTab> get _tabs {
+    final clients = _plan.has(SalonFeature.clients), bookings = _plan.has(SalonFeature.appointments);
+    return [
+      OwnerTab.dashboard,
+      OwnerTab.billing,
+      // With both of the others there's no room: it's in the menu instead.
+      if (!clients || !bookings) OwnerTab.staffWork,
+      if (clients) OwnerTab.clients,
+      if (bookings) OwnerTab.appointments,
+    ];
+  }
+
+  static ({String label, String short, IconData icon, IconData filled}) _look(OwnerTab tab) => switch (tab) {
+    OwnerTab.dashboard =>
+      (label: 'Home', short: 'Home', icon: PhosphorIconsRegular.house, filled: PhosphorIconsFill.house),
+    OwnerTab.billing =>
+      (label: 'Billing', short: 'Billing', icon: PhosphorIconsRegular.receipt, filled: PhosphorIconsFill.receipt),
+    OwnerTab.staffWork =>
+      (label: 'Staff work', short: 'Staff', icon: PhosphorIconsRegular.listChecks, filled: PhosphorIconsFill.listChecks),
+    OwnerTab.clients =>
+      (label: 'Clients', short: 'Clients', icon: PhosphorIconsRegular.usersThree, filled: PhosphorIconsFill.usersThree),
+    OwnerTab.appointments => (
+      label: 'Appointments',
+      short: 'Book',
+      icon: PhosphorIconsRegular.calendarDots,
+      filled: PhosphorIconsFill.calendarDots,
+    ),
+  };
 
   /// Keeps a half-made bill while another tab is open, and when a tablet is
   /// turned and the page swaps layouts. A new key is a clean New Bill.
@@ -277,13 +316,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     }
 
     return AppDrawer(
+      plan: _plan,
       isModal: isModal,
       entranceAnimation: entranceAnimation,
       onClose: onClose,
       title: salonName,
       subtitle: switch (appData?.branches.length ?? 0) {
-        0 || 1 => null,
-        final n => '$n branches',
+        0 || 1 => '${_plan.name} plan',
+        final n => '${_plan.name} plan · $n branches',
       },
       userName: ownerName ?? 'Owner',
       userRole: 'Owner',
@@ -302,57 +342,59 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           AppDrawerSection(
             title: 'Go to',
             items: [
-              AppDrawerItem(
-                icon: PhosphorIconsRegular.house,
-                label: 'Home',
-                selected: !overPage && _activeTab == OwnerTab.dashboard,
-                onTap: () {
-                  closeMenu();
-                  _switchToTab(OwnerTab.dashboard);
-                },
-              ),
-              AppDrawerItem(
-                icon: PhosphorIconsRegular.receipt,
-                label: 'Billing',
-                selected: !overPage && _activeTab == OwnerTab.billing,
-                onTap: () {
-                  closeMenu();
-                  _switchToTab(OwnerTab.billing);
-                },
-              ),
-              AppDrawerItem(
-                icon: PhosphorIconsRegular.usersThree,
-                label: 'Clients',
-                selected: !overPage && _activeTab == OwnerTab.clients,
-                onTap: () {
-                  closeMenu();
-                  _switchToTab(OwnerTab.clients);
-                },
-              ),
-              AppDrawerItem(
-                icon: PhosphorIconsRegular.calendarDots,
-                label: 'Appointments',
-                selected: !overPage && _activeTab == OwnerTab.appointments,
-                onTap: () {
-                  closeMenu();
-                  _switchToTab(OwnerTab.appointments);
-                },
-              ),
+              for (final tab in _tabs)
+                AppDrawerItem(
+                  icon: _look(tab).icon,
+                  label: _look(tab).label,
+                  selected: !overPage && _activeTab == tab,
+                  onTap: () {
+                    closeMenu();
+                    _switchToTab(tab);
+                  },
+                ),
             ],
           ),
         AppDrawerSection(
           title: 'Salon',
           items: [
-            AppDrawerItem(
-              icon: PhosphorIconsRegular.coins,
-              label: 'Daily closing',
-              onTap: () => openDailyClosing(context),
-            ),
+            if (!_plan.isFull && !_tabs.contains(OwnerTab.staffWork))
+              AppDrawerItem(
+                icon: _look(OwnerTab.staffWork).icon,
+                label: 'Staff work',
+                onTap: () => go(
+                  'Staff work',
+                  'Who did what, and how much',
+                  StaffWorkPage(header: false, onOpenTeam: () => _openTeam(context)),
+                ),
+              ),
+            // Dues are otherwise on the Clients page.
+            if (!_plan.has(SalonFeature.clients))
+              AppDrawerItem(
+                icon: PhosphorIconsRegular.handCoins,
+                label: 'Dues',
+                onTap: () => _openDues(context),
+              ),
+            _plan.isFull
+                ? AppDrawerItem(
+                    icon: PhosphorIconsRegular.coins,
+                    label: 'Daily closing',
+                    onTap: () => openDailyClosing(context),
+                  )
+                : AppDrawerItem(
+                    icon: PhosphorIconsRegular.coins,
+                    label: 'End of day',
+                    onTap: () => openDailyClosing(
+                      context,
+                      title: 'End of day',
+                      onAddExpense: () => showAddExpenseDialog(context, ref),
+                    ),
+                  ),
             AppDrawerItem(
               icon: PhosphorIconsRegular.identificationBadge,
               label: 'Team',
               onTap: () => _openTeam(context),
             ),
+            if (_plan.has(SalonFeature.reports))
             AppDrawerItem(
               icon: PhosphorIconsRegular.chartLineUp,
               label: 'Reports',
@@ -371,12 +413,14 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
               onTap: () => _openServices(context),
             ),
             // Low stock is a products job, so its count sits here.
+            if (_plan.has(SalonFeature.products))
             AppDrawerItem(
               icon: PhosphorIconsRegular.package,
               label: 'Products',
               badgeCount: lowStockCount,
               onTap: () => _openProducts(context),
             ),
+            if (_plan.has(SalonFeature.packages))
             AppDrawerItem(
               icon: PhosphorIconsRegular.ticket,
               label: 'Packages & offers',
@@ -388,6 +432,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 );
               },
             ),
+            if (_plan.has(SalonFeature.expenses))
             AppDrawerItem(
               icon: PhosphorIconsRegular.wallet,
               label: 'Expenses',
@@ -406,6 +451,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                     ],
                   ),
             ),
+            if (_plan.has(SalonFeature.whatsapp))
             AppDrawerItem(
               icon: kWhatsAppIcon,
               label: 'WhatsApp',
@@ -431,32 +477,15 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   }) {
     return LiquidNavBar(
       drawerProgress: drawerProgress,
-      selectedIndex: _activeTab.index,
+      selectedIndex: _tabs.indexOf(_activeTab),
       items: [
-        LiquidNavItem(
-          icon: PhosphorIconsRegular.house,
-          activeIcon: PhosphorIconsFill.house,
-          label: 'Home',
-          onTap: () => _switchToTab(OwnerTab.dashboard),
-        ),
-        LiquidNavItem(
-          icon: PhosphorIconsRegular.receipt,
-          activeIcon: PhosphorIconsFill.receipt,
-          label: 'Billing',
-          onTap: () => _switchToTab(OwnerTab.billing),
-        ),
-        LiquidNavItem(
-          icon: PhosphorIconsRegular.usersThree,
-          activeIcon: PhosphorIconsFill.usersThree,
-          label: 'Clients',
-          onTap: () => _switchToTab(OwnerTab.clients),
-        ),
-        LiquidNavItem(
-          icon: PhosphorIconsRegular.calendarDots,
-          activeIcon: PhosphorIconsFill.calendarDots,
-          label: 'Book',
-          onTap: () => _switchToTab(OwnerTab.appointments),
-        ),
+        for (final tab in _tabs)
+          LiquidNavItem(
+            icon: _look(tab).icon,
+            activeIcon: _look(tab).filled,
+            label: _look(tab).short,
+            onTap: () => _switchToTab(tab),
+          ),
         LiquidNavItem(
           icon: PhosphorIconsRegular.list,
           activeIcon: PhosphorIconsFill.list,
@@ -534,6 +563,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           onStartBill: _startBillFor,
           onOpen:
               (kind) => switch (kind) {
+                AttentionKind.planEnding => openYourPlan(context),
                 AttentionKind.payNotSet => _openTeam(context),
                 AttentionKind.dues => _openDues(context),
                 AttentionKind.lowStock => _openProducts(context, lowFirst: true),
@@ -566,6 +596,9 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < kOwnerMobileBreakpoint;
+    _plan = watchPlan(ref);
+    // A tab the plan has just lost (the operator changed it).
+    if (!_tabs.contains(_activeTab)) _activeTab = OwnerTab.dashboard;
 
     final appData = ref.watch(appDataProvider).valueOrNull;
     final salonName =
@@ -586,7 +619,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
       ),
       bodyBuilder: (ctx, drawerT, openMenu) {
         final pages = _buildPages(ctx, salonName, branches);
-        return HidingBars(page: _activeTab.index, child: Scaffold(
+        final active = _tabs.indexOf(_activeTab);
+        return HidingBars(page: active, child: Scaffold(
           backgroundColor: AppTheme.bgSurface,
           extendBody: isMobile,
           bottomNavigationBar: isMobile
@@ -596,7 +630,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             bottom: !isMobile,
             child: isMobile
                 ? SpatialTabView(
-                    index: _activeTab.index,
+                    index: active,
                     children: [
                       for (final page in pages) PullToRefresh(key: page.key, child: page),
                     ],
@@ -609,13 +643,13 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                           fit: StackFit.passthrough,
                           children: [
                             if (_activeTab != OwnerTab.billing && OwnerBillingTab.hasDraft(_billKey))
-                              Offstage(child: pages[OwnerTab.billing.index]),
+                              Offstage(child: pages[_tabs.indexOf(OwnerTab.billing)]),
                             AppPageSwitcher(
                               key: const ValueKey('tabs'),
-                              index: _activeTab.index,
+                              index: active,
                               child: PullToRefresh(
-                                key: pages[_activeTab.index].key,
-                                child: pages[_activeTab.index],
+                                key: pages[active].key,
+                                child: pages[active],
                               ),
                             ),
                           ],
@@ -634,8 +668,8 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
     String salonName,
     List<Branch> branches,
   ) {
-    return [
-      OwnerDashboardTab(
+    Widget page(OwnerTab tab) => switch (tab) {
+      OwnerTab.dashboard => OwnerDashboardTab(
         key: const ValueKey('dashboard'),
         onOpenBilling: () => _openBilling(history: false),
         onOpenBills: () => _openBilling(history: true),
@@ -654,6 +688,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
         onOpenProducts: () => _openProducts(context, lowFirst: true),
         onOpenTeam: () => _openTeam(context),
         onOpenDues: () => _openDues(context),
+        onOpenStaffWork: _tabs.contains(OwnerTab.staffWork) ? () => _switchToTab(OwnerTab.staffWork) : null,
         onOpenReports:
             () => openAppSubPage(
               context,
@@ -686,7 +721,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                 ? _selectedBranchId
                 : null,
       ),
-      KeyedSubtree(
+      OwnerTab.billing => KeyedSubtree(
         key: const ValueKey('billing'),
         child: OwnerBillingTab(
           key: _billKey,
@@ -696,13 +731,17 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           onOpenNotifications: () => _openNotifications(context),
         ),
       ),
-      OwnerCustomersTab(
+      OwnerTab.staffWork => StaffWorkPage(
+        key: const ValueKey('staffWork'),
+        onOpenTeam: () => _openTeam(context),
+      ),
+      OwnerTab.clients => OwnerCustomersTab(
         key: ValueKey('clients-$_clientsOpened'),
         initialFilter: _clientsFilter,
         onStartBill: _startBillFor,
         onOpenNotifications: () => _openNotifications(context),
       ),
-      AppointmentsPage(
+      OwnerTab.appointments => AppointmentsPage(
         key: const ValueKey('appointments'),
         onStartBill: _startBillFromAppointment,
         onOpenNotifications: () => _openNotifications(context),
@@ -711,6 +750,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
           null => 0,
         },
       ),
-    ];
+    };
+    return [for (final tab in _tabs) page(tab)];
   }
 }

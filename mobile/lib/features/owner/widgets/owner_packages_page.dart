@@ -165,7 +165,7 @@ class OwnerPackagesPage extends ConsumerWidget {
   }
 
   Widget _planRow(PackagePlan p, VoidCallback? onEdit) {
-    const small = TextStyle(fontSize: 12.5, color: AppTheme.slateLight);
+    const small = TextStyle(fontSize: 13, color: AppTheme.slateLight);
     final onSale = p.onSaleAt(DateTime.now());
     return InkWell(
       onTap: onEdit,
@@ -180,7 +180,7 @@ class OwnerPackagesPage extends ConsumerWidget {
                 children: [
                   Text(
                     planLabel(p),
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark),
                   ),
                   Text(planDetail(p), style: small),
                   if (p.note.isNotEmpty) Text(p.note, style: small),
@@ -198,7 +198,7 @@ class OwnerPackagesPage extends ConsumerWidget {
               const SizedBox(width: 12),
               const Text(
                 'Edit',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.primaryBlue),
               ),
             ],
           ],
@@ -231,7 +231,7 @@ class OwnerPackagesPage extends ConsumerWidget {
               ),
               Text(
                 '${usable ? 'expires' : 'expired'} ${_shortPkgDate(p.expiresAt)}',
-                style: TextStyle(fontSize: 12.5, color: warnColor),
+                style: TextStyle(fontSize: 13, color: warnColor),
               ),
             ],
           ),
@@ -254,7 +254,7 @@ class OwnerPackagesPage extends ConsumerWidget {
           Text(
             '${formatInr(p.balance)} left of ${formatInr(p.creditValue)}',
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               color: AppTheme.slateLight,
               fontFeatures: [FontFeature.tabularFigures()],
             ),

@@ -197,16 +197,6 @@ class _FollowUpPageState extends ConsumerState<FollowUpPage> {
       labelPadding: const EdgeInsets.symmetric(horizontal: 3),
       selected: selected,
       onSelected: (_) => setState(() => _band = band),
-      showCheckmark: false,
-      selectedColor: AppTheme.primaryLight,
-      backgroundColor: Colors.white,
-      shape: const StadiumBorder(),
-      side: const BorderSide(color: AppTheme.borderSubtle),
-      labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-        color: selected ? AppTheme.primaryBlue : AppTheme.slateMedium,
-      ),
     );
   }
 }

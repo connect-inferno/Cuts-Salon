@@ -38,7 +38,7 @@ List<List<Object?>> clientDataRows(
     [],
     ['Date', 'Bill', 'Item', 'Qty', 'Price', 'Bill total', 'Paid by'],
     for (final b in sorted)
-      for (final i in b.items)
+      for (final i in b.lines)
         [
           day(b.createdAt),
           b.invoiceNumber,

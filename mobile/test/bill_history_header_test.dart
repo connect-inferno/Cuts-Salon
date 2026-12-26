@@ -13,6 +13,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/widgets/ds.dart';
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/widgets/bill_history_view.dart';
@@ -84,7 +85,8 @@ void main() {
       final header = tester.getRect(
         find.descendant(of: find.byType(SliverPersistentHeader), matching: find.byType(Container)).first,
       );
-      final chips = tester.getRect(find.text('All (30)'));
+      final chips = tester.getRect(find.byType(DsFilterChip).first);
+      expect(chips.height, 40, reason: 'filter chips are squashed - raise _HistoryHeaderDelegate._controlsH');
       expect(
         chips.bottom,
         lessThanOrEqualTo(header.bottom),
@@ -101,7 +103,7 @@ void main() {
 
       final search = find.text('Search invoice number or client');
       expect(search, findsOneWidget);
-      expect(find.text('All (30)'), findsOneWidget);
+      expect(find.widgetWithText(DsFilterChip, '30').first, findsOneWidget);
       expect(tester.getRect(search).top, greaterThanOrEqualTo(0), reason: 'search box scrolled off screen');
     });
   }

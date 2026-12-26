@@ -5,10 +5,12 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../data/app_data.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/salon_plan.dart';
 import '../../data/staff_advance.dart';
 import '../../data/whatsapp_messages.dart';
 import '../../firebase/salon_firestore.dart' show SalonFirestore;
 import '../../theme.dart';
+import '../../widgets/totals_lock.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/ds.dart';
 import '../../widgets/liquid_nav_bar.dart';
@@ -34,6 +36,9 @@ class StylistWorkView extends ConsumerStatefulWidget {
   /// The owner's "Send on WhatsApp" with this period's figures.
   final bool canSendEarnings;
 
+  /// 0 = today, 1 = this week, 2 = this month.
+  final int startPeriod;
+
   const StylistWorkView({
     super.key,
     required this.profile,
@@ -41,6 +46,7 @@ class StylistWorkView extends ConsumerStatefulWidget {
     this.self = true,
     this.showCommission = true,
     this.canSendEarnings = false,
+    this.startPeriod = 2,
   });
 
   @override
@@ -55,8 +61,7 @@ class _WorkLine {
 }
 
 class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
-  // 0 = today, 1 = this week, 2 = this month
-  int _period = 2;
+  late int _period = widget.startPeriod;
   static const _periodLabels = ['Today', 'This week', 'This month'];
 
   DateTime _periodStart(DateTime now) {
@@ -73,6 +78,7 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(totalsHiddenProvider)) return const TotalsLockedPage();
     final now = DateTime.now();
     final start = _periodStart(now);
     final me = widget.profile.id;
@@ -82,6 +88,7 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
     final clients = <String, _WorkLine>{};
     var takings = 0.0;
     var commission = 0.0;
+    var walkIns = 0;
     var serviceCount = 0;
     var productCount = 0;
 
@@ -90,11 +97,14 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
       if (at == null || at.isBefore(start)) continue;
       final mine = bill.items.where((i) => i.employeeId == me).toList();
       if (mine.isEmpty) continue;
-      final client = clients.putIfAbsent(bill.customerId, () => _WorkLine(bill.customerName ?? 'Client'))..count += 1;
+      final client = bill.isWalkIn
+          ? null
+          : (clients.putIfAbsent(bill.customerId, () => _WorkLine(bill.customerName ?? 'Client'))..count += 1);
+      if (client == null) walkIns++;
       for (final item in mine) {
         final amount = item.unitPrice * item.quantity - item.discountAmount;
         takings += amount;
-        client.amount += amount;
+        client?.amount += amount;
         commission += item.calculatedCommission;
         if (item.type == 'SERVICE') {
           final key = item.serviceName ?? 'Service';
@@ -117,6 +127,9 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
     final serviceRows = services.values.toList()..sort(byCount);
     final productRows = products.values.toList()..sort(byCount);
     final clientRows = clients.values.toList()..sort(byCount);
+    // With no name to go by, every walk-in's bill is one person.
+    final served = clients.length + walkIns;
+    final plan = widget.state.plan;
 
     // The app holds the salon's newest bills only (SalonFirestore
     // .billsPageSize). If the oldest one loaded is newer than the period
@@ -162,13 +175,13 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
                 _tile(PhosphorIconsRegular.money, AppTheme.accentGreenBg, AppTheme.accentGreen, formatInr(commission),
                     widget.self ? 'Your commission' : 'Commission')
               else
-                _tile(PhosphorIconsRegular.users, AppTheme.accentGreenBg, AppTheme.accentGreen, '${clients.length}', 'Clients'),
+                _tile(PhosphorIconsRegular.users, AppTheme.accentGreenBg, AppTheme.accentGreen, '$served', 'Clients'),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            '${clients.length} client${clients.length == 1 ? '' : 's'} served',
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+            '$served client${served == 1 ? '' : 's'} served',
+            style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
           ),
           if (oldestLoaded != null) ...[
             const SizedBox(height: 4),
@@ -197,40 +210,23 @@ class _StylistWorkViewState extends ConsumerState<StylistWorkView> {
           const SizedBox(height: 18),
           _section(widget.self ? 'Services you did' : 'Services done', serviceRows,
               'No services yet ${_periodLabels[_period].toLowerCase()}.'),
-          const SizedBox(height: 16),
-          _section(widget.self ? 'Products you sold' : 'Products sold', productRows,
-              'No products sold ${_periodLabels[_period].toLowerCase()}.'),
-          const SizedBox(height: 16),
-          _section(widget.self ? 'Your clients' : 'Clients', clientRows,
-              'No clients yet ${_periodLabels[_period].toLowerCase()}.'),
+          if (plan.has(SalonFeature.products) || productRows.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _section(widget.self ? 'Products you sold' : 'Products sold', productRows,
+                'No products sold ${_periodLabels[_period].toLowerCase()}.'),
+          ],
+          if (plan.has(SalonFeature.clients) || clientRows.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _section(widget.self ? 'Your clients' : 'Clients', clientRows,
+                'No clients yet ${_periodLabels[_period].toLowerCase()}.'),
+          ],
         ],
       ),
     );
   }
 
-  Widget _periodChip(int i) {
-    final selected = _period == i;
-    return InkWell(
-      onTap: () => setState(() => _period = i),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.primaryLight : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? AppTheme.primaryMid : AppTheme.borderSubtle),
-        ),
-        child: Text(
-          _periodLabels[i],
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: selected ? AppTheme.primaryBlue : AppTheme.slateMedium,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _periodChip(int i) =>
+      DsFilterChip(label: _periodLabels[i], selected: _period == i, onTap: () => setState(() => _period = i));
 
   Widget _tile(IconData icon, Color bg, Color fg, String value, String label) {
     return Expanded(

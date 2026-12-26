@@ -61,6 +61,7 @@ class _PullToRefreshState extends ConsumerState<PullToRefresh> {
             // only one that is open reloads now, the rest when next opened.
             ref.invalidate(insightsProvider);
             ref.invalidate(pastMonthDaysProvider);
+            ref.invalidate(monthTotalsProvider);
             ref.invalidate(expensesProvider);
             ref.invalidate(salaryRecordsProvider);
             ref.invalidate(paymentRequestsProvider);

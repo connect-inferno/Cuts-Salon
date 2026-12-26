@@ -121,7 +121,7 @@ class RetentionCardState extends ConsumerState<RetentionCard> {
             child: ElevatedButton(
               key: const Key('eraseRetention'),
               style: ElevatedButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: _busy ? null : _erase,
               child: _busy
@@ -164,7 +164,7 @@ class _EmptyArchive extends StatelessWidget {
               'Archiving a client hides them from the directory and from '
               'billing. Their past bills are always kept.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppTheme.slateLight, height: 1.4),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight, height: 1.4),
             ),
           ],
         ),
@@ -297,7 +297,7 @@ class _ArchivedRowState extends ConsumerState<_ArchivedRow> {
                 const SizedBox(height: 2),
                 Text(
                   _lastVisitSubtitle(cust),
-                  style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                 ),
               ],
             ),

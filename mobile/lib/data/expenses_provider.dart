@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_provider.dart';
@@ -38,6 +40,13 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
     return (await fs.listExpenses()).map(expenseFromFS).toList();
   }
 
+  /// Nothing may be showing the list (End of day, Home), and it would be
+  /// dropped halfway through a save.
+  void _finishSaving() {
+    final link = ref.keepAlive();
+    Timer(const Duration(seconds: 30), link.close);
+  }
+
   Future<void> add({
     required String title,
     required double amount,
@@ -48,6 +57,7 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
   }) async {
     final fs = _fs;
     if (fs == null) throw Exception('Not ready yet - try again in a moment');
+    _finishSaving();
 
     final auth = ref.read(authControllerProvider);
     final createdFS = await fs.createExpense(FSExpense(
@@ -74,6 +84,7 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
   Future<void> remove(String id) async {
     final fs = _fs;
     if (fs == null) throw Exception('Not ready yet - try again in a moment');
+    _finishSaving();
     await fs.deleteExpense(id);
     final latest = state.value ?? const <Expense>[];
     state = AsyncData(latest.where((e) => e.id != id).toList());
@@ -83,6 +94,7 @@ class ExpensesNotifier extends AutoDisposeAsyncNotifier<List<Expense>> {
   Future<void> putBack(Expense e) async {
     final fs = _fs;
     if (fs == null) throw Exception('Not ready yet - try again in a moment');
+    _finishSaving();
     final created = await fs.createExpense(FSExpense(
       id: '',
       title: e.title,

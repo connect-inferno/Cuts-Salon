@@ -14,15 +14,23 @@ import '../../firebase/firestore_models.dart';
 import '../../firebase/salon_auth.dart';
 import '../../firebase/salon_firestore.dart';
 import '../../theme.dart';
+import '../../widgets/totals_lock.dart';
+import '../../widgets/app_page_header.dart';
 import '../../widgets/app_sub_page.dart';
 import '../../widgets/branch_button.dart';
 import '../../widgets/ds.dart';
 import '../auth/auth_provider.dart';
+import '../owner/widgets/owner_billing_inventory_expenses_tab.dart' show deleteExpense;
 
-Future<void> openDailyClosing(BuildContext context) => openAppSubPage(
+/// [onAddExpense] puts the button in its header: Basic has no Expenses page.
+Future<void> openDailyClosing(BuildContext context, {String title = 'Daily closing', VoidCallback? onAddExpense}) => openAppSubPage(
       context,
-      title: 'Daily closing',
+      title: title,
       subtitle: 'Money in, money out, and cash to count',
+      actions: [
+        if (onAddExpense != null)
+          AppPageAction(icon: PhosphorIconsBold.plus, label: 'Expense', tooltip: 'Add an expense', onTap: onAddExpense),
+      ],
       child: const DailyClosingPage(),
     );
 
@@ -113,6 +121,7 @@ class _DailyClosingPageState extends ConsumerState<DailyClosingPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(appDataProvider).valueOrNull;
     if (state == null) return const Center(child: CircularProgressIndicator());
+    if (ref.watch(totalsHiddenProvider)) return const TotalsLockedPage();
     final auth = ref.watch(authControllerProvider);
     final day = _picked ?? _today;
     final branch = auth.isReceptionist ? auth.branchId ?? '' : _branchId;
@@ -175,6 +184,7 @@ class _DailyClosingPageState extends ConsumerState<DailyClosingPage> {
         opening: _opening,
         counted: _counted,
         onCount: () => setState(() {}),
+        onRemove: auth.isOwner ? (e) => deleteExpense(context, ref, e) : null,
         notes: _notes(state, day, branch, closing, isOwner: auth.isOwner),
       );
     }
@@ -254,6 +264,9 @@ class ClosingFigures extends StatelessWidget {
   final VoidCallback onCount;
   final List<String> notes;
 
+  /// Takes a mistyped expense off; null for the front desk, who can't.
+  final ValueChanged<Expense>? onRemove;
+
   const ClosingFigures({
     super.key,
     required this.closing,
@@ -261,9 +274,10 @@ class ClosingFigures extends StatelessWidget {
     required this.counted,
     required this.onCount,
     this.notes = const [],
+    this.onRemove,
   });
 
-  static const _muted = TextStyle(fontSize: 12.5, color: AppTheme.slateLight, height: 1.4);
+  static const _muted = TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.4);
 
   @override
   Widget build(BuildContext context) {
@@ -307,6 +321,18 @@ class ClosingFigures extends StatelessWidget {
                     )),
                   ]),
                 ],
+              if (c.total(out: true) > 0) ...[
+                const SizedBox(height: 12),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.16)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  const Expanded(child: Text('Left after money out', style: TextStyle(fontSize: 14, color: Colors.white))),
+                  const SizedBox(width: 12),
+                  Text(formatInr(c.total(out: false) - c.total(out: true)),
+                      key: const Key('closingLeft'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                ]),
+              ],
             ],
           ),
         ),
@@ -386,7 +412,15 @@ class ClosingFigures extends StatelessWidget {
             const SizedBox(height: 8),
             DsValueRow(label: label, value: formatInr(closing.total(kind: kind)), emphasise: true),
             for (final l in closing.of(kind))
-              DsValueRow(label: '${l.title} · ${paymentMethodLabel(l.method)}', value: formatInr(l.amount)),
+              Row(children: [
+                Expanded(child: DsValueRow(label: '${l.title} · ${paymentMethodLabel(l.method)}', value: formatInr(l.amount))),
+                if (l.expense case final e? when onRemove != null)
+                  IconButton(
+                    tooltip: 'Remove ${e.title}',
+                    onPressed: () => onRemove!(e),
+                    icon: const Icon(PhosphorIconsRegular.trash, size: 16, color: AppTheme.slateLight),
+                  ),
+              ]),
           ],
         ],
       ),

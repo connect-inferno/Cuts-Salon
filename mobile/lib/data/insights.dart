@@ -75,6 +75,8 @@ Map<String, num> billRollupFields({
   required List<RollupLine> lines,
   required bool firstVisit,
   required bool reminderReturn,
+  /// Billed with no client, so neither a first visit nor a return.
+  bool walkIn = false,
   required bool monthly,
   /// Prepaid credit spent on this bill, and the part of it the salon was
   /// never paid for (see packageBonusOf).
@@ -94,6 +96,7 @@ Map<String, num> billRollupFields({
   add('packageUsed', packageUsed);
   add('packageBonus', packageBonus);
   if (firstVisit) add('newClients', 1);
+  if (walkIn) add('walkIns', 1);
   if (reminderReturn) {
     add('reminderReturns', 1);
     add('reminderReturnSales', finalAmount);
@@ -205,6 +208,7 @@ Map<String, Map<String, num>> backfillMonthlyRollups({
       branchId: b.branchId,
       firstVisit: firstVisit,
       reminderReturn: false,
+      walkIn: b.customerId.isEmpty,
       monthly: true,
       lines: [
         for (final i in b.items)
@@ -291,6 +295,7 @@ class RollupStats {
   double get productCost => this['productCost'];
   double get commission => this['commission'];
   int get newClients => this['newClients'].round();
+  int get walkIns => this['walkIns'].round();
   int get billsWithProduct => this['billsWithProduct'].round();
   int get reminderReturns => this['reminderReturns'].round();
   double get reminderReturnSales => this['reminderReturnSales'];

@@ -264,7 +264,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
   Widget _card({required Widget child}) => Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppTheme.borderSubtle),
           boxShadow: AppTheme.cardShadow,
         ),
@@ -284,7 +284,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: AppTheme.slateDark,
                   ),
@@ -309,7 +309,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: AppTheme.primaryLight,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
                 badge,
@@ -608,7 +608,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               Text(info.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
               Text(info.range,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
             ],
@@ -669,7 +669,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
               const SizedBox(height: 8),
               Text('$count',
                   style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5)),
+                      fontSize: 20, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.5)),
               Text(info.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -707,7 +707,7 @@ class _ClientRetentionReportState extends State<ClientRetentionReport> {
                     Expanded(
                       child: Text(
                         '${info.name} · ${clients.length}',
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
                       ),
                     ),
                     DsPill(info.range, color: info.color),
@@ -782,7 +782,7 @@ class _RecencyDonut extends StatelessWidget {
             children: [
               Text('${stats.toContact}',
                   style: const TextStyle(
-                      fontSize: 26, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.8)),
+                      fontSize: 28, fontWeight: FontWeight.w700, color: AppTheme.slateDark, letterSpacing: -0.8)),
               const Text('to contact',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.slateLight)),
             ],

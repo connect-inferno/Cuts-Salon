@@ -130,7 +130,7 @@ class _WhatsAppSetupChecksState extends ConsumerState<WhatsAppSetupChecks> {
         children: [
           const Text(
             "Send a test to your own number, or send today's birthday and reminder messages without waiting for 10:00 AM.",
-            style: TextStyle(fontSize: 12.5, height: 1.45, color: AppTheme.slateMedium),
+            style: TextStyle(fontSize: 13, height: 1.45, color: AppTheme.slateMedium),
           ),
           const SizedBox(height: 12),
           Row(
@@ -150,11 +150,11 @@ class _WhatsAppSetupChecksState extends ConsumerState<WhatsAppSetupChecks> {
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(color: AppTheme.borderSubtle),
                     ),
                   ),
@@ -270,7 +270,7 @@ class WhatsAppNotSetUpCard extends StatelessWidget {
           const SizedBox(height: 12),
           const Text(
             'Send every bill, birthday wishes and "come back" reminders automatically - from your own WhatsApp Business number.',
-            style: TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.slateMedium),
+            style: TextStyle(fontSize: 14, height: 1.45, color: AppTheme.slateMedium),
           ),
           const SizedBox(height: 6),
           const Text(

@@ -138,7 +138,7 @@ class _AttendanceQrScannerState extends State<_AttendanceQrScanner> {
               height: 240,
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.white, width: 3),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
@@ -150,7 +150,7 @@ class _AttendanceQrScannerState extends State<_AttendanceQrScanner> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.7),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 _hint ?? "Point the camera at the QR on the owner's screen.",
@@ -211,7 +211,7 @@ class _CameraMessage extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(

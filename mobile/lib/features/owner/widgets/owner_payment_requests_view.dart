@@ -122,7 +122,7 @@ class OwnerPaymentRequestsView extends ConsumerWidget {
         ),
         if (r.note != null && r.note!.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(r.note!, style: const TextStyle(fontSize: 12.5, height: 1.35, color: AppTheme.slateMedium)),
+          Text(r.note!, style: const TextStyle(fontSize: 13, height: 1.35, color: AppTheme.slateMedium)),
         ],
         const SizedBox(height: 10),
         if (actionable)

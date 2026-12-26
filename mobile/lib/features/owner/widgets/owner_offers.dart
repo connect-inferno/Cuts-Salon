@@ -103,17 +103,17 @@ class OffersCard extends ConsumerWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(offer.name,
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                       DsPill(status, color: status == 'On' ? AppTheme.primaryBlue : AppTheme.slateLight),
                     ],
                   ),
                   Text(offerSummary(offer, (id) => names[id]),
-                      style: const TextStyle(fontSize: 13.5, color: AppTheme.slateDark)),
+                      style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
                   if (terms.isNotEmpty)
-                    Text(terms, style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                    Text(terms, style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                   if (used.isNotEmpty)
                     Text('Used on ${used.length} recent bill${used.length == 1 ? '' : 's'} · ${formatInr(given)} off',
-                        style: const TextStyle(fontSize: 12.5, color: AppTheme.slateLight)),
+                        style: const TextStyle(fontSize: 13, color: AppTheme.slateLight)),
                 ],
               ),
             ),
@@ -236,7 +236,6 @@ class _OfferDialogState extends ConsumerState<_OfferDialog> {
             ChoiceChip(
               label: Text(label),
               selected: selected,
-              showCheckmark: false,
               // Full finger height, on a laptop too.
               materialTapTargetSize: MaterialTapTargetSize.padded,
               visualDensity: VisualDensity.standard,

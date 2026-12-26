@@ -168,7 +168,7 @@ void showChangePasswordDialog(BuildContext context, WidgetRef ref) {
             ),
             if (error != null) ...[
               const SizedBox(height: 10),
-              Text(error!, style: const TextStyle(fontSize: 12.5, color: AppTheme.accentRed)),
+              Text(error!, style: const TextStyle(fontSize: 13, color: AppTheme.accentRed)),
             ],
             const SizedBox(height: 6),
             TextButton(

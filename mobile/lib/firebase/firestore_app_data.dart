@@ -7,9 +7,11 @@ import '../data/app_data.dart';
 import '../data/client_package.dart';
 import '../data/branch_menu.dart';
 import '../data/models.dart';
+import '../data/salon_plan.dart';
 import '../features/auth/auth_state.dart';
 import 'firestore_models.dart';
 import 'salon_firestore.dart';
+import 'salon_plan_store.dart';
 
 double _round2(num n) => (n * 100).round() / 100;
 
@@ -164,7 +166,8 @@ BillItem billItemFromFS(FSBillItem i) => BillItem(
       id: i.id,
       type: i.type,
       serviceId: i.serviceId,
-      serviceName: i.serviceName,
+      // Bills before 2026-12-24 saved "Haircut (Haircut)" (see billLineName).
+      serviceName: i.serviceName?.replaceFirstMapped(RegExp(r'^(.+) \(\1\)', caseSensitive: false), (m) => m[1]!),
       inventoryItemId: i.inventoryItemId,
       productName: i.productName,
       quantity: i.quantity,
@@ -274,7 +277,7 @@ AttendanceRecord attendanceFromFS(FSAttendanceRecord a) => AttendanceRecord(
       confirmedBy: a.confirmedBy,
     );
 
-SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => SalonSettings(
+SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false, SalonPlan plan = SalonPlan.full}) => SalonSettings(
       salonName: s.salonName,
       phone: s.phone,
       address: s.address,
@@ -284,7 +287,7 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       lateAttendancePenalty: s.lateAttendancePenalty,
       dailyRevenueTarget: s.dailyRevenueTarget,
       whatsappEnabled: s.whatsappEnabled,
-      whatsappReady: whatsappReady,
+      whatsappReady: whatsappReady && plan.has(SalonFeature.whatsapp),
       whatsappBillOn: s.whatsappBillOn,
       whatsappBirthdayOn: s.whatsappBirthdayOn,
       whatsappBirthdayDaysBefore: s.whatsappBirthdayDaysBefore,
@@ -292,8 +295,8 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
       whatsappReminderDays: s.whatsappReminderDays,
       paymentQrUrl: s.paymentQrUrl,
       reviewQrUrl: s.reviewQrUrl,
-      packagePlans: s.packagePlans,
-      offers: s.offers,
+      packagePlans: plan.has(SalonFeature.packages) ? s.packagePlans : const [],
+      offers: plan.has(SalonFeature.packages) ? s.offers : const [],
       vipSpendFrom: s.vipSpendFrom,
       holidays: s.holidays,
     );
@@ -312,13 +315,14 @@ SalonSettings settingsFromFS(FSSettings s, {bool whatsappReady = false}) => Salo
 /// A refresh passes null and reads it fresh like everything else.
 Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? preloadedSettings}) async {
   final selfId = auth.isOwner ? null : auth.userId;
+  final planLoading = loadSalonPlan(auth.salonId ?? '');
 
   // Finish the front desk's bills first (commission, targets, day/month
   // figures), so everything loaded below already counts them. A failure
   // only means they wait for the next load - never a blocked sign-in.
   if (auth.isOwner) {
     try {
-      final settled = await fs.settleReceptionBills();
+      final settled = await fs.settleReceptionBills(needsPay: planLoading.then((p) => p.has(SalonFeature.pay)));
       if (settled > 0) debugPrint('[Stylux] settled $settled front-desk bill(s)');
     } catch (e) {
       debugPrint('[Stylux] could not settle front-desk bills yet: $e');
@@ -350,13 +354,14 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     // Whoever bills: the owner and the front desk (spending credit).
     auth.canBill ? fs.listClientPackages() : Future.value(const <ClientPackage>[]),
   ]);
+  final plan = await planLoading;
 
   final settingsFS = results[0] as FSSettings;
   final branchesFS = results[1] as List<FSBranch>;
   final employeesFS = results[2] as List<FSEmployee>;
   final customersFS = results[3] as List<FSCustomer>;
   final (categoriesFS, servicesFS) = results[4] as (List<FSServiceCategory>, List<FSService>);
-  final inventoryFS = results[5] as List<FSInventoryItem>;
+  final inventoryFS = plan.has(SalonFeature.products) ? results[5] as List<FSInventoryItem> : const <FSInventoryItem>[];
   final billsFS = results[6] as List<FSBill>;
   final pendingPaymentRequestsCounted = results[7] as int;
   final salesTargetsFS = results[8] as List<FSSalesTarget>;
@@ -464,7 +469,7 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     }
   }
 
-  final employees = employeesFS.map((e) => employeeFromFS(e, branchNames: {for (final b in branchesFS) b.id: b.name}, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner)).toList();
+  final employees = employeesFS.map((e) => employeeFromFS(e, branchNames: {for (final b in branchesFS) b.id: b.name}, canSeePay: auth.isOwner || e.userId == auth.userId, forOwner: auth.isOwner && plan.has(SalonFeature.pay))).toList();
 
   final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
   final branches = branchesFS.map((b) {
@@ -512,7 +517,8 @@ Future<AppData> loadAppData(SalonFirestore fs, AuthState auth, {FSSettings? prel
     // '' = leave the owner took off again: the same as no record.
     attendance: attendanceFS.where((a) => a.status.isNotEmpty).map(attendanceFromFS).toList(),
     dashboard: dashboard,
-    settings: settingsFromFS(settingsFS, whatsappReady: whatsappReady),
-    clientPackages: clientPackages,
+    settings: settingsFromFS(settingsFS, whatsappReady: whatsappReady, plan: plan),
+    clientPackages: plan.has(SalonFeature.packages) ? clientPackages : const [],
+    plan: auth.isOwner ? plan : plan.withoutEnd,
   );
 }
