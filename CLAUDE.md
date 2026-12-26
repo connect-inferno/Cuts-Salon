@@ -455,6 +455,9 @@ fills in ~10 days, so anything summed from them under-reports.
   (`assets/menus/lavish-look.json`: 123 services, 25 categories, no
   package plans) straight into Firestore on 2026-12-17, at the owner's
   request.
+  `unixs-salon` was empty and got its price list (`assets/menus/unixs.json`:
+  39 services, 5 categories) straight into Firestore on 2026-12-26, at the
+  owner's request.
 - **Services page** (Menu > Services, `OwnerInventoryTab`) has the same shape
   as the pick screen and shares its `MenuRail`: All / Gents / Ladies, search,
   then categories down the left. Rows are plain: name, price, tap to edit.
