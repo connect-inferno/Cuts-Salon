@@ -5,6 +5,7 @@ import '../data/salon_plan.dart';
 import '../features/support/help_page.dart';
 import '../theme.dart';
 import 'app_sub_page.dart';
+import 'desktop_menu.dart';
 
 /// One destination in the drawer.
 class AppDrawerItem {
@@ -251,18 +252,29 @@ class AppDrawer extends StatelessWidget {
     this.onClose,
   });
 
-  static const double _sidebarWidth = 272;
   static const Color _panel = AppTheme.primaryDarker;
   static Color _white(double a) => Colors.white.withValues(alpha: a);
 
   @override
   Widget build(BuildContext context) {
+    if (isModal) return _panelAt(context, 1, null);
+    final fold = MenuFold.maybeOf(context);
+    return SafeArea(
+      child: LayoutBuilder(builder: (context, box) {
+        const from = MenuBeside.foldedWidth, to = MenuBeside.openWidth;
+        return _panelAt(context, ((box.maxWidth - from) / (to - from)).clamp(0.0, 1.0), fold);
+      }),
+    );
+  }
+
+  /// [open] runs from 0 (icons only) to 1. The icons stay put; words fade in.
+  Widget _panelAt(BuildContext context, double open, MenuFold? fold) {
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     var staggerIdx = 0;
 
     Widget buildAnimatedItem(AppDrawerItem item) {
       final idx = staggerIdx++;
-      final tile = _buildItem(item);
+      final tile = _buildItem(item, open, fold);
       final anim = entranceAnimation;
       if (anim == null || disableAnim) return tile;
 
@@ -282,8 +294,8 @@ class AppDrawer extends StatelessWidget {
       );
     }
 
-    final content = SizedBox(
-      width: isModal ? double.infinity : _sidebarWidth,
+    return SizedBox(
+      width: double.infinity,
       child: Material(
         color: _panel,
         shape: isModal
@@ -296,7 +308,7 @@ class AppDrawer extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildSalonHeader(context),
+            fold == null ? _buildSalonHeader(context) : _buildFoldingHeader(open, fold),
             Divider(height: 1, indent: 16, endIndent: 16, color: _white(0.10)),
             Expanded(
               child: ListView(
@@ -309,10 +321,11 @@ class AppDrawer extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
                       child: Text(
                         sections[i].title,
+                        maxLines: 1,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: _white(0.6),
+                          color: _white(0.6 * open),
                         ),
                       ),
                     ),
@@ -334,19 +347,78 @@ class AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
-            _buildAccountCard(),
+            _buildAccountCard(open, fold),
           ],
         ),
       ),
     );
 
-    return isModal ? content : SafeArea(child: content);
   }
+
+  /// A menu button that stays in one place, then the salon.
+  Widget _buildFoldingHeader(double open, MenuFold fold) => SizedBox(
+        height: 68,
+        child: Row(children: [
+          const SizedBox(width: 12),
+          IconButton(
+            key: const Key('foldMenu'),
+            tooltip: fold.folded ? 'Keep the menu open' : 'Fold the menu',
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(48),
+              foregroundColor: Colors.white,
+              hoverColor: _white(0.1),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(PhosphorIconsRegular.list, size: 22),
+            onPressed: fold.toggle,
+          ),
+          Expanded(
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: 200,
+                maxWidth: 200,
+                child: Opacity(
+                  opacity: open,
+                  child: Padding(padding: const EdgeInsets.fromLTRB(4, 0, 12, 0), child: _salon()),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ]),
+      );
 
   Widget _buildSalonHeader(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, isModal ? 12 : 16, 14),
       child: Row(
+        children: [
+          Expanded(child: _salon()),
+          if (isModal)
+            Tooltip(
+              message: 'Close menu',
+              child: Material(
+                color: _white(0.12),
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onClose ?? () => Navigator.of(context).pop(),
+                  overlayColor: WidgetStatePropertyAll(_white(0.12)),
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: Icon(PhosphorIconsRegular.x, size: 16, color: _white(0.85)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _salon() => Row(
         children: [
           Container(
             width: 38,
@@ -388,30 +460,10 @@ class AppDrawer extends StatelessWidget {
               ],
             ),
           ),
-          if (isModal)
-            Tooltip(
-              message: 'Close menu',
-              child: Material(
-                color: _white(0.12),
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onClose ?? () => Navigator.of(context).pop(),
-                  overlayColor: WidgetStatePropertyAll(_white(0.12)),
-                  child: SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: Icon(PhosphorIconsRegular.x, size: 16, color: _white(0.85)),
-                  ),
-                ),
-              ),
-            ),
         ],
-      ),
-    );
-  }
+      );
 
-  Widget _buildAccountCard() {
+  Widget _buildAccountCard(double open, MenuFold? fold) {
     final person = Row(
       children: [
         Container(
@@ -424,9 +476,12 @@ class AppDrawer extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
           ),
         ),
-        const SizedBox(width: 10),
         Expanded(
-          child: Column(
+          child: Opacity(
+            opacity: open,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 10),
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -443,6 +498,8 @@ class AppDrawer extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: _white(0.60)),
               ),
             ],
+              ),
+            ),
           ),
         ),
       ],
@@ -463,20 +520,23 @@ class AppDrawer extends StatelessWidget {
             children: [
               Expanded(
                 child: onProfileTap == null
-                    ? Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: person)
+                    ? Padding(padding: EdgeInsets.symmetric(horizontal: 6 * open, vertical: 4), child: person)
                     : Tooltip(
                         message: 'Your profile',
                         child: InkWell(
                           key: const Key('drawerProfile'),
-                          onTap: onProfileTap,
+                          onTap: () {
+                            fold?.picked();
+                            onProfileTap!();
+                          },
                           borderRadius: BorderRadius.circular(12),
                           hoverColor: _white(0.06),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            padding: EdgeInsets.symmetric(horizontal: 6 * open, vertical: 4),
                             child: Row(
                               children: [
                                 Expanded(child: person),
-                                Icon(PhosphorIconsBold.caretRight, size: 13, color: _white(0.60)),
+                                if (open == 1) Icon(PhosphorIconsBold.caretRight, size: 13, color: _white(0.60)),
                               ],
                             ),
                           ),
@@ -490,7 +550,7 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  Widget _buildItem(AppDrawerItem item) {
+  Widget _buildItem(AppDrawerItem item, double open, MenuFold? fold) {
     final selected = item.selected || item.label == openPage;
     return Padding(
       // Closer together beside a page, so a tablet or laptop shows the whole menu.
@@ -500,7 +560,10 @@ class AppDrawer extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: item.onTap,
+          onTap: () {
+            fold?.picked();
+            item.onTap();
+          },
           borderRadius: BorderRadius.circular(12),
           hoverColor: _white(0.06),
           splashColor: _white(0.08),
@@ -512,22 +575,40 @@ class AppDrawer extends StatelessWidget {
                 SizedBox(
                   width: 32,
                   height: 34,
-                  child: Icon(item.icon, size: 20, color: selected ? Colors.white : _white(0.75)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? Colors.white : _white(0.86),
+                  child: Badge(
+                    isLabelVisible: open < 1 && item.badgeCount > 0,
+                    backgroundColor: const Color(0xFFFBBF24),
+                    smallSize: 8,
+                    child: Center(
+                      child: Icon(item.icon,
+                          size: 20,
+                          color: selected ? Colors.white : _white(0.75),
+                          semanticLabel: open == 0 ? item.label : null),
                     ),
                   ),
                 ),
-                if (item.badgeCount > 0)
+                Expanded(
+                  child: Opacity(
+                    opacity: open,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: open < 1 ? TextOverflow.clip : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? Colors.white : _white(0.86),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (open < 1)
+                  const SizedBox.shrink()
+                else if (item.badgeCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(

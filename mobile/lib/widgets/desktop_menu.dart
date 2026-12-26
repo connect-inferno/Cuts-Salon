@@ -1,5 +1,9 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../theme.dart';
 
 /// The signed-in dashboard's side menu, drawn beside every page opened over it
 /// on a big screen. [label] is the menu item whose page is showing.
@@ -33,14 +37,125 @@ class PageBesideMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final menu = desktopMenu;
-    return Row(
+    return MenuBeside(
+      menu: menu != null && showsDesktopMenu(context)
+          ? _OpenPageMenu(child: Builder(builder: (context) => menu.build(context, ref, label)))
+          : null,
+      child: _MenuLabel(label: label, child: child),
+    );
+  }
+}
+
+/// Whether the side menu is folded to its icons. Kept on this device.
+final menuFoldedProvider = NotifierProvider<MenuFolded, bool>(MenuFolded.new);
+
+class MenuFolded extends Notifier<bool> {
+  static const _key = 'stylux.menuFolded';
+  bool _touched = false;
+
+  @override
+  bool build() {
+    SharedPreferences.getInstance().then((p) {
+      if (!_touched) state = p.getBool(_key) ?? false;
+    }).ignore();
+    return false;
+  }
+
+  void toggle() {
+    _touched = true;
+    state = !state;
+    SharedPreferences.getInstance().then((p) => p.setBool(_key, state)).ignore();
+  }
+}
+
+/// [child] with the side [menu] on its left. Folded, the menu is a strip of
+/// icons that opens over the page while the mouse is on it, so the page never
+/// moves; its top button keeps it open.
+class MenuBeside extends ConsumerStatefulWidget {
+  static const double openWidth = 272, foldedWidth = 72;
+
+  final Widget? menu;
+  final Widget child;
+
+  const MenuBeside({super.key, required this.menu, required this.child});
+
+  @override
+  ConsumerState<MenuBeside> createState() => _MenuBesideState();
+}
+
+class _MenuBesideState extends ConsumerState<MenuBeside> {
+  // Where the menu was last pressed. The page that opens draws its own menu under
+  // the same resting mouse, which must not count as pointing at it.
+  static Offset? _pressedAt;
+  bool _peek = false;
+
+  void _enter(PointerEnterEvent e) {
+    if (_pressedAt != null && (e.position - _pressedAt!).distance < 4) return;
+    if (ref.read(menuFoldedProvider)) setState(() => _peek = true);
+  }
+
+  void _picked() {
+    if (_peek) setState(() => _peek = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final folded = ref.watch(menuFoldedProvider);
+    final notch = MediaQuery.paddingOf(context).left;
+    double width(bool folded) => notch + (folded ? MenuBeside.foldedWidth : MenuBeside.openWidth);
+    return Stack(
       children: [
-        if (menu != null && showsDesktopMenu(context))
-          _OpenPageMenu(child: Builder(builder: (context) => menu.build(context, ref, label))),
-        Expanded(key: const ValueKey('page'), child: _MenuLabel(label: label, child: child)),
+        Positioned.fill(
+          key: const ValueKey('page'),
+          left: widget.menu == null ? 0 : width(folded),
+          child: widget.child,
+        ),
+        if (widget.menu != null)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: MouseRegion(
+              onEnter: _enter,
+              onExit: (_) {
+                if (_peek) setState(() => _peek = false);
+              },
+              child: Listener(
+                onPointerDown: (e) => _pressedAt = e.position,
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  width: width(folded && !_peek),
+                  decoration: BoxDecoration(boxShadow: folded && _peek ? AppTheme.cardShadow : null),
+                  child: MenuFold(
+                    folded: folded,
+                    toggle: () {
+                      _peek = false;
+                      ref.read(menuFoldedProvider.notifier).toggle();
+                    },
+                    picked: _picked,
+                    child: widget.menu!,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// How the menu inside [MenuBeside] folds itself, and says something was picked.
+class MenuFold extends InheritedWidget {
+  final bool folded;
+  final VoidCallback toggle, picked;
+
+  const MenuFold({super.key, required this.folded, required this.toggle, required this.picked, required super.child});
+
+  static MenuFold? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<MenuFold>();
+
+  @override
+  bool updateShouldNotify(MenuFold old) => folded != old.folded;
 }
 
 class _OpenPageMenu extends InheritedWidget {

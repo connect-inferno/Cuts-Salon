@@ -1,13 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../data/app_data_provider.dart';
 import '../../data/client_package.dart';
 import '../../data/day_closing.dart';
+import '../../data/expenses_provider.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/salon_plan.dart';
 import '../../data/staff_advance.dart';
 import '../../firebase/firestore_app_data.dart';
 import '../../firebase/firestore_models.dart';
@@ -22,7 +25,8 @@ import '../../widgets/ds.dart';
 import '../auth/auth_provider.dart';
 import '../owner/widgets/owner_billing_inventory_expenses_tab.dart' show deleteExpense;
 
-/// [onAddExpense] puts the button in its header: Basic has no Expenses page.
+/// [onAddExpense] puts the button in its header, for a salon that lists each
+/// expense. Basic enters the day's total on the page instead.
 Future<void> openDailyClosing(BuildContext context, {String title = 'Daily closing', VoidCallback? onAddExpense}) => openAppSubPage(
       context,
       title: title,
@@ -52,6 +56,14 @@ final closingExpensesProvider = StreamProvider.autoDispose.family<List<Expense>,
           .map((l) => l.map(expenseFromFS).toList()) ??
       Stream.value(const []);
 });
+
+/// Saves a day's expenses as one figure.
+final saveDayExpensesProvider = Provider<Future<void> Function(DateTime day, double amount)>((ref) => (day, amount) async {
+      final fs = _fs(ref);
+      if (fs == null) throw Exception('Not ready yet - try again in a moment');
+      await fs.setDayExpenses(day, amount);
+      ref.invalidate(expensesProvider);
+    });
 
 /// The bills behind [ids] (comma-joined): old dues paid today whose bill is
 /// older than the ones sign-in loads. Another branch's is refused to the
@@ -179,8 +191,14 @@ class _DailyClosingPageState extends ConsumerState<DailyClosingPage> {
         clientName: (id) => names[id] ?? 'Client',
         staffName: (id) => state.employeeById(id)?.name ?? 'Staff',
       );
+      final spent = expenses.requireValue.where((e) => e.id == dayExpenseId(day)).firstOrNull?.amount ?? 0;
       body = ClosingFigures(
         closing: closing,
+        simple: !state.plan.isFull,
+        // It has no branch, so it is entered (and counted) for the whole salon.
+        dayExpenses: auth.isOwner && branch == null && !state.plan.has(SalonFeature.expenses)
+            ? DayExpensesCard(key: ValueKey(day), day: day, saved: spent)
+            : null,
         opening: _opening,
         counted: _counted,
         onCount: () => setState(() {}),
@@ -264,6 +282,12 @@ class ClosingFigures extends StatelessWidget {
   final VoidCallback onCount;
   final List<String> notes;
 
+  /// Basic: what is left after expenses leads, not the cash.
+  final bool simple;
+
+  /// Where the day's expenses are typed as one total (Basic).
+  final Widget? dayExpenses;
+
   /// Takes a mistyped expense off; null for the front desk, who can't.
   final ValueChanged<Expense>? onRemove;
 
@@ -275,6 +299,8 @@ class ClosingFigures extends StatelessWidget {
     required this.onCount,
     this.notes = const [],
     this.onRemove,
+    this.simple = false,
+    this.dayExpenses,
   });
 
   static const _muted = TextStyle(fontSize: 13, color: AppTheme.slateLight, height: 1.4);
@@ -284,6 +310,7 @@ class ClosingFigures extends StatelessWidget {
     final c = closing;
     final cash = c.left('CASH');
     final methods = {'CASH', 'UPI', for (final l in c.lines) l.method};
+    final came = c.total(out: false), spent = c.total(out: true);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -293,20 +320,22 @@ class ClosingFigures extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Cash from this day', style: TextStyle(fontSize: 13, color: AppTheme.onNavyMuted)),
+              Text(simple ? 'Left after expenses' : 'Cash from this day', style: const TextStyle(fontSize: 13, color: AppTheme.onNavyMuted)),
               const SizedBox(height: 2),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(formatInr(cash),
-                    key: const Key('closingCash'),
+                child: Text(formatInr(simple ? came - spent : cash),
+                    key: Key(simple ? 'closingLeft' : 'closingCash'),
                     style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: -1)),
               ),
               Text(
-                '${formatInr(c.total(method: 'CASH', out: false))} in, ${formatInr(c.total(method: 'CASH', out: true))} out',
+                simple
+                    ? '${formatInr(came)} came in, ${formatInr(spent)} spent'
+                    : '${formatInr(c.total(method: 'CASH', out: false))} in, ${formatInr(c.total(method: 'CASH', out: true))} out',
                 style: const TextStyle(fontSize: 13, color: AppTheme.onNavyMuted),
               ),
               for (final m in methods)
-                if (m != 'CASH') ...[
+                if (simple || m != 'CASH') ...[
                   const SizedBox(height: 12),
                   Divider(height: 1, color: Colors.white.withValues(alpha: 0.16)),
                   const SizedBox(height: 12),
@@ -321,14 +350,14 @@ class ClosingFigures extends StatelessWidget {
                     )),
                   ]),
                 ],
-              if (c.total(out: true) > 0) ...[
+              if (!simple && spent > 0) ...[
                 const SizedBox(height: 12),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.16)),
                 const SizedBox(height: 12),
                 Row(children: [
                   const Expanded(child: Text('Left after money out', style: TextStyle(fontSize: 14, color: Colors.white))),
                   const SizedBox(width: 12),
-                  Text(formatInr(c.total(out: false) - c.total(out: true)),
+                  Text(formatInr(came - spent),
                       key: const Key('closingLeft'),
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
                 ]),
@@ -338,6 +367,7 @@ class ClosingFigures extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         DsColumns(children: [
+          if (dayExpenses != null) dayExpenses!,
           _count(cash),
           _lines('Money in', const [
             (MoneyKind.bill, "This day's bills"),
@@ -414,7 +444,7 @@ class ClosingFigures extends StatelessWidget {
             for (final l in closing.of(kind))
               Row(children: [
                 Expanded(child: DsValueRow(label: '${l.title} · ${paymentMethodLabel(l.method)}', value: formatInr(l.amount))),
-                if (l.expense case final e? when onRemove != null)
+                if (l.expense case final e? when onRemove != null && !e.id.startsWith('day_'))
                   IconButton(
                     tooltip: 'Remove ${e.title}',
                     onPressed: () => onRemove!(e),
@@ -426,4 +456,83 @@ class ClosingFigures extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The day's expenses, typed as one total and taken off what came in.
+class DayExpensesCard extends ConsumerStatefulWidget {
+  final DateTime day;
+  final double saved;
+
+  const DayExpensesCard({super.key, required this.day, required this.saved});
+
+  @override
+  ConsumerState<DayExpensesCard> createState() => _DayExpensesCardState();
+}
+
+class _DayExpensesCardState extends ConsumerState<DayExpensesCard> {
+  late final _amount = TextEditingController(text: _text);
+  String? _error;
+  bool _busy = false;
+
+  String get _text => widget.saved > 0 ? widget.saved.toStringAsFixed(widget.saved % 1 == 0 ? 0 : 2) : '';
+
+  @override
+  void didUpdateWidget(DayExpensesCard old) {
+    super.didUpdateWidget(old);
+    // Saved here, or changed on another device.
+    if (widget.saved != old.saved && _amount.text != _text) _amount.text = _text;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final typed = _amount.text.trim();
+    // Emptying the box takes a saved total off again.
+    final amount = typed.isEmpty && widget.saved > 0 ? 0.0 : double.tryParse(typed);
+    if (amount == null || amount >= 10000000) return setState(() => _error = 'Enter the total amount');
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
+    try {
+      await ref.read(saveDayExpensesProvider)(widget.day, amount);
+      messenger.showSnackBar(const SnackBar(content: Text('Expenses saved'), backgroundColor: AppTheme.accentGreen));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppTheme.accentRed));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => DsCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const DsSectionTitle("The day's expenses"),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('dayExpenses'),
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+              onSubmitted: (_) => _save(),
+              decoration: InputDecoration(labelText: 'Total spent (₹)', errorText: _error),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('saveDayExpenses'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: _busy ? null : _save,
+              child: Text(_busy ? 'Saving...' : 'Save'),
+            ),
+            const SizedBox(height: 8),
+            const Text('One total for the day, counted as paid in cash. Change it any time.', style: ClosingFigures._muted),
+          ],
+        ),
+      );
 }

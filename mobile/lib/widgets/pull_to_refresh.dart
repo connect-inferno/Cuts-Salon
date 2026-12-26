@@ -36,9 +36,10 @@ class _PullToRefreshState extends ConsumerState<PullToRefresh> {
 
   bool _isVertical(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
-    // Measured when a drag starts (never mid-layout), so headers of any
-    // height - or none - need no number here.
-    if (n is ScrollStartNotification) {
+    // Measured when a finger starts to drag, so headers of any height - or none
+    // - need no number here. A list that settles because its content changed
+    // also "starts", mid-layout, when nothing may be measured.
+    if (n is ScrollStartNotification && n.dragDetails != null) {
       final list = n.context?.findRenderObject();
       final me = context.findRenderObject();
       if (list is RenderBox && me is RenderBox && list.attached && me.attached) {

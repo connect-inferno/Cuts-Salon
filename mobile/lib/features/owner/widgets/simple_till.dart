@@ -3,10 +3,12 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../data/fuzzy_search.dart';
 import '../../../data/models.dart';
+import '../../../data/money.dart';
 import '../../../data/service_menu.dart';
 import '../../../theme.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/searchable_picker.dart';
+import 'service_picker_page.dart' show AudienceChoice;
 
 /// A picture for a service, from its name or else its category.
 IconData serviceIcon(SalonService s) {
@@ -91,6 +93,10 @@ class SimpleTill extends StatefulWidget {
   final ValueChanged<String> onStaff;
   final List<SalonService> menu, popular;
   final String Function(SalonService) nameOf;
+
+  /// Gents, Ladies, or null for both. [popular] is already that side's.
+  final String? side;
+  final ValueChanged<String?> onSide;
   final Set<String> picked;
   final ValueChanged<SalonService> onService;
 
@@ -104,6 +110,11 @@ class SimpleTill extends StatefulWidget {
   /// Under the lines: discount, split or later, a client.
   final Widget extras;
   final Widget dock;
+
+  /// A phone's whole bill in one line - Cash, UPI, Save - so the services stay
+  /// in view. Null when the bill has more to say.
+  final Widget? bar;
+  final double total;
   final VoidCallback onClear;
 
   const SimpleTill({
@@ -116,6 +127,8 @@ class SimpleTill extends StatefulWidget {
     required this.menu,
     required this.popular,
     required this.nameOf,
+    required this.side,
+    required this.onSide,
     required this.picked,
     required this.onService,
     required this.client,
@@ -123,6 +136,8 @@ class SimpleTill extends StatefulWidget {
     required this.products,
     required this.extras,
     required this.dock,
+    required this.bar,
+    required this.total,
     required this.onClear,
   });
 
@@ -146,12 +161,20 @@ class _SimpleTillState extends State<SimpleTill> {
   final _search = TextEditingController();
   _Sort _sort = _Sort.az;
   String? _category; // null = the popular ones
-  bool? _open; // the bill's lines, on a phone; null = open if there is room
+  bool _open = false; // the whole bill, on a phone
   final _searchFocus = FocusNode();
+  final _billScroll = ScrollController();
+
+  @override
+  void didUpdateWidget(SimpleTill old) {
+    super.didUpdateWidget(old);
+    if (widget.lines.isEmpty) _open = false; // the next bill starts small
+  }
 
   @override
   void dispose() {
     _searchFocus.dispose();
+    _billScroll.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -171,16 +194,15 @@ class _SimpleTillState extends State<SimpleTill> {
   Widget _staffTile(EmployeeProfile e) {
     final picked = e.id == widget.staffId;
     final name = Text(e.name,
-        maxLines: widget.wide ? 2 : 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.slateDark));
     return TillTile(
       key: Key('tillStaff_${e.id}'),
       picked: picked,
       onTap: () => widget.onStaff(e.id),
-      padding: EdgeInsets.symmetric(horizontal: 10, vertical: widget.wide ? 12 : 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       child: Row(
-        mainAxisSize: widget.wide ? MainAxisSize.max : MainAxisSize.min,
         children: [
           // Short of room, the tick takes the circle's place, so picking never
           // moves or cuts a name.
@@ -189,10 +211,99 @@ class _SimpleTillState extends State<SimpleTill> {
           else
             DsAvatar(e.name, size: 30),
           const SizedBox(width: 8),
-          widget.wide
-              ? Expanded(child: name)
-              : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 180), child: name),
+          Expanded(child: name),
           if (picked && widget.roomy) const TillTick(),
+        ],
+      ),
+    );
+  }
+
+  /// A phone's staff: equal tiles, four to a row, so eight people are two tidy
+  /// rows and nobody is hidden off the side.
+  Widget _staffGrid([String key = 'tillStaff']) => LayoutBuilder(builder: (context, box) {
+        const gap = 8.0;
+        final fit = ((box.maxWidth + gap) / (64 + gap)).floor().clamp(1, 8);
+        final across = widget.staff.length < fit ? widget.staff.length : fit;
+        final width = across == 0 ? 0.0 : (box.maxWidth - gap * (across - 1)) / across - 0.01;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final e in widget.staff) SizedBox(width: width.clamp(0, 180), child: _staffFace(e, key)),
+        ]);
+      });
+
+  Widget _staffFace(EmployeeProfile e, String key) {
+    final picked = e.id == widget.staffId;
+    final words = e.name.trim().split(RegExp(r'\s+'));
+    // The first name is enough, unless two people share it.
+    final shared = widget.staff.any((o) =>
+        o.id != e.id && o.name.trim().split(RegExp(r'\s+')).first.toLowerCase() == words.first.toLowerCase());
+    return Semantics(
+      label: e.name,
+      child: TillTile(
+        key: Key('${key}_${e.id}'),
+        picked: picked,
+        onTap: () => widget.onStaff(e.id),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: ExcludeSemantics(
+          child: Column(children: [
+            SizedBox.square(
+              dimension: 34,
+              child: Stack(clipBehavior: Clip.none, children: [
+                DsAvatar(e.name, size: 34),
+                if (picked) const Positioned(right: -7, bottom: -4, child: TillTick()),
+              ]),
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(shared ? e.name : words.first,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// On a phone the picture lines up along the top of a row and the price along
+  /// the foot, however long the names between them are.
+  Widget _phoneTile(SalonService s) {
+    final picked = widget.picked.contains(s.id);
+    // Once a side is picked every tile is that side's.
+    final side = s.audience == null || widget.side != null ? null : serviceAudienceLabel(s.audience);
+    // "₹2,900 - ₹3,900" only fits when shrunk; tapping lists every price.
+    final price = servicePriceLabel(s).split(' - ');
+    return TillTile(
+      key: Key('till_${s.id}'),
+      picked: picked,
+      onTap: () => widget.onService(s),
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Column(children: [
+              Icon(serviceIcon(s), size: 24, color: AppTheme.primaryBlue),
+              const SizedBox(height: 4),
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(
+                    child: Text(widget.nameOf(s),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
+                  ),
+                  if (side != null) Text(side, style: const TextStyle(fontSize: 12, height: 1.2, color: AppTheme.textMuted)),
+                ]),
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(price.length > 1 ? '${price.first}+' : price.first,
+                    style: const TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue)),
+              ),
+            ]),
+          ),
+          if (picked) const Positioned(top: 0, right: 0, child: TillTick()),
         ],
       ),
     );
@@ -246,7 +357,7 @@ class _SimpleTillState extends State<SimpleTill> {
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
             isDense: true,
-            hintText: 'Search service',
+            hintText: widget.wide ? 'Search service' : 'Search',
             prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 18),
             suffixIcon: _search.text.isEmpty
                 ? null
@@ -260,7 +371,7 @@ class _SimpleTillState extends State<SimpleTill> {
       );
 
   Future<void> _pickCategory(BuildContext chip, List<ServiceGroup> groups) async {
-    final counts = {for (final g in groups) g.name: g.services.length, _all: widget.menu.length};
+    final counts = {for (final g in groups) g.name: g.services.length, _all: groups.fold(0, (n, g) => n + g.services.length)};
     final picked = await showSearchablePicker<String>(
       context: context,
       anchor: chip,
@@ -276,9 +387,12 @@ class _SimpleTillState extends State<SimpleTill> {
 
   List<Widget> _services() {
     final typed = _search.text.trim();
-    final groups = groupServices(widget.menu);
+    final side = widget.side;
+    // A service marked for nobody in particular is on both sides.
+    final menu = side == null ? widget.menu : widget.menu.where((s) => audiencesOverlap(s.audience, side)).toList();
+    final groups = groupServices(menu);
     // A short menu is all in view already, so there is nothing to pick from.
-    final short = widget.menu.length <= 12;
+    final short = menu.length <= 12;
     var category = short || _category == _all || groups.any((g) => g.name == _category) ? _category : null;
     if (short) {
       category = _all;
@@ -287,11 +401,40 @@ class _SimpleTillState extends State<SimpleTill> {
     }
     final popular = typed.isEmpty && category == null;
     final list = typed.isNotEmpty
-        ? forgivingSearch(_sorted(widget.menu), typed,
+        ? forgivingSearch(_sorted(menu), typed,
             (s) => [s.name, s.categoryName ?? '', if (s.audience != null) serviceAudienceLabel(s.audience)])
         : popular
             ? widget.popular
-            : _sorted(category == _all ? widget.menu : groups.firstWhere((g) => g.name == category).services);
+            : _sorted(category == _all ? menu : groups.firstWhere((g) => g.name == category).services);
+    final popularChip = DsFilterChip(
+      label: 'Popular',
+      selected: popular,
+      onTap: () => setState(() => _category = null),
+    );
+    final categoryChip = Builder(
+      builder: (chip) => DsFilterChip(
+        key: const Key('tillCategory'),
+        label: category ?? 'More services',
+        icon: PhosphorIconsBold.caretDown,
+        selected: !popular,
+        onTap: () => _pickCategory(chip, groups),
+      ),
+    );
+    final sortChip = DsFilterChip(
+      key: const Key('tillSort'),
+      label: _sort.label,
+      icon: PhosphorIconsBold.arrowsDownUp,
+      selected: false,
+      onTap: () => setState(() => _sort = _Sort.values[(_sort.index + 1) % _Sort.values.length]),
+    );
+    final sideChoice = AudienceChoice(
+      key: const Key('tillSide'),
+      value: side,
+      options: const [(null, 'All'), (kAudienceGents, 'Gents'), (kAudienceLadies, 'Ladies')],
+      onChanged: widget.onSide,
+    );
+    final sided = widget.menu.any((s) => s.audience != null);
+    final whole = short || typed.isNotEmpty; // nothing to pick a category from
     return [
       SliverToBoxAdapter(
         child: Padding(
@@ -299,40 +442,30 @@ class _SimpleTillState extends State<SimpleTill> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
-            children: [
+            children: widget.wide ? [
               _searchBox(),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (!short && typed.isEmpty) ...[
-                    if (widget.popular.isNotEmpty)
-                      DsFilterChip(
-                        label: 'Popular',
-                        selected: popular,
-                        onTap: () => setState(() => _category = null),
-                      ),
-                    Builder(
-                      builder: (chip) => DsFilterChip(
-                        key: const Key('tillCategory'),
-                        label: category ?? 'More services',
-                        icon: PhosphorIconsBold.caretDown,
-                        selected: !popular,
-                        onTap: () => _pickCategory(chip, groups),
-                      ),
-                    ),
-                  ],
+                  if (!whole) ...[if (widget.popular.isNotEmpty) popularChip, categoryChip],
                   // The popular ones stay in their own order, most billed first.
-                  if (!popular)
-                    DsFilterChip(
-                      key: const Key('tillSort'),
-                      label: _sort.label,
-                      icon: PhosphorIconsBold.arrowsDownUp,
-                      selected: false,
-                      onTap: () => setState(() => _sort = _Sort.values[(_sort.index + 1) % _Sort.values.length]),
-                    ),
+                  if (!popular) sortChip,
+                  if (sided) SizedBox(width: 240, child: sideChoice),
                 ],
               ),
+            ] : [
+              Row(spacing: 8, children: [
+                Expanded(child: _searchBox()),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: whole ? sortChip : categoryChip,
+                ),
+              ]),
+              if (sided) sideChoice,
+              if (!whole && !popular)
+                Row(spacing: 8, children: [if (widget.popular.isNotEmpty) popularChip, sortChip]),
             ],
           ),
         ),
@@ -342,7 +475,11 @@ class _SimpleTillState extends State<SimpleTill> {
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Text(
-              typed.isEmpty ? 'No services yet. Add them in Menu › Services.' : 'No service matches "$typed"',
+              typed.isNotEmpty
+                  ? 'No ${side == null ? '' : '${serviceAudienceLabel(side)} '}service matches "$typed"'
+                  : side == null
+                      ? 'No services yet. Add them in Menu › Services.'
+                      : 'No ${serviceAudienceLabel(side)} services yet. Add them in Menu › Services.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
             ),
@@ -354,12 +491,12 @@ class _SimpleTillState extends State<SimpleTill> {
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: widget.roomy ? 180 : 150,
-              mainAxisExtent: 138, // a two-line name with Gents or Ladies under it
+              mainAxisExtent: widget.wide ? 138 : 124, // a two-line name with Gents or Ladies under it
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
             ),
             itemCount: list.length,
-            itemBuilder: (_, i) => _serviceTile(list[i]),
+            itemBuilder: (_, i) => widget.wide ? _serviceTile(list[i]) : _phoneTile(list[i]),
           ),
         ),
     ];
@@ -445,14 +582,19 @@ class _SimpleTillState extends State<SimpleTill> {
     final count = widget.lines.length;
     final view = View.of(context);
     final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
-    Widget foot(bool open) => Container(
+    // [room] is the height it may take; null on a page that scrolls as one.
+    Widget foot(bool open, double? room) {
+      final below = 12 + MediaQuery.paddingOf(context).bottom;
+      final inside = room == null ? double.infinity : (room - 48 - below).clamp(0.0, double.infinity);
+      return Container(
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
             ),
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 12 + MediaQuery.paddingOf(context).bottom),
-            alignment: Alignment.center,
-            child: ConstrainedBox(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, below),
+            child: Center(
+              heightFactor: 1, // only as tall as the bill
+              child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -467,31 +609,61 @@ class _SimpleTillState extends State<SimpleTill> {
                         child: SizedBox(
                           height: 44,
                           child: Row(children: [
-                            Flexible(child: Text('On the bill ($count)', maxLines: 1, overflow: TextOverflow.ellipsis, style: _title)),
-                            const SizedBox(width: 6),
-                            Icon(open ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
-                                size: 14, color: AppTheme.slateMedium),
+                            Expanded(
+                              child: Row(children: [
+                                Flexible(child: Text('On the bill ($count)', maxLines: 1, overflow: TextOverflow.ellipsis, style: _title)),
+                                const SizedBox(width: 6),
+                                Icon(open ? PhosphorIconsBold.caretDown : PhosphorIconsBold.caretUp,
+                                    size: 14, color: AppTheme.slateMedium),
+                              ]),
+                            ),
+                            if (!open && widget.bar != null)
+                              Text(formatInr(widget.total),
+                                  key: const Key('tillBarTotal'), style: _title.copyWith(fontSize: 18)),
                           ]),
                         ),
                       ),
                     ),
                     _clear,
                   ]),
-                  // From the bottom up, so Save stays in view and a long bill
-                  // scrolls behind it.
-                  Flexible(
-                    child: SingleChildScrollView(
-                      reverse: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [if (open) ...[...widget.lines, widget.extras], widget.dock],
-                      ),
+                  // Every line from the first; a long bill scrolls here, above
+                  // the total and Save, which stay put.
+                  if (open)
+                    Flexible(
+                      // Always drawn when there is more, or lines below look lost.
+                      child: Scrollbar(
+                        controller: _billScroll,
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                        key: const Key('tillBill'),
+                        controller: _billScroll,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // The page's own tiles are behind the open bill.
+                            if (widget.staffId == null) ...[
+                              const Text('Who did it?', style: TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
+                              const SizedBox(height: 8),
+                              _staffGrid('billStaff'),
+                              const SizedBox(height: 8),
+                            ],
+                            ...widget.lines,
+                            widget.extras,
+                          ],
+                        ),
+                      )),
                     ),
+                  if (open) const Divider(height: 16, color: AppTheme.borderSubtle),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: open ? inside * (keyboard > 0 ? 0.5 : 0.7) : inside),
+                    child: SingleChildScrollView(reverse: true, child: (open ? null : widget.bar) ?? widget.dock),
                   ),
                 ],
               ),
-            ),
+            )),
           );
+    }
+
     return LayoutBuilder(
       builder: (context, box) {
         // A phone on its side has no room to keep the bill in view.
@@ -499,7 +671,7 @@ class _SimpleTillState extends State<SimpleTill> {
         // types a discount in it would close the keyboard.
         final height = box.maxHeight + keyboard;
         final pinned = height >= 400;
-        final bill = count == 0 ? null : foot(_open ?? height >= 560);
+        final bill = count == 0 ? null : foot(_open, pinned ? box.maxHeight : null);
         return Column(
           children: [
             Expanded(
@@ -519,7 +691,7 @@ class _SimpleTillState extends State<SimpleTill> {
                               if (widget.products != null) widget.products!,
                             ]),
                           ),
-                          Wrap(spacing: 8, runSpacing: 8, children: [for (final e in widget.staff) _staffTile(e)]),
+                          _staffGrid(),
                         ],
                       ),
                     ),
@@ -533,7 +705,7 @@ class _SimpleTillState extends State<SimpleTill> {
             // Out of the way while searching.
             if (pinned && bill != null && !(keyboard > 0 && _searchFocus.hasFocus))
               ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: box.maxHeight * (keyboard > 0 ? 1 : 0.65)),
+                constraints: BoxConstraints(maxHeight: box.maxHeight),
                 child: bill,
               ),
           ],

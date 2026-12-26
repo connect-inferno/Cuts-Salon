@@ -781,6 +781,12 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 needsMethod: needsMethod,
                 simple: true,
               ),
+              total: totalAmount,
+              // Only a plain bill: money left due or paid by package needs saying.
+              bar: payLater || toPayNow <= 0 || packageCredit > 0
+                  ? null
+                  : _buildDock(context, ref, state, discountAmount, packageCredit, _tillPayment(small: true),
+                      needsClient: false, needsMethod: needsMethod, simple: true, bar: true),
             );
           }
           if (constraints.maxWidth >= 960 || tablet) {
@@ -874,6 +880,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     required Widget? credit,
     required Widget extras,
     required Widget dock,
+    required double total,
+    required Widget? bar,
   }) {
     final menu = _menu(state);
     return SimpleTill(
@@ -884,7 +892,16 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       staffId: _selectedEmployeeId,
       onStaff: (id) => setState(() => _selectedEmployeeId = id),
       menu: menu,
-      popular: _popular(state),
+      // That side's own first, then the ones for both.
+      popular: _serviceAudience == null
+          ? popularServices(state.bills, menu)
+          : [
+              ...popularServices(state.bills, menu.where((s) => s.audience == _serviceAudience)),
+              ...popularServices(state.bills, menu.where((s) => s.audience == null)),
+            ],
+      // Choosing a client sets the side, and a tap can change it.
+      side: _serviceAudience,
+      onSide: (side) => setState(() => _serviceAudience = side),
       nameOf: (s) => billLineName(s, state.services),
       picked: _selectedServiceIds,
       onService: (s) => _toggleService(context, s),
@@ -897,12 +914,14 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           : _addLink('Add products', () => _openServicePicker(context, null, products: true), key: const Key('addProducts')),
       extras: extras,
       dock: dock,
+      total: total,
+      bar: bar,
       onClear: _askClear,
     );
   }
 
-  Widget _tillPayment() => Row(
-        spacing: 10,
+  Widget _tillPayment({bool small = false}) => Row(
+        spacing: small ? 8 : 10,
         children: [
           for (final (method, icon) in const [('CASH', PhosphorIconsRegular.money), ('UPI', PhosphorIconsRegular.qrCode)])
             Expanded(
@@ -915,11 +934,14 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                   child: FittedBox(fit: BoxFit.scaleDown, child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 22, color: AppTheme.primaryBlue),
+                      // Short of room, the tick takes the picture's place.
+                      small && _paymentMethod == method
+                          ? const TillTick()
+                          : Icon(icon, size: 22, color: AppTheme.primaryBlue),
                       const SizedBox(width: 8),
                       Text(paymentMethodLabel(method),
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
-                      if (_paymentMethod == method) ...[const SizedBox(width: 8), const TillTick()],
+                      if (!small && _paymentMethod == method) ...[const SizedBox(width: 8), const TillTick()],
                     ],
                   )),
                 ),
@@ -2065,6 +2087,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     required bool needsClient,
     required bool needsMethod,
     bool simple = false,
+    bool bar = false,
   }) {
     final hasItems = _selectedServiceIds.isNotEmpty || _selectedProductQuantities.isNotEmpty;
     final canSubmit = hasItems && !needsClient && !needsMethod && _selectedEmployeeId != null && !_submitting;
@@ -2083,21 +2106,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     : needsClient
                         ? "Add a client, so you know who the money is due from"
                         : null;
-    final body = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          totals,
-          const SizedBox(height: 14),
-          // A greyed-out button alone doesn't say why.
-          if (!_submitting && missing != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(missing, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-            ),
-          SizedBox(
+    final save = SizedBox(
             height: 50,
             child: DsPressable(child: ElevatedButton(
+              style: bar ? ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)) : null,
               onPressed: canSubmit ? () => _submit(context, ref, state, discountAmount, packageCredit) : null,
               child: _submitting
                   ? const SizedBox(
@@ -2109,9 +2121,23 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       ? 'Save bill'
                       : widget.editing == null
                           ? 'Create bill'
-                          : 'Save corrected bill'),
+                          : 'Save corrected bill', maxLines: 1),
             )),
-          ),
+          );
+    final body = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!bar) ...[totals, const SizedBox(height: 14)],
+          // A greyed-out button alone doesn't say why.
+          if (!_submitting && missing != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(missing, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+            ),
+          bar
+              ? Row(spacing: 8, children: [Expanded(flex: 5, child: totals), Expanded(flex: 3, child: save)])
+              : save,
         ],
       );
     return simple ? body : DsCard(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), child: body);
