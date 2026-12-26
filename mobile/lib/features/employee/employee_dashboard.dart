@@ -551,24 +551,17 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
                     index: active,
                     children: pages,
                   )
-                : Row(
-                    children: [
-                      _buildDrawer(ctx, empProfile, state, isModal: false),
-                      Expanded(
-                        child: Stack(
-                          fit: StackFit.passthrough,
-                          children: [
-                            if (_activeTab != EmployeeTab.work && OwnerBillingTab.hasDraft(_billKey))
-                              Offstage(child: pages[_tabs.indexOf(EmployeeTab.work)]),
-                            AppPageSwitcher(
-                              key: const ValueKey('tabs'),
-                              index: active,
-                              child: pages[active],
-                            ),
-                          ],
-                        ),
+                : MenuBeside(
+                    menu: _buildDrawer(ctx, empProfile, state, isModal: false),
+                    child: Stack(fit: StackFit.passthrough, children: [
+                      if (_activeTab != EmployeeTab.work && OwnerBillingTab.hasDraft(_billKey))
+                        Offstage(child: pages[_tabs.indexOf(EmployeeTab.work)]),
+                      AppPageSwitcher(
+                        key: const ValueKey('tabs'),
+                        index: active,
+                        child: pages[active],
                       ),
-                    ],
+                    ]),
                   ),
           ),
         ));

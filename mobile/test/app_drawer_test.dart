@@ -1,10 +1,81 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'package:mobile/widgets/app_drawer.dart';
+import 'package:mobile/widgets/desktop_menu.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('the side menu folds to icons, opens under the mouse, and can be kept open', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var opened = 0;
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        home: Scaffold(
+          body: MenuBeside(
+            menu: AppDrawer(
+              isModal: false,
+              title: 'Amits Salon',
+              userName: 'Amit Lad',
+              userRole: 'Owner',
+              avatarInitials: 'AL',
+              onProfileTap: () {},
+              sections: [
+                AppDrawerSection(title: 'Go to', items: [
+                  AppDrawerItem(icon: PhosphorIconsRegular.receipt, label: 'Billing', badgeCount: 2, onTap: () => opened++),
+                ]),
+              ],
+            ),
+            child: const SizedBox.expand(key: Key('thePage')),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    double page() => tester.getTopLeft(find.byKey(const Key('thePage'))).dx;
+    double menu() => tester.getSize(find.byType(AppDrawer)).width;
+    final icon = find.byIcon(PhosphorIconsRegular.receipt);
+    final iconAt = tester.getCenter(icon);
+    expect((page(), menu()), (272, 272));
+
+    await tester.tap(find.byKey(const Key('foldMenu')));
+    await tester.pumpAndSettle();
+    expect((page(), menu()), (72, 72));
+    expect(tester.getCenter(icon), iconAt); // icons never move
+    expect((await SharedPreferences.getInstance()).getBool('stylux.menuFolded'), isTrue);
+    await tester.tap(icon); // a finger: straight there, nothing opens
+    await tester.pumpAndSettle();
+    expect((opened, menu()), (1, 72));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(700, 400));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(iconAt); // resting where it just clicked, as on a page that opened
+    await tester.pumpAndSettle();
+    expect(menu(), 72);
+    await mouse.moveTo(const Offset(700, 400));
+    await mouse.moveTo(iconAt + const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect((page(), menu()), (72, 272)); // over the page, which stays put
+    await mouse.moveTo(const Offset(700, 400));
+    await tester.pumpAndSettle();
+    expect(menu(), 72);
+
+    await mouse.moveTo(iconAt + const Offset(0, 60));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Keep the menu open'));
+    await tester.pumpAndSettle();
+    expect((page(), menu()), (272, 272));
+    expect(find.byTooltip('Fold the menu'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('salon on top, the person, opening their profile, at the bottom', (tester) async {
     var profile = false;
     await tester.pumpWidget(MaterialApp(

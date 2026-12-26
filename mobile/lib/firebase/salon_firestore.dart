@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import '../data/day_closing.dart' show dayExpenseId;
 import '../data/staff_leave.dart';
 import '../data/staff_advance.dart';
 import '../data/appointment.dart';
@@ -3062,6 +3063,15 @@ class SalonFirestore {
       method: expense.method,
       branchId: expense.branchId,
     );
+  }
+
+  /// The day's expenses as one figure. One doc per day, so entering it again
+  /// corrects it, on any device; 0 takes it off.
+  Future<void> setDayExpenses(DateTime day, double amount) {
+    final doc = db.collection('expenses').doc(dayExpenseId(day));
+    return amount <= 0
+        ? doc.delete()
+        : doc.set(FSExpense(id: doc.id, title: 'Daily expenses', amount: amount, category: 'MISC', date: day).toFirestore());
   }
 
   /// Expenses are the one collection here that genuinely can be deleted: a

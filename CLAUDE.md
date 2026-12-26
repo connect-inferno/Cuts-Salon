@@ -81,19 +81,28 @@ and daily / monthly totals; any part of Full can be added to it alone.
   later and Client as links under them: there is no More options page any more
   (asked 2026-12-26). Editing a bill still uses the full form. Who did it is
   cleared after every bill.
+  On a phone the bill is a slim bar (total, Cash, UPI, Save) so the services stay
+  in view for the next one; tapping it opens the whole bill (`bar` in
+  `SimpleTill`; asked 2026-12-26). Staff are equal tiles by first name.
+  An All / Gents / Ladies choice (`tillSide`, only when some service is marked
+  for a side) narrows all of it; unmarked services are on both sides.
 - **PIN lock = a billing device** (`widgets/totals_lock.dart`; Basic, owner's
   login only): 4 numbers for a shop device where staff bill on the owner's
   login. Locked: Home's takings and last 7 days, End of day, Staff work, Team,
   Reports, Payroll. Open: billing, History's list, dues, Services, logging an
   expense. Kept **on that device only**, so the owner's phone stays open. The
-  PIN opens things for 2 minutes; setting, changing or turning it off takes the
-  **owner's account password** (`checkPasswordProvider`; asked 2026-12-26). Any
+  PIN opens things for 2 minutes. In Profile it is a switch: the first time on
+  asks for a PIN, after that on is one tap (`.off` beside the kept PIN); off,
+  or a new PIN (tap the row, or Forgot PIN), takes the **owner's account
+  password** (`checkPasswordProvider`; asked 2026-12-26). Any
   new screen with a salon or per-person total must check
   `totalsHiddenProvider`. It hides screens; it is not security.
 - **End of day** (asked 2026-12-26) is a menu item, not a Billing tab: Daily
-  closing under Basic's name, always there for the owner, with "+ Expense" in
-  its header and a bin on each expense, as Basic has no Expenses page. The
-  `expenses` add-on is that page (and Daily closing for the front desk).
+  closing under Basic's name, always there for the owner, led by what is left
+  after expenses. The owner types **one expense total per day**
+  (`DayExpensesCard`): one doc a day, `expenses/day_YYYY-MM-DD` (`dayExpenseId`),
+  so typing it again corrects it. With the `expenses` add-on they list each one
+  instead (its page, and "+ Expense" in this header), never both ways.
 - **Staff work** (`staff_work_page.dart`) is Basic's answer to Reports: today
   and this week from the loaded bills, this and last month from that month's `monthlyStats`
   doc (one read). It has a tab when Clients or Appointments leaves a slot
@@ -446,6 +455,9 @@ fills in ~10 days, so anything summed from them under-reports.
   (`assets/menus/lavish-look.json`: 123 services, 25 categories, no
   package plans) straight into Firestore on 2026-12-17, at the owner's
   request.
+  `unixs-salon` was empty and got its price list (`assets/menus/unixs.json`:
+  39 services, 5 categories) straight into Firestore on 2026-12-26, at the
+  owner's request.
 - **Services page** (Menu > Services, `OwnerInventoryTab`) has the same shape
   as the pick screen and shares its `MenuRail`: All / Gents / Ladies, search,
   then categories down the left. Rows are plain: name, price, tap to edit.
@@ -802,6 +814,11 @@ fills in ~10 days, so anything summed from them under-reports.
   `OwnerBillingTab.hasDraft`. A bill started for a client or a booking gets a
   new key, so it never lands on another client's bill. **Clear** on the bill
   starts over. Not saved anywhere: closing the app loses it.
+- **The side menu folds** (`MenuBeside`, `desktop_menu.dart`; asked 2026-12-26):
+  its top button folds it to icons, kept on that device
+  (`stylux.menuFolded`; starts open). Folded, it opens over the page while the
+  mouse is on it and shuts after a tap, so the page never moves; a finger on an
+  icon goes straight there.
 - **The side menu never goes away on a big screen.** `pushAppRoute` wraps
   every page in `PageBesideMenu` (`widgets/desktop_menu.dart`), which draws the
   dashboard's own menu on its left (from 900px owner, 800px staff) with that

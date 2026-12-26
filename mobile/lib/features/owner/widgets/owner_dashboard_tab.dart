@@ -232,7 +232,7 @@ class OwnerDashboardTab extends ConsumerWidget {
           final wide = constraints.maxWidth >= 960;
           return Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth)),
+              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth, _threeWide(ref, constraints.maxWidth))),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 14, wide ? 24 : 16, 4),
                 child: Column(
@@ -330,7 +330,14 @@ class OwnerDashboardTab extends ConsumerWidget {
 
   static const _threeColumns = 1240.0;
 
-  static double _pageWidth(double room) => room >= _threeColumns ? 1680 : (room >= 960 ? 1160 : 720);
+  static double _pageWidth(double room, bool three) => three ? 1680 : (room >= 960 ? 1160 : 720);
+
+  /// The middle column holds today's work and people. Locked, Basic has none.
+  static bool _threeWide(WidgetRef ref, double room) {
+    final plan = ref.watch(appDataProvider).valueOrNull?.plan ?? SalonPlan.full;
+    return room >= _threeColumns &&
+        (!ref.watch(totalsHiddenProvider) || plan.has(SalonFeature.appointments) || plan.has(SalonFeature.attendance));
+  }
 
   Widget _buildContent(BuildContext context, WidgetRef ref, AppData state) {
     final dashboard = _scopedSummary(state);
@@ -381,28 +388,30 @@ class OwnerDashboardTab extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 960;
-        final three = constraints.maxWidth >= _threeColumns;
+        final three = _threeWide(ref, constraints.maxWidth);
+        // Locked, with nothing else for the right side: the bills go there.
+        final billsOnly = !three && people.isEmpty;
         return SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(bottom: 24.0 + LiquidNavBar.barInset),
           child: Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth)),
+              constraints: BoxConstraints(maxWidth: _pageWidth(constraints.maxWidth, three)),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 16, wide ? 24 : 16, 0),
                 child: wide
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(flex: 5, child: column([...day, ...setup, if (!locked) _buildWeek(state)])),
+                          Expanded(flex: 5, child: column([...day, if (billsOnly) attention(5), ...setup, if (!locked) _buildWeek(state)])),
                           const SizedBox(width: 24),
                           // Lined up with the takings card, under the greeting.
                           Expanded(
                             flex: 4,
                             child: column([
-                              if (!three) attention(5),
+                              if (!three && !billsOnly) attention(5),
                               ...people,
-                              if (!three) ..._buildRecentBills(state),
+                              if (!three) ..._buildRecentBills(state, count: billsOnly ? 7 : 4).skip(billsOnly ? 1 : 0),
                             ]),
                           ),
                           if (three) ...[

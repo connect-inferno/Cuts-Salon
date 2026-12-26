@@ -7,6 +7,10 @@ import 'client_package.dart';
 import 'models.dart';
 import 'staff_advance.dart';
 
+/// The expense that holds a whole day's spending as one figure (Basic).
+String dayExpenseId(DateTime day) =>
+    'day_${day.year}-${'${day.month}'.padLeft(2, '0')}-${'${day.day}'.padLeft(2, '0')}';
+
 double _r2(num n) => (n * 100).round() / 100;
 
 enum MoneyKind { bill, due, package, expense, advance }

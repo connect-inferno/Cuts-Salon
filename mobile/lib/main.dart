@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase/login_directory.dart';
 import 'router.dart';
 import 'theme.dart';
+import 'widgets/desktop_menu.dart';
 import 'widgets/motion.dart';
 
 Future<void> main() async {
@@ -44,6 +45,7 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(goRouterProvider);
+    ref.read(menuFoldedProvider); // known before the first page draws its menu
 
     return MaterialApp.router(
       title: 'Stylux',

@@ -155,10 +155,13 @@ class _StaffWorkPageState extends ConsumerState<StaffWorkPage> {
                     TextButton.icon(
                       key: const Key('lockTotals'),
                       icon: const Icon(PhosphorIconsRegular.lockKey, size: 16),
-                      label: Text(ref.watch(totalsPinProvider).pin == null ? 'Lock with a PIN' : 'Lock now'),
-                      onPressed: () => ref.read(totalsPinProvider).pin == null
-                          ? setTotalsPin(context, ref)
-                          : ref.read(totalsPinProvider.notifier).lock(),
+                      label: Text(ref.watch(totalsPinProvider.select((l) => l.pin != null && l.on)) ? 'Lock now' : 'Lock with a PIN'),
+                      onPressed: () {
+                        final lock = ref.read(totalsPinProvider);
+                        lock.pin != null && lock.on
+                            ? ref.read(totalsPinProvider.notifier).lock()
+                            : switchTotalsLock(context, ref, true);
+                      },
                     ),
                 ],
               ),

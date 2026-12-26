@@ -386,7 +386,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                     onTap: () => openDailyClosing(
                       context,
                       title: 'End of day',
-                      onAddExpense: () => showAddExpenseDialog(context, ref),
+                      onAddExpense: _plan.has(SalonFeature.expenses) ? () => showAddExpenseDialog(context, ref) : null,
                     ),
                   ),
             AppDrawerItem(
@@ -635,27 +635,20 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
                       for (final page in pages) PullToRefresh(key: page.key, child: page),
                     ],
                   )
-                : Row(
-                    children: [
-                      _buildDrawer(ctx, ref, isModal: false),
-                      Expanded(
-                        child: Stack(
-                          fit: StackFit.passthrough,
-                          children: [
-                            if (_activeTab != OwnerTab.billing && OwnerBillingTab.hasDraft(_billKey))
-                              Offstage(child: pages[_tabs.indexOf(OwnerTab.billing)]),
-                            AppPageSwitcher(
-                              key: const ValueKey('tabs'),
-                              index: active,
-                              child: PullToRefresh(
-                                key: pages[active].key,
-                                child: pages[active],
-                              ),
-                            ),
-                          ],
+                : MenuBeside(
+                    menu: _buildDrawer(ctx, ref, isModal: false),
+                    child: Stack(fit: StackFit.passthrough, children: [
+                      if (_activeTab != OwnerTab.billing && OwnerBillingTab.hasDraft(_billKey))
+                        Offstage(child: pages[_tabs.indexOf(OwnerTab.billing)]),
+                      AppPageSwitcher(
+                        key: const ValueKey('tabs'),
+                        index: active,
+                        child: PullToRefresh(
+                          key: pages[active].key,
+                          child: pages[active],
                         ),
                       ),
-                    ],
+                    ]),
                   ),
           ),
         ));

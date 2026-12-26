@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // New Bill and its pick screen: a short bill with an Add services button,
 // categories down the side, Gents / Ladies, search, prices settled on the
 // bill, package credit, and the branch switch in the header. Pumped on a stub
@@ -10,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mobile/data/day_closing.dart';
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
 import 'package:mobile/router.dart' show openedPage;
@@ -1412,6 +1415,57 @@ void main() {
       });
     }
 
+    for (final size in const [Size(320, 640), Size(390, 844)]) {
+      testWidgets('on a phone the services stay in view with a bill open at ${size.width.toInt()}', (tester) async {
+        final data = _data(
+          plan: basic,
+          moreStaff: [_stylist('e2', 'Meena Rao'), _stylist('e3', 'Meena Shah'), _stylist('e4', 'Asha Patil'), _stylist('e5', 'Neha')],
+          services: [for (var i = 1; i <= 9; i++) _svc('$i', 'Service $i', 'Cut')],
+        );
+        await _pump(tester, data, stub: _Stub(data), size: size);
+        // A first name is enough unless two people share it.
+        expect(find.text('Asha'), findsOneWidget);
+        expect(find.text('Meena Rao'), findsOneWidget);
+        expect(find.text('Meena Shah'), findsOneWidget);
+        // Four people fit one row, even on the smallest phone.
+        expect(tester.getTopLeft(find.byKey(const Key('tillStaff_e4'))).dy, tester.getTopLeft(find.byKey(const Key('tillStaff_e2'))).dy);
+        await tap(tester, 'tillStaff_e4');
+        await tester.ensureVisible(find.byKey(const Key('till_1')));
+        await tester.pumpAndSettle();
+        await tap(tester, 'till_1');
+        final bar = tester.getRect(find.byKey(const Key('tillLines')));
+        expect(size.height - bar.top, lessThan(140));
+        expect(find.byKey(const Key('tillBarTotal')), findsOneWidget);
+        expect(find.byKey(const Key('tillPay_CASH')), findsOneWidget);
+        expect(find.byKey(const Key('lineStaff_1'), skipOffstage: false), findsNothing);
+        // So a second one needs no closing or scrolling back.
+        await tap(tester, 'till_2');
+        expect(find.text('On the bill (2)'), findsOneWidget);
+        await tap(tester, 'till_3');
+        await tap(tester, 'tillLines');
+        // The first line leads, not the last.
+        final first = tester.getRect(find.byTooltip('Remove Service 1'));
+        expect(first.top, greaterThanOrEqualTo(tester.getRect(find.byKey(const Key('tillBill'))).top));
+        expect(first.bottom, lessThanOrEqualTo(tester.getRect(find.byKey(const Key('tillBill'))).bottom));
+        expect(tester.getRect(find.text('Save bill')).bottom, lessThan(size.height));
+        if (size.height > 800) expect(find.byTooltip('Remove Service 3').hitTestable(), findsOneWidget);
+        expect(find.byKey(const Key('lineStaff_1'), skipOffstage: false), findsOneWidget);
+        expect(find.byKey(const Key('tillDiscount'), skipOffstage: false), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('who did it can be picked inside the open bill', (tester) async {
+      final data = _data(plan: basic, moreStaff: [_stylist('e2', 'Meena')]);
+      await _pump(tester, data, stub: _Stub(data), size: const Size(375, 812));
+      await tap(tester, 'till_1');
+      await tap(tester, 'tillLines');
+      await tap(tester, 'billStaff_e2');
+      expect(find.byKey(const Key('billStaff_e2')), findsNothing);
+      expect(find.text('by Meena'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('after a bill, who did it and how it was paid are asked again', (tester) async {
       final data = _data(plan: basic, moreStaff: [_stylist('e2', 'Meena')]);
       final stub = _Stub(data)..saves = saved();
@@ -1470,9 +1524,56 @@ void main() {
       expect(find.byKey(const Key('till_2')), findsOneWidget);
       expect(find.byKey(const Key('till_1')), findsNothing);
       await tap(tester, 'till_2');
+      await tap(tester, 'tillLines'); // a phone keeps the bill small until asked
       await tester.tap(find.byTooltip('Remove Trim'));
       await tester.pumpAndSettle();
       expect(find.text('Save bill'), findsNothing);
+    });
+
+    for (final size in const [Size(320, 640), Size(390, 844), Size(768, 1024), Size(1366, 768)]) {
+      testWidgets('Gents and Ladies narrow the menu at ${size.width.toInt()}', (tester) async {
+        final menu = [
+          _svc('1', 'Mens Cut', 'Cut', audience: 'GENTS'),
+          _svc('2', 'Ladies Cut', 'Cut', audience: 'LADIES'),
+          _svc('3', 'Head Massage', 'Spa'),
+        ];
+        await _pump(tester, _data(plan: basic, services: menu), size: size);
+        Future<List<String>> seen(String side) async {
+          await tester.tap(find.descendant(of: find.byKey(const Key('tillSide')), matching: find.text(side)));
+          await tester.pumpAndSettle();
+          return [
+            for (final id in ['1', '2', '3'])
+              if (find.byKey(Key('till_$id'), skipOffstage: false).evaluate().isNotEmpty) id,
+          ];
+        }
+
+        expect(await seen('Gents'), ['1', '3']); // untagged is for both
+        expect(await seen('Ladies'), ['2', '3']);
+        expect(await seen('All'), ['1', '2', '3']);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('Popular on one side keeps the services meant for both', (tester) async {
+      final menu = [
+        _svc('1', 'Mens Cut', 'Cut'), // billed, for both
+        for (var i = 2; i < 40; i++) _svc('$i', 'Service $i', 'Facial', audience: i.isEven ? 'GENTS' : 'LADIES'),
+      ];
+      await _pump(tester, _data(plan: basic, services: menu, bills: [walkIn()]));
+      await tester.tap(find.descendant(of: find.byKey(const Key('tillSide')), matching: find.text('Ladies')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('till_1')), findsOneWidget);
+      await tap(tester, 'tillCategory');
+      await tester.tap(find.text('Facial').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('till_11')), findsOneWidget); // first two, A to Z
+      expect(find.byKey(const Key('till_10')), findsNothing);
+    });
+
+    testWidgets('a menu with no sides has no Gents / Ladies choice', (tester) async {
+      await _pump(tester, _data(plan: basic, services: [_svc('1', 'Mens Cut', 'Cut')]));
+      expect(find.byKey(const Key('till_1')), findsOneWidget);
+      expect(find.byKey(const Key('tillSide')), findsNothing);
     });
 
     for (final size in const [Size(320, 640), Size(768, 1024), Size(1366, 768)]) {
@@ -1596,13 +1697,72 @@ void main() {
       expect(find.text('End of day'), findsOneWidget); // the menu's, no tab of its own
       await _go(tester, 'End of day');
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(find.byKey(const Key('closingCash'))).data, '₹200');
       expect(tester.widget<Text>(find.byKey(const Key('closingLeft'))).data, '₹500');
+      expect(find.text('₹600 came in, ₹100 spent'), findsOneWidget);
       expect(find.byTooltip('Remove Tea'), findsOneWidget);
-      await tester.tap(find.byTooltip('Add an expense'));
-      await tester.pumpAndSettle();
-      expect(find.text('Save expense'), findsOneWidget);
+      expect(find.byTooltip('Add an expense'), findsNothing); // one total instead
       expect(tester.takeException(), isNull);
+    });
+
+    for (final size in const [Size(320, 640), Size(1366, 900)]) {
+      testWidgets("the day's expenses are one total, taken off, and corrected not added at ${size.width.toInt()}", (tester) async {
+        final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+        final list = StreamController<List<Expense>>.broadcast();
+        addTearDown(list.close);
+        final sent = <double>[];
+        await _pumpOwner(tester, size, stub: _Stub(_data(plan: basic, bills: [walkIn(), walkIn(method: 'UPI')])), overrides: [
+          closingExpensesProvider.overrideWith((ref, day) async* {
+            yield const <Expense>[];
+            yield* list.stream;
+          }),
+          staffAdvancesProvider.overrideWith((ref) => Stream.value(const [])),
+          saveDayExpensesProvider.overrideWithValue((day, amount) async {
+            expect(day, today);
+            sent.add(amount);
+            list.add([
+              if (amount > 0) Expense(id: dayExpenseId(day), title: 'Daily expenses', amount: amount, category: 'MISC', date: day),
+            ]);
+          }),
+        ]);
+        if (size.width < 900) await _go(tester, 'Menu');
+        await tester.pumpAndSettle();
+        await _go(tester, 'End of day');
+        await tester.pumpAndSettle();
+        String left() => tester.widget<Text>(find.byKey(const Key('closingLeft'), skipOffstage: false)).data!;
+        Future<void> spend(String amount) async {
+          await tester.ensureVisible(find.byKey(const Key('dayExpenses'), skipOffstage: false));
+          await tester.enterText(find.byKey(const Key('dayExpenses')), amount);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.byKey(const Key('saveDayExpenses'), skipOffstage: false));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('saveDayExpenses')));
+          await tester.pumpAndSettle();
+        }
+
+        expect(left(), '₹600');
+        await spend('');
+        expect(find.text('Enter the total amount'), findsOneWidget);
+        await spend('150');
+        expect(left(), '₹450');
+        expect(find.byTooltip('Remove Daily expenses'), findsNothing); // the box does that
+        await spend('200');
+        expect(left(), '₹400');
+        await spend('');
+        expect(left(), '₹600');
+        expect(sent, [150, 200, 0]);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a salon with the Expenses add-on lists each one instead', (tester) async {
+      await _pumpOwner(tester, const Size(1366, 900), stub: _Stub(_data(plan: SalonPlan.basic([SalonFeature.expenses]))), overrides: [
+        closingExpensesProvider.overrideWith((ref, day) => Stream.value(const [])),
+        staffAdvancesProvider.overrideWith((ref) => Stream.value(const [])),
+      ]);
+      await _go(tester, 'End of day');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dayExpenses')), findsNothing);
+      expect(find.byTooltip('Add an expense'), findsOneWidget);
     });
 
     group('the PIN for totals', () {
@@ -1677,44 +1837,68 @@ void main() {
         expect(find.text('This page is locked'), findsOneWidget);
       });
 
-      testWidgets('forgotten, only the account password turns it off', (tester) async {
+      testWidgets('forgotten, only the account password sets a new one', (tester) async {
         await _pumpOwner(tester, const Size(390, 844), stub: salon(), saved: on, overrides: [owner]);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('enterPin')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('forgotPin')));
         await tester.pumpAndSettle();
-        await password(tester, 'wrong', 'Turn PIN off');
+        await password(tester, 'wrong', 'Continue');
         expect(find.text('That is not your password'), findsOneWidget);
         expect(await kept(), '4821');
-        await password(tester, 'right', 'Turn PIN off');
+        await password(tester, 'right', 'Continue');
+        await tester.enterText(find.byKey(const Key('pinBox')), '1357');
+        await tester.tap(find.text('Set PIN'));
+        await tester.pumpAndSettle();
         expect(find.text("Today's takings"), findsOneWidget);
-        expect(await kept(), isNull);
+        expect(await kept(), '1357');
       });
 
-      testWidgets('is changed and turned off in Profile only with the password', (tester) async {
+      testWidgets('is a switch in Profile: on is one tap, off and a new PIN need the password', (tester) async {
         await _pumpOwner(tester, const Size(1366, 900), stub: salon(), saved: on, overrides: [owner]);
         await tester.tap(find.text('Owner').last);
         await tester.pumpAndSettle();
-        Future<void> pick(String choice) async {
-          await tester.ensureVisible(find.byKey(const Key('totalsPin')));
-          await tester.tap(find.byKey(const Key('totalsPin')));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(choice));
+        final lock = find.byKey(const Key('totalsLockSwitch'));
+        bool isOn() => tester.widget<Switch>(lock).value;
+        Future<void> flip() async {
+          await tester.ensureVisible(lock);
+          await tester.tap(lock);
           await tester.pumpAndSettle();
         }
 
-        await pick('Change the PIN');
+        expect(isOn(), isTrue);
+        await flip();
+        await password(tester, 'wrong', 'Turn lock off');
+        expect(isOn(), isTrue);
+        await password(tester, 'right', 'Turn lock off');
+        expect(isOn(), isFalse);
+        expect(await kept(), '4821'); // kept for next time
+        await flip();
+        expect(find.byKey(const Key('pinPassword')), findsNothing);
+        expect(isOn(), isTrue);
+
+        await tester.tap(find.text('PIN lock'));
+        await tester.pumpAndSettle();
         await password(tester, 'right', 'Continue');
         await tester.enterText(find.byKey(const Key('pinBox')), '1357');
         await tester.tap(find.text('Set PIN'));
         await tester.pumpAndSettle();
         expect(await kept(), '1357');
-        await pick('Turn it off');
-        await password(tester, 'wrong', 'Turn PIN off');
-        expect(await kept(), '1357');
-        await password(tester, 'right', 'Turn PIN off');
-        expect(await kept(), isNull);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('switched off, it stays off after a reload', (tester) async {
+        await _pumpOwner(tester, const Size(390, 844), stub: salon(), saved: {...on, 'stylux.totalsPin..off': true});
+        await tester.pumpAndSettle();
+        expect(find.text("Today's takings"), findsOneWidget);
+      });
+
+      testWidgets('leaves no empty column on a big Home', (tester) async {
+        await _pumpOwner(tester, const Size(1920, 1000), stub: salon(), saved: on);
+        await tester.pumpAndSettle();
+        final card = tester.getRect(find.byType(TotalsLockedCard)), bills = tester.getRect(find.text('Recent bills'));
+        expect(bills.left - card.right, lessThan(40));
         expect(tester.takeException(), isNull);
       });
 
@@ -1765,6 +1949,7 @@ void main() {
       await tap(tester, 'removeClient');
       expect(find.text('Priya'), findsNothing);
       await tap(tester, 'till_1');
+      await tap(tester, 'tillLines');
       await tap(tester, 'tillClient');
       expect(find.text('Add a client'), findsOneWidget);
     });

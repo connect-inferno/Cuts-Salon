@@ -1,0 +1,50 @@
+{
+  "services": [
+    {"category": "Hair", "name": "Haircut", "audience": "GENTS", "price": 150},
+    {"category": "Hair", "name": "Kids Haircut", "audience": "GENTS", "price": 150},
+    {"category": "Hair", "name": "Haircut with Hair Wash", "audience": "GENTS", "price": 200},
+    {"category": "Hair", "name": "Hair Wash", "audience": "GENTS", "price": 50},
+    {"category": "Hair", "name": "Hair Colour", "audience": "GENTS", "price": 350},
+    {"category": "Hair", "name": "Haircut, Beard & Hair Colour", "audience": "GENTS", "price": 550},
+    {"category": "Hair", "name": "Haircut, Beard & All Colour", "audience": "GENTS", "price": 650},
+    {"category": "Hair", "name": "Hair Spa", "audience": "GENTS", "price": 500},
+    {"category": "Hair", "name": "Head Massage", "audience": "GENTS", "price": 100},
+
+    {"category": "Beard", "name": "Shave", "audience": "GENTS", "price": 100},
+    {"category": "Beard", "name": "Beard Trim", "audience": "GENTS", "price": 100},
+    {"category": "Beard", "name": "Beard Colour", "audience": "GENTS", "price": 150},
+
+    {"category": "Waxing", "name": "Nose Wax", "audience": "GENTS", "price": 150},
+    {"category": "Waxing", "name": "Face Wax", "audience": "GENTS", "price": 600},
+
+    {"category": "Skin", "name": "D-Tan", "audience": "GENTS", "price": 700},
+    {"category": "Skin", "name": "D-Tan with Mask", "audience": "GENTS", "price": 1000},
+    {"category": "Skin", "name": "O3 Facial", "audience": "GENTS", "price": 3000},
+    {"category": "Skin", "name": "D-Tan Facial", "audience": "GENTS", "price": 1500},
+
+    {"category": "Hair", "name": "Haircut", "audience": "LADIES", "price": 500},
+    {"category": "Hair", "name": "Blow Dry", "audience": "LADIES", "price": 200},
+    {"category": "Hair", "name": "Temporary Ironing", "audience": "LADIES", "price": 500},
+    {"category": "Hair", "name": "Root Touch Up Half", "audience": "LADIES", "price": 600},
+    {"category": "Hair", "name": "Root Touch Up Full", "audience": "LADIES", "price": 1200},
+    {"category": "Hair", "name": "Hair Colour", "audience": "LADIES", "price": 2500, "priceVaries": true},
+    {"category": "Hair", "name": "Highlights", "audience": "LADIES", "price": 2500, "priceVaries": true},
+    {"category": "Hair", "name": "Head Massage", "audience": "LADIES", "price": 250},
+    {"category": "Hair", "name": "Hair Spa", "audience": "LADIES", "price": 1000},
+    {"category": "Hair", "name": "Smoothening", "audience": "LADIES", "price": 2500, "priceVaries": true},
+    {"category": "Hair", "name": "Hair Treatment", "audience": "LADIES", "price": 3000, "priceVaries": true},
+
+    {"category": "Threading", "name": "Eyebrows", "audience": "LADIES", "price": 50},
+
+    {"category": "Waxing", "name": "Full Hand Rica Wax", "audience": "LADIES", "price": 500},
+    {"category": "Waxing", "name": "Half Leg Rica Wax", "audience": "LADIES", "price": 600},
+    {"category": "Waxing", "name": "Full Body Wax", "audience": "LADIES", "price": 2000},
+
+    {"category": "Skin", "name": "Bleach", "audience": "LADIES", "price": 300},
+    {"category": "Skin", "name": "Clean Up", "audience": "LADIES", "price": 500},
+    {"category": "Skin", "name": "D-Tan", "audience": "LADIES", "price": 700},
+    {"category": "Skin", "name": "Facial", "audience": "LADIES", "price": 800, "priceVaries": true},
+    {"category": "Skin", "name": "Manicure", "audience": "LADIES", "price": 600},
+    {"category": "Skin", "name": "Pedicure", "audience": "LADIES", "price": 600}
+  ]
+}

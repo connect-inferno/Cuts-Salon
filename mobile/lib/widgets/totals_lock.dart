@@ -11,13 +11,13 @@ import '../features/auth/auth_provider.dart';
 import '../firebase/salon_auth.dart';
 import '../theme.dart';
 import 'app_dialog.dart';
-import 'app_select_field.dart';
 import 'ds.dart';
 
 /// The PIN that hides the salon's totals on this device, for a counter where
 /// staff bill on the owner's login (Basic). Kept on the device, so the owner's
-/// own phone can stay open. [ready] is false for the moment it takes to read.
-typedef TotalsPin = ({String? pin, bool open, bool ready});
+/// own phone can stay open. [on] is the lock's switch: switched off, the PIN is
+/// kept for next time. [ready] is false for the moment it takes to read.
+typedef TotalsPin = ({String? pin, bool on, bool open, bool ready});
 
 final totalsPinProvider = NotifierProvider<TotalsPinNotifier, TotalsPin>(TotalsPinNotifier.new);
 
@@ -32,34 +32,43 @@ class TotalsPinNotifier extends Notifier<TotalsPin> {
   TotalsPin build() {
     final key = _key = 'stylux.totalsPin.${ref.watch(authControllerProvider.select((a) => a.salonId)) ?? ''}';
     ref.onDispose(() => _timer?.cancel());
-    void loaded(String? pin) {
-      if (key == _key && !state.ready) state = (pin: pin, open: false, ready: true);
+    void loaded(String? pin, bool on) {
+      if (key == _key && !state.ready) state = (pin: pin, on: on, open: false, ready: true);
     }
 
     // shortcut: kept as typed, and it hides screens, not data: someone who can
     // open the browser's tools on this device gets past it. A real wall is the
     // person's own login (the receptionist's).
-    SharedPreferences.getInstance().then((p) => loaded(p.getString(key))).catchError((_) => loaded(null));
-    return (pin: null, open: false, ready: false);
+    SharedPreferences.getInstance()
+        .then((p) => loaded(p.getString(key), p.getBool('$key.off') != true))
+        .catchError((_) => loaded(null, false));
+    return (pin: null, on: false, open: false, ready: false);
   }
 
   void unlock() {
     _timer?.cancel();
     _timer = Timer(openFor, lock);
-    state = (pin: state.pin, open: true, ready: true);
+    state = (pin: state.pin, on: state.on, open: true, ready: true);
   }
 
   void lock() {
     _timer?.cancel();
-    state = (pin: state.pin, open: false, ready: true);
+    state = (pin: state.pin, on: state.on, open: false, ready: true);
   }
 
-  /// Null turns it off. Throws when this browser can't keep it.
-  Future<void> save(String? pin) async {
+  /// A new PIN, and the lock on. Throws when this browser can't keep it.
+  Future<void> save(String pin) async {
     final prefs = await SharedPreferences.getInstance();
-    pin == null ? await prefs.remove(_key) : await prefs.setString(_key, pin);
+    await prefs.setString(_key, pin);
+    await prefs.remove('$_key.off');
     _timer?.cancel();
-    state = (pin: pin, open: false, ready: true);
+    state = (pin: pin, on: true, open: false, ready: true);
+  }
+
+  Future<void> turn(bool on) async {
+    await (await SharedPreferences.getInstance()).setBool('$_key.off', !on);
+    _timer?.cancel();
+    state = (pin: state.pin, on: on, open: false, ready: true);
   }
 }
 
@@ -69,7 +78,7 @@ final totalsHiddenProvider = Provider<bool>((ref) {
   if (!ref.watch(authControllerProvider.select((a) => a.isOwner))) return false;
   if (ref.watch(appDataProvider.select((d) => d.valueOrNull?.plan.isFull ?? true))) return false;
   final lock = ref.watch(totalsPinProvider);
-  return !lock.ready || lock.pin != null && !lock.open;
+  return !lock.ready || lock.pin != null && lock.on && !lock.open;
 });
 
 /// Stands where the figures would be, with the way to see them.
@@ -123,7 +132,7 @@ class TotalsLockedPage extends StatelessWidget {
       );
 }
 
-/// Asks for the PIN. When it's forgotten, the account password turns it off.
+/// Asks for the PIN. When it's forgotten, the account password sets a new one.
 Future<void> unlockTotals(BuildContext context, WidgetRef ref) async {
   final lock = ref.read(totalsPinProvider.notifier);
   final pin = ref.read(totalsPinProvider).pin;
@@ -136,7 +145,7 @@ Future<void> unlockTotals(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (done == null || !context.mounted) return;
-  done == _forgot ? await turnOffTotalsPin(context, ref) : lock.unlock();
+  if (done != _forgot || await setTotalsPin(context, ref)) lock.unlock();
 }
 
 /// Only the owner's password sets, changes or turns off the PIN: staff know
@@ -144,18 +153,20 @@ Future<void> unlockTotals(BuildContext context, WidgetRef ref) async {
 Future<bool> _isOwner(BuildContext context, {String submit = 'Continue'}) async =>
     await showAppDialog<bool>(context: context, builder: (_) => _PasswordDialog(submit: submit)) ?? false;
 
-Future<void> turnOffTotalsPin(BuildContext context, WidgetRef ref) async {
+/// The lock's switch. The first time on, it asks for a PIN; after that on is one
+/// tap, and only off needs the password.
+Future<void> switchTotalsLock(BuildContext context, WidgetRef ref, bool on) async {
   final lock = ref.read(totalsPinProvider.notifier);
-  if (!await _isOwner(context, submit: 'Turn PIN off')) return;
-  await lock.save(null);
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The PIN is off.')));
+  if (on && ref.read(totalsPinProvider).pin == null) {
+    await setTotalsPin(context, ref);
+  } else if (on || await _isOwner(context, submit: 'Turn lock off')) {
+    await lock.turn(on);
   }
 }
 
-/// Sets the first PIN, or a new one.
-Future<void> setTotalsPin(BuildContext context, WidgetRef ref) async {
-  if (!await _isOwner(context) || !context.mounted) return;
+/// Sets the first PIN, or a new one. True once it is kept.
+Future<bool> setTotalsPin(BuildContext context, WidgetRef ref) async {
+  if (!await _isOwner(context) || !context.mounted) return false;
   final pin = await showAppDialog<String>(
     context: context,
     builder: (_) => const _PinDialog(
@@ -163,44 +174,42 @@ Future<void> setTotalsPin(BuildContext context, WidgetRef ref) async {
       subtitle: 'This device is then for billing. Home takings, End of day, Staff work and Team open only with the PIN.',
     ),
   );
-  if (pin == null || !context.mounted) return;
+  if (pin == null || !context.mounted) return false;
   final messenger = ScaffoldMessenger.of(context);
   try {
     await ref.read(totalsPinProvider.notifier).save(pin);
+    return true;
   } catch (_) {
     messenger.showSnackBar(const SnackBar(
       content: Text("This browser can't keep a PIN. Turn off private browsing and try again."),
       backgroundColor: AppTheme.accentRed,
     ));
+    return false;
   }
 }
 
-/// Profile's row: set the PIN, change it or turn it off.
+/// Profile's row: a switch, and once there is a PIN, the row itself changes it.
 class TotalsPinRow extends ConsumerWidget {
   const TotalsPinRow({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final on = ref.watch(totalsPinProvider).pin != null;
-    return Builder(
-      builder: (row) => DsListRow(
-        key: const Key('totalsPin'),
-        title: 'PIN lock',
-        subtitle: on ? 'On. This device is for billing' : 'Off. Let staff bill here and lock the rest',
-        onTap: () async {
-          if (!on) return setTotalsPin(context, ref);
-          final picked = await showAppChoices<bool>(
-            anchor: row,
-            title: 'PIN lock',
-            options: const [
-              AppChoiceOption(value: true, label: 'Change the PIN', icon: PhosphorIconsRegular.pencilSimple),
-              AppChoiceOption(value: false, label: 'Turn it off', icon: PhosphorIconsRegular.lockKeyOpen),
-            ],
-          );
-          if (picked == null || !context.mounted) return;
-          picked.value ? await setTotalsPin(context, ref) : await turnOffTotalsPin(context, ref);
-        },
+    final lock = ref.watch(totalsPinProvider);
+    final on = lock.pin != null && lock.on;
+    return DsListRow(
+      key: const Key('totalsPin'),
+      title: 'PIN lock',
+      subtitle: on ? 'On. Tap here to change the PIN' : 'Off. Let staff bill here and lock the rest',
+      showChevron: false,
+      trailing: Semantics(
+        label: 'PIN lock',
+        child: Switch(
+          key: const Key('totalsLockSwitch'),
+          value: on,
+          onChanged: lock.ready ? (v) => switchTotalsLock(context, ref, v) : null,
+        ),
       ),
+      onTap: () => on ? setTotalsPin(context, ref) : switchTotalsLock(context, ref, true),
     );
   }
 }
