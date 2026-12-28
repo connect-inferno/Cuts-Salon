@@ -283,7 +283,8 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          foregroundColor: WidgetStateProperty.all(primaryBlue),
+          foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled) ? textMuted : primaryBlue),
           overlayColor: WidgetStateProperty.all(primaryLight),
           side: _focusRing(primaryBlue),
           shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),

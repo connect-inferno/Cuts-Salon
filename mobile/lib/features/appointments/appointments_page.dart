@@ -138,7 +138,11 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
       appointments: dayList,
       loading: async.isLoading && all.isEmpty,
       error: async.hasError,
-      onBook: () => openAppointmentForm(context, day: _day),
+      // Shows the day it was booked for, not the one being looked at.
+      onBook: () async {
+        final booked = await openAppointmentForm(context, day: _day);
+        if (booked != null && mounted) setState(() => _day = dayOf(booked));
+      },
       onStartBill: widget.onStartBill,
     );
 
@@ -206,6 +210,8 @@ class _AppointmentsPageState extends ConsumerState<AppointmentsPage> {
   }
 }
 
+String _closed(SalonHoliday h) => h.name.isEmpty ? 'Salon closed' : 'Salon closed: ${h.name}';
+
 class _DayList extends ConsumerWidget {
   final DateTime day;
   final List<Appointment> appointments;
@@ -227,6 +233,7 @@ class _DayList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final booked = appointments.where((a) => a.isBooked).length;
     final isToday = day == dayOf(DateTime.now());
+    final holiday = holidayOn(ref.watch(appDataProvider).valueOrNull?.settings, day);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -235,7 +242,8 @@ class _DayList extends ConsumerWidget {
           child: Row(children: [Expanded(child: Text(
             '${isToday ? 'Today, ' : '${_weekdayNames[day.weekday - 1]}, '}${day.day} ${_monthNames[day.month - 1]}'
             '${appointments.isEmpty ? '' : '\n${appointments.length} booking${appointments.length == 1 ? '' : 's'}'}'
-            '${booked > 0 && booked < appointments.length ? ' ($booked to come)' : ''}',
+            '${booked > 0 && booked < appointments.length ? ' ($booked to come)' : ''}'
+            '${holiday != null && appointments.isNotEmpty ? '\n${_closed(holiday)}' : ''}',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppTheme.slateDark, letterSpacing: -0.2),
           )),
           const SizedBox(width: 10),
@@ -268,10 +276,13 @@ class _DayList extends ConsumerWidget {
               children: [
                 const Icon(PhosphorIconsRegular.calendarBlank, size: 26, color: AppTheme.textMuted),
                 const SizedBox(height: 8),
-                const Text('Nothing booked for this day', style: TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
-                const SizedBox(height: 4),
-                const Text('Tap Book to add one. You can send it to the client on WhatsApp.',
-                    textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                Text(holiday == null ? 'Nothing booked for this day' : _closed(holiday),
+                    style: const TextStyle(fontSize: 14, color: AppTheme.slateMedium)),
+                if (holiday == null) ...[
+                  const SizedBox(height: 4),
+                  const Text('Tap Book to add one. You can send it to the client on WhatsApp.',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: AppTheme.slateLight)),
+                ],
               ],
             ),
           )
@@ -576,7 +587,7 @@ class AppointmentRow extends ConsumerWidget {
           children: [
             if (!inCard)
               SizedBox(
-                width: 72,
+                width: 80, // "Wed 30 Dec" and a gap
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -785,8 +796,9 @@ void showAppointmentSheet(BuildContext context, Appointment a, {required void Fu
 // ─── Book / edit ──────────────────────────────────────────────────────────
 
 /// Opens the booking form: new (on [day]) or [editing] an existing booking.
-Future<void> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) =>
-    showAppDialog<void>(
+/// Returns when it is booked for, or null if it was closed.
+Future<DateTime?> openAppointmentForm(BuildContext context, {DateTime? day, Appointment? editing}) =>
+    showAppDialog<DateTime>(
       context: context,
       builder: (_) => AppDialog(
         title: editing == null ? 'Book appointment' : 'Edit appointment',
@@ -877,11 +889,11 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
       createLabel: 'Add a new client',
       searchHint: 'Name or mobile number',
       matches: customerMatchesQuery,
-      onCreate: (ctx) => openAppSubPage<Customer>(
+      onCreate: (ctx, typed) => openAppSubPage<Customer>(
         ctx,
         title: 'Add client',
         subtitle: 'Save their details to start tracking visits',
-        child: AddCustomerPage(branches: s.branches),
+        child: AddCustomerPage(branches: s.branches, typed: typed),
       ),
     );
     if (c != null) setState(() => _customerId = c.id);
@@ -972,7 +984,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
     try {
       await saveAppointment(ref.read, a);
       if (!mounted) return;
-      Navigator.pop(context);
+      Navigator.pop(context, a.startAt);
       final client = _client(s, a.customerId);
       messenger.showSnackBar(SnackBar(
         content: Text(widget.editing != null
@@ -1052,6 +1064,7 @@ class _AppointmentFormState extends ConsumerState<_AppointmentForm> {
                   text: '${_weekdayNames[_date.weekday - 1]}, ${_date.day} ${_monthNames[_date.month - 1]} ${_date.year}',
                   onTap: _pickDate,
                 ),
+                if (holidayOn(s.settings, _date) case final h?) _warn(_closed(h)),
                 _label('Time'),
                 Wrap(
                   spacing: 8,

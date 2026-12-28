@@ -86,7 +86,12 @@ class OffersCard extends ConsumerWidget {
             : offer.startsAfter(now)
                 ? 'Not started'
                 : 'On';
-    final terms = offerTerms(offer);
+    final terms = [
+      // Offers for one branch read like salon-wide ones otherwise.
+      if (offer.branchIds.isNotEmpty)
+        'Only at ${[for (final b in state.branches) if (offer.branchIds.contains(b.id)) b.name].join(', ')}',
+      if (offerTerms(offer) case final t when t.isNotEmpty) t,
+    ].join(' · ');
     return InkWell(
       onTap: owner ? () => showOfferDialog(context, state, existing: offer) : null,
       child: Padding(

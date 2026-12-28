@@ -13,7 +13,7 @@ import 'package:mobile/widgets/searchable_picker.dart';
 Future<void> _pumpPicker(
   WidgetTester tester, {
   required List<String> items,
-  Future<String?> Function(BuildContext)? onCreate,
+  Future<String?> Function(BuildContext, String)? onCreate,
   required void Function(String?) onResult,
 }) async {
   await tester.pumpWidget(
@@ -58,7 +58,7 @@ void main() {
     await _pumpPicker(
       tester,
       items: ['Priya'],
-      onCreate: (_) async => 'New Client',
+      onCreate: (_, __) async => 'New Client',
       onResult: (_) {},
     );
 
@@ -71,7 +71,7 @@ void main() {
     await _pumpPicker(
       tester,
       items: ['Priya'],
-      onCreate: (_) async => 'New Client',
+      onCreate: (_, __) async => 'New Client',
       onResult: (r) => result = r,
     );
 
@@ -84,13 +84,23 @@ void main() {
     expect(find.text('Select Customer'), findsNothing);
   });
 
+  testWidgets('what was typed goes to the create page', (tester) async {
+    String? typed;
+    await _pumpPicker(tester, items: const [], onCreate: (_, t) async => typed = t, onResult: (_) {});
+    await tester.enterText(find.byType(TextField), 'riya shah ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add new customer'));
+    await tester.pumpAndSettle();
+    expect(typed, 'riya shah');
+  });
+
   testWidgets('backing out of create leaves the picker open', (tester) async {
     String? result;
     var resolved = false;
     await _pumpPicker(
       tester,
       items: ['Priya'],
-      onCreate: (_) async => null, // user cancelled the add page
+      onCreate: (_, __) async => null, // user cancelled the add page
       onResult: (r) {
         resolved = true;
         result = r;
@@ -115,7 +125,7 @@ void main() {
     await _pumpPicker(
       tester,
       items: const [],
-      onCreate: (_) async => 'First Client',
+      onCreate: (_, __) async => 'First Client',
       onResult: (_) {},
     );
 
@@ -128,7 +138,7 @@ void main() {
     await _pumpPicker(
       tester,
       items: ['Priya', 'Verification Test'],
-      onCreate: (_) async => 'New Client',
+      onCreate: (_, __) async => 'New Client',
       onResult: (r) => result = r,
     );
 

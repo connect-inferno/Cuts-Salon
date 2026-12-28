@@ -942,11 +942,14 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
     final showMore = _showMoreTapped ?? wide;
     final takings = DsCard(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          // The pill drops under the figure when both don't fit on a line.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
+              Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Takings', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppTheme.slateLight)),
@@ -964,7 +967,6 @@ class _MoneySectionState extends ConsumerState<_MoneySection> {
                     ),
                   ],
                 ),
-              ),
               if (takingsKpi != null) _TrendPill(trend: takingsKpi.trend, text: takingsKpi.change),
             ],
           ),
@@ -1757,6 +1759,14 @@ class _ClientsSection extends StatelessWidget {
                     ),
                   ],
                 ),
+                // The bar leaves these out, so say where the rest of the bills are.
+                if (s.cur.walkIns > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${s.cur.walkIns} more without a client',
+                    style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                  ),
+                ],
               ],
             ],
           ),

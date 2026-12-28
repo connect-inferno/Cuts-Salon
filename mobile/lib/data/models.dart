@@ -583,9 +583,12 @@ class Bill {
   /// walk-in's name.
   String get doneBy => {for (final i in items) if (i.employeeName?.isNotEmpty ?? false) i.employeeName!}.join(' & ');
 
-  /// "Haircut, Beard trim".
-  String get whatDone =>
-      lines.map((i) => i.serviceName ?? i.productName ?? '').where((n) => n.isNotEmpty).join(', ');
+  /// "Haircut ×2, Beard trim".
+  String get whatDone => [
+        for (final i in lines)
+          if ((i.serviceName ?? i.productName ?? '').isNotEmpty)
+            '${i.serviceName ?? i.productName}${i.quantity > 1 ? ' ×${i.quantity}' : ''}',
+      ].join(', ');
 
   /// This bill with [later] as everything collected after the counter. Giving
   /// the same payments twice changes nothing.

@@ -15,4 +15,9 @@ void main() {
     expect(typed(''), '');
     expect(typed('9 am'), '9 am');
   });
+
+  test("a person's name is saved with a capital on every word", () {
+    expect(titleName('  neha  kale '), 'Neha Kale');
+    expect(titleName(''), '');
+  });
 }

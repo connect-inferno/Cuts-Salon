@@ -156,12 +156,14 @@ class MenuRail extends StatelessWidget {
 /// prices, or any amount typed. Null means they backed out.
 Future<double?> askServicePrice(BuildContext context, SalonService svc) {
   final controller = TextEditingController();
+  var tried = false;
   return showAppDialog<double>(
     context: context,
-    builder: (ctx) {
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) {
       void done() {
         final value = double.tryParse(controller.text.trim()) ?? 0;
-        if (value > 0) Navigator.pop(ctx, value);
+        if (value > 0) return Navigator.pop(ctx, value);
+        setDialogState(() => tried = true);
       }
 
       return AppDialog(
@@ -190,12 +192,15 @@ Future<double?> askServicePrice(BuildContext context, SalonService svc) {
               autofocus: svc.priceOptions.isEmpty,
               keyboardType: TextInputType.number,
               onSubmitted: (_) => done(),
-              decoration: InputDecoration(labelText: svc.priceOptions.isEmpty ? 'Price (₹)' : 'Other price (₹)'),
+              decoration: appDialogFieldDecoration(
+                label: svc.priceOptions.isEmpty ? 'Price (₹)' : 'Other price (₹)',
+                error: tried ? 'Type a price' : null,
+              ),
             ),
           ],
         ),
       );
-    },
+    }),
   );
 }
 
@@ -256,6 +261,11 @@ class _ServicePickerPageState extends ConsumerState<ServicePickerPage> {
     if (widget.audience != old.audience) _audience = widget.audience;
     if (widget.productsAsked != old.productsAsked) {
       _entry = _products;
+      _search.clear();
+    }
+    // The bill was saved or cleared: the next client starts on the whole menu.
+    if (widget.clientName == null && old.clientName != null) {
+      _entry = null;
       _search.clear();
     }
   }

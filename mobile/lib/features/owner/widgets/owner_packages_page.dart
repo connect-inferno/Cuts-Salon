@@ -15,11 +15,6 @@ import '../../../widgets/searchable_picker.dart';
 import '../../auth/auth_provider.dart';
 import 'owner_offers.dart';
 
-String _shortPkgDate(DateTime d) {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${d.day} ${months[d.month - 1]}';
-}
-
 String _planAmounts(PackagePlan p) => 'Pay ${formatInr(p.pay)}, get ${formatInr(p.worth)}';
 
 /// Its name, or the amounts when the owner gave it none.
@@ -230,7 +225,7 @@ class OwnerPackagesPage extends ConsumerWidget {
                 ),
               ),
               Text(
-                '${usable ? 'expires' : 'expired'} ${_shortPkgDate(p.expiresAt)}',
+                '${usable ? 'expires' : 'expired'} ${packageDate(p.expiresAt)}',
                 style: TextStyle(fontSize: 13, color: warnColor),
               ),
             ],
@@ -405,6 +400,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
   var plan = plans.first;
   var method = 'UPI';
   var selling = false;
+  var tried = false;
 
   showAppDialog(
     context: context,
@@ -434,7 +430,8 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
               borderRadius: BorderRadius.circular(12),
               child: InputDecorator(
                 isEmpty: client == null,
-                decoration: appDialogFieldDecoration(label: 'Client *',),
+                decoration: appDialogFieldDecoration(
+                    label: 'Client *', error: tried && client == null ? 'Choose a client' : null),
                 child: Text(client?.name ?? '', style: const TextStyle(fontSize: 14, color: AppTheme.slateDark)),
               ),
             )),
@@ -473,7 +470,7 @@ void showSellPackageDialog(BuildContext context, WidgetRef ref, {Customer? custo
           onSubmit: () async {
             final buyer = client;
             if (buyer == null) {
-              _snack(context, 'Choose a client first.', error: true);
+              setDialogState(() => tried = true);
               return;
             }
             final branches = state.branches;

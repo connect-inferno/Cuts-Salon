@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import '../../../data/insights.dart';
 import '../../../data/appointment.dart';
@@ -7,6 +8,7 @@ import '../../../data/notices.dart' show doneNoticesProvider;
 import 'needs_attention.dart' show bellCount;
 import '../../../data/text_case.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme.dart';
@@ -20,6 +22,7 @@ import '../../../data/expenses_provider.dart';
 import '../../../data/models.dart';
 import '../../../data/fuzzy_search.dart';
 import '../../../data/client_search.dart';
+import '../../../widgets/desktop_menu.dart';
 import '../../../widgets/ds.dart';
 import '../../../widgets/async_state_views.dart';
 import '../../../widgets/searchable_picker.dart';
@@ -374,8 +377,11 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             _selectedServiceIds.removeWhere(gone.contains);
             _servicePrices.removeWhere((id, _) => gone.contains(id));
             _customRates.removeWhere((id, _) => gone.contains(id));
-            _lineStaff.removeWhere((id, _) => gone.contains(id));
             _selectedProductQuantities.removeWhere((id, _) => gone.contains(id));
+            // Other people work there, so who did it is asked again.
+            _selectedEmployeeId = null;
+            _lineStaff.clear();
+            _sharedWith.clear();
           });
         }
       },
@@ -590,22 +596,29 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             : _firstOrNull(
               state.customers.where((c) => c.id == _selectedCustomerId),
             );
-    // Staff removed from the team (active: false) can't be billed against.
-    // At the front desk, only the people of that branch. Receptionists
-    // don't do services, so they are never "Done by".
-    final deskBranch = ref.watch(authControllerProvider).isReceptionist ? _selectedBranchId : null;
+    // Staff removed from the team (active: false) can't be billed against, and
+    // receptionists don't do services. Only the people of the bill's branch -
+    // and, for the owner, whoever has no branch or is on the bill already (one
+    // being corrected, a booking). A branch with no stylist of its own shares
+    // the others', so it offers everyone.
+    final desk = ref.watch(authControllerProvider).isReceptionist;
+    final ownTeam = state.employees.any((e) => e.active && !e.isReceptionist && e.role != 'OWNER' && e.branchId == _selectedBranchId);
+    final onBill = {_selectedEmployeeId, ..._lineStaff.values, for (final s in _sharedWith.values) ...s};
     final billableStaff = _billableStaff = state.employees
-        .where((e) => e.active && !e.isReceptionist && e.worksAt(deskBranch))
+        .where((e) => e.active && !e.isReceptionist)
+        .where((e) =>
+            e.worksAt(desk || ownTeam ? _selectedBranchId : null) ||
+            (!desk && (e.branchId.isEmpty || onBill.contains(e.id))))
         .toList();
     // At the desk the owner comes last, so a new bill isn't theirs by default.
-    if (deskBranch != null) {
+    if (desk) {
       billableStaff.sort((a, b) => (a.role == 'OWNER' ? 1 : 0) - (b.role == 'OWNER' ? 1 : 0));
     }
     final selectedEmployee =
         _selectedEmployeeId == null
-            // On Basic, who did it is the whole point of the bill, so it is
-            // asked, not guessed, when there is more than one to choose from.
-            ? (state.plan.isFull || billableStaff.length == 1 ? billableStaff.firstOrNull : null)
+            // Asked, not guessed, when there is more than one to choose from:
+            // a guess gives the commission to the wrong person.
+            ? (billableStaff.length == 1 ? billableStaff.first : null)
             : _firstOrNull(
               billableStaff.where((e) => e.id == _selectedEmployeeId),
             );
@@ -797,7 +810,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             // while someone types in it would close the keyboard.
             final view = View.of(context);
             final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
-            final pinDiscount = roomy && constraints.maxHeight + keyboard >= 560;
+            // The offers card and the split boxes need room too, or a small
+            // laptop shows one line of the bill.
+            final pinDiscount = roomy && constraints.maxHeight + keyboard >= (_offers.isEmpty ? 560 : 720) + (_paymentMethod == 'PENDING' ? 140 : 0);
             return Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -1077,10 +1092,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               ],
             );
           },
-          onCreate: (ctx) => openAppSubPage<Customer>(
+          onCreate: (ctx, typed) => openAppSubPage<Customer>(
             ctx,
             title: 'Add client',
-            child: AddCustomerPage(branches: state.branches),
+            child: AddCustomerPage(branches: state.branches, typed: typed),
           ),
         );
         if (customer != null) {
@@ -1186,17 +1201,21 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: missing ? AppTheme.primaryBlue : AppTheme.slateDark,
-                        height: 1.2,
+                    if (missing)
+                      // Our own words, so shrunk on a small phone, never cut. One line,
+                      // or the row measures it as wrapped and grows.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(value, maxLines: 1,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.primaryBlue, height: 1.2)),
+                      )
+                    else
+                      Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark, height: 1.2),
                       ),
-                    ),
                     const SizedBox(height: 2),
                     Text(detail,
                         maxLines: 1,
@@ -1858,6 +1877,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                       ? 'No discount applied'
                       : _offer != null
                           ? '${_offer!.name} (${formatInr(discountAmount)} off)'
+                          : (double.tryParse(_discountPercentController.text.trim()) ?? 0) > 25
+                          ? '25% is the most (${formatInr(discountAmount)} off)'
                           : percent > 0
                           ? '$percent% (${formatInr(discountAmount)} off)'
                           : '${formatInr(discountAmount)} off',
@@ -1951,7 +1972,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   List<({Offer offer, double off, String? hint})> _offersFor(AppData state, Customer? client) {
     final lines = <OfferLine>[
       for (final s in _menu(state))
-        if (_selectedServiceIds.contains(s.id))
+        // One line each time it's done, so "free service" stays one free.
+        for (var n = _selectedServiceIds.contains(s.id) ? _serviceQty[s.id] ?? 1 : 0; n > 0; n--)
           (
             id: s.id,
             categoryId: s.categoryId,
@@ -2257,6 +2279,8 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
               '(${formatInr(second)}) did not save - record it in ${_duesPlace(state)}.';
         }
       }
+      // Only now: the second part of a split would wait behind it.
+      if (widget.editing != null) unawaited(notifier.refreshBehind());
       // The booking is done once its client's bill exists - not before, so
       // a bill abandoned half-way leaves the booking as it was.
       var bookingNote = '';
@@ -2276,27 +2300,29 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
 
       if (!context.mounted) return;
       final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
+      // Done with the form before the next page shows, not after: the side menu
+      // can swap that page for another, and then it never reports back.
+      final nav = Navigator.of(context);
+      final under = nav.context; // still there when this form isn't
+      final label = menuLabelOf(context);
+      final data = ProviderScope.containerOf(context);
+      if (widget.editing != null) {
+        if (nav.canPop()) nav.pop();
+      } else {
+        setState(() {
+          _clearForm();
+          _submitting = false;
+        });
+      }
       // A full page, as the design has it: what was made, and what next.
       final next = await pushAppRoute<String>(
-        context,
+        under,
         _BillDonePage(bill: saved, state: state, clientName: client?.name ?? bill.customerName ?? '', note: doneMessage),
+        menuLabel: label,
       );
-      if (!mounted) return;
-      if (widget.editing != null) {
-        if (next == 'view' && context.mounted) {
-          await showBillDetailSheet(context, bill: saved, state: ref.read(appDataProvider).valueOrNull ?? state);
-        }
-        if (context.mounted) Navigator.of(context).pop();
-        return;
-      }
-      setState(() {
-        _clearForm();
-        // Who did it and how it was paid are asked on every Basic bill.
-        if (!state.plan.isFull) _selectedEmployeeId = _paymentMethod = null;
-      });
       // "View bill": the bill's own sheet, with send, dues and the rest.
-      if (next == 'view' && context.mounted) {
-        await showBillDetailSheet(context, bill: saved, state: ref.read(appDataProvider).valueOrNull ?? state);
+      if (next == 'view' && under.mounted) {
+        await showBillDetailSheet(under, bill: saved, state: data.read(appDataProvider).valueOrNull ?? state);
       }
     } catch (e) {
       if (context.mounted) {
@@ -2343,6 +2369,10 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     _discountPercent = 0.0;
     _discountRupeesController.clear();
     _discountPercentController.clear();
+    _discountInPercent = false;
+    // Left on "Split or later", the next client's paid bill was saved as due.
+    _paymentMethod = null;
+    _selectedEmployeeId = null;
     _selectedCustomerId = null;
     _discountOpen = _clientOpen = false;
     _serviceAudience = null; // the last client's side of the menu
@@ -2368,10 +2398,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       ),
     );
     if (sure != true || !mounted) return;
-    setState(() {
-      _clearForm();
-      _paymentMethod = null;
-    });
+    setState(_clearForm);
   }
 
   double _typed(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0;
@@ -2471,9 +2498,17 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           Row(
             children: [
               Icon(
-                due > 0.009 ? PhosphorIconsRegular.clockCountdown : PhosphorIconsRegular.checkCircle,
+                overTyped
+                    ? PhosphorIconsRegular.warningCircle
+                    : due > 0.009
+                        ? PhosphorIconsRegular.clockCountdown
+                        : PhosphorIconsRegular.checkCircle,
                 size: 16,
-                color: due > 0.009 ? AppTheme.accentAmber : AppTheme.accentGreen,
+                color: overTyped
+                    ? AppTheme.accentRed
+                    : due > 0.009
+                        ? AppTheme.accentAmber
+                        : AppTheme.accentGreen,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -3437,8 +3472,11 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
   void _showUpdateStockDialog(BuildContext context, WidgetRef ref, InventoryItem prod, {Branch? branch}) {
     final shelf = branch ?? ref.read(appDataProvider).valueOrNull?.branches.firstOrNull;
     if (shelf == null) return;
-    int count = prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0);
+    final before = prod.branchStock[shelf.id] ?? (prod.branchStock.isEmpty ? prod.stockCount : 0);
+    var count = before;
     bool saving = false;
+    final typed = TextEditingController(text: '$count');
+    void step(int by) => typed.text = '${count += by}';
 
     showAppDialog(
       context: context,
@@ -3475,13 +3513,14 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
           ),
           child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 12,
                   children: [
                     Material(
                       color: AppTheme.bgMuted,
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: saving || count <= 0 ? null : () => setSheet(() => count--),
+                        onTap: saving || count <= 0 ? null : () => setSheet(() => step(-1)),
                         child: SizedBox(
                           width: 44,
                           height: 44,
@@ -3494,10 +3533,19 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       ),
                     ),
                     SizedBox(
-                      width: 72,
-                      child: Text(
-                        '$count',
+                      width: 104,
+                      child: TextField(
+                        key: const Key('stockCount'),
+                        controller: typed,
+                        enabled: !saving,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+                        // Typed over, not added to: 50 must not become 350.
+                        onTap: () => typed.selection = TextSelection(baseOffset: 0, extentOffset: typed.text.length),
+                        // Emptied, it stays as it was: never saved as none left.
+                        onChanged: (v) => setSheet(() => count = int.tryParse(v) ?? before),
                         textAlign: TextAlign.center,
+                        decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
                         style: const TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.w700,
@@ -3511,7 +3559,7 @@ class _OwnerInventoryTabState extends State<OwnerInventoryTab> {
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: saving ? null : () => setSheet(() => count++),
+                        onTap: saving ? null : () => setSheet(() => step(1)),
                         child: const SizedBox(
                           width: 44,
                           height: 44,
@@ -4496,7 +4544,7 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                     ),
                     Text(
                       '${visible.length} entr${visible.length == 1 ? 'y' : 'ies'}'
-                      '${_filter == 'All' ? '' : ' in $_filter'}',
+                      '${_filter == 'All' ? '' : ' in ${expenseCategoryLabel(_filter)}'}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -4531,7 +4579,7 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
                         Text(
                           _filter == 'All'
                               ? 'No expenses logged yet.'
-                              : 'Nothing logged under $_filter.',
+                              : 'Nothing logged under ${expenseCategoryLabel(_filter)}.',
                           style: const TextStyle(
                             color: AppTheme.slateLight,
                             fontSize: 13,
@@ -4693,33 +4741,12 @@ class _OwnerExpensesTabState extends State<OwnerExpensesTab> {
     );
   }
 
-  Widget _filterChip(String label, int count) {
-    final isSelected = _filter == label;
-    return InkWell(
-      onTap: () => setState(() => _filter = label),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primaryLight : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color:
-                isSelected ? AppTheme.primaryBlue : AppTheme.borderSubtle,
-          ),
-        ),
-        child: Text(
-          '${expenseCategoryLabel(label)} ($count)',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color:
-                isSelected ? AppTheme.primaryBlue : AppTheme.slateLight,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _filterChip(String label, int count) => DsFilterChip(
+        label: expenseCategoryLabel(label),
+        count: count,
+        selected: _filter == label,
+        onTap: () => setState(() => _filter = label),
+      );
 
   Widget _expenseRow(BuildContext context, WidgetRef ref, Expense exp) {
     final style = _styleFor(exp.category);

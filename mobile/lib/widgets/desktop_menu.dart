@@ -88,6 +88,13 @@ class _MenuBesideState extends ConsumerState<MenuBeside> {
   // the same resting mouse, which must not count as pointing at it.
   static Offset? _pressedAt;
   bool _peek = false;
+  bool _wide = false; // as last drawn
+  bool _closing = false; // sliding shut: the words stay until it has
+
+  void _shut() => setState(() {
+        _peek = false;
+        _closing = _wide; // nothing to shut if the mouse left before it was drawn
+      });
 
   void _enter(PointerEnterEvent e) {
     if (_pressedAt != null && (e.position - _pressedAt!).distance < 4) return;
@@ -95,20 +102,23 @@ class _MenuBesideState extends ConsumerState<MenuBeside> {
   }
 
   void _picked() {
-    if (_peek) setState(() => _peek = false);
+    if (_peek) _shut();
   }
 
   @override
   Widget build(BuildContext context) {
     final folded = ref.watch(menuFoldedProvider);
     final notch = MediaQuery.paddingOf(context).left;
+    final still = MediaQuery.disableAnimationsOf(context);
+    _wide = !folded || _peek;
+    final open = _wide || (_closing && !still);
     double width(bool folded) => notch + (folded ? MenuBeside.foldedWidth : MenuBeside.openWidth);
     return Stack(
       children: [
         Positioned.fill(
           key: const ValueKey('page'),
           left: widget.menu == null ? 0 : width(folded),
-          child: widget.child,
+          child: RepaintBoundary(child: widget.child),
         ),
         if (widget.menu != null)
           Positioned(
@@ -118,23 +128,37 @@ class _MenuBesideState extends ConsumerState<MenuBeside> {
             child: MouseRegion(
               onEnter: _enter,
               onExit: (_) {
-                if (_peek) setState(() => _peek = false);
+                if (_peek) _shut();
               },
               child: Listener(
                 onPointerDown: (e) => _pressedAt = e.position,
                 child: AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+                  duration: still ? Duration.zero : const Duration(milliseconds: 200),
                   curve: Curves.easeOut,
+                  onEnd: still || !_closing ? null : () => setState(() => _closing = false),
                   width: width(folded && !_peek),
                   decoration: BoxDecoration(boxShadow: folded && _peek ? AppTheme.cardShadow : null),
-                  child: MenuFold(
-                    folded: folded,
-                    toggle: () {
-                      _peek = false;
-                      ref.read(menuFoldedProvider.notifier).toggle();
-                    },
-                    picked: _picked,
-                    child: widget.menu!,
+                  // Laid out once at full width and uncovered as the strip
+                  // widens: building it again on every frame made it lag.
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      minWidth: open ? width(false) : null,
+                      maxWidth: open ? width(false) : null,
+                      child: RepaintBoundary(
+                        child: MenuFold(
+                          folded: folded,
+                          open: open,
+                          toggle: () {
+                            _peek = false;
+                            _closing = !folded;
+                            ref.read(menuFoldedProvider.notifier).toggle();
+                          },
+                          picked: _picked,
+                          child: widget.menu!,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -148,14 +172,17 @@ class _MenuBesideState extends ConsumerState<MenuBeside> {
 /// How the menu inside [MenuBeside] folds itself, and says something was picked.
 class MenuFold extends InheritedWidget {
   final bool folded;
+
+  /// Its words are showing: not folded, or open under the mouse.
+  final bool open;
   final VoidCallback toggle, picked;
 
-  const MenuFold({super.key, required this.folded, required this.toggle, required this.picked, required super.child});
+  const MenuFold({super.key, required this.folded, required this.open, required this.toggle, required this.picked, required super.child});
 
   static MenuFold? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<MenuFold>();
 
   @override
-  bool updateShouldNotify(MenuFold old) => folded != old.folded;
+  bool updateShouldNotify(MenuFold old) => folded != old.folded || open != old.open;
 }
 
 class _OpenPageMenu extends InheritedWidget {

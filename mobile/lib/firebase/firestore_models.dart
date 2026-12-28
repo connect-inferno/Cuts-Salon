@@ -673,6 +673,31 @@ class FSBill {
     this.discountReason,
   });
 
+  /// The same bill with a time on it, for when the server's can't be read back.
+  FSBill at(DateTime when) => FSBill(
+        id: id,
+        invoiceNumber: invoiceNumber,
+        customerId: customerId,
+        customerName: customerName,
+        branchId: branchId,
+        subTotal: subTotal,
+        discountAmount: discountAmount,
+        taxAmount: taxAmount,
+        finalAmount: finalAmount,
+        paymentMethod: paymentMethod,
+        amountPaid: amountPaid,
+        createdBy: createdBy,
+        createdAt: when,
+        items: items,
+        discountRequestId: discountRequestId,
+        packageAmount: packageAmount,
+        packageDraws: packageDraws,
+        replacesId: replacesId,
+        replacesInvoice: replacesInvoice,
+        editReason: editReason,
+        discountReason: discountReason,
+      );
+
   factory FSBill.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc, {List<FSBillItem> items = const []}) {
     final d = doc.data() ?? {};
     return FSBill(

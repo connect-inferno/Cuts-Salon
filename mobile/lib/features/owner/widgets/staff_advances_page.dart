@@ -225,6 +225,9 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
   final _note = TextEditingController();
   String _method = 'CASH';
   bool _saving = false;
+  bool _tried = false;
+
+  double get _rupees => double.tryParse(_amount.text.trim()) ?? 0;
 
   @override
   void dispose() {
@@ -234,7 +237,8 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
   }
 
   Future<void> _save(List<EmployeeProfile> givers) async {
-    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final amount = _rupees;
+    if (amount <= 0) return setState(() => _tried = true);
     final giver = givers.where((g) => g.id == _giverId).firstOrNull;
     setState(() => _saving = true);
     try {
@@ -328,7 +332,11 @@ class _AdvanceFormState extends ConsumerState<_AdvanceForm> {
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-            decoration: const InputDecoration(labelText: 'Amount (₹)'),
+            onChanged: (_) => setState(() {}),
+            decoration: appDialogFieldDecoration(
+              label: 'Amount (₹)',
+              error: _tried && _rupees <= 0 ? 'Enter an amount above 0' : null,
+            ),
           ),
           const SizedBox(height: 12),
           Row(children: [

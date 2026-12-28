@@ -50,6 +50,7 @@ final _priya = Customer(
 /// Records what Edit client saves instead of writing to Firestore.
 class _EditStub extends AppDataNotifier {
   final List<Map<String, Object?>> saved = [];
+  String? refuse;
 
   @override
   Future<AppData> build() async => AppData(
@@ -78,6 +79,7 @@ class _EditStub extends AppDataNotifier {
     required bool whatsappOptIn,
     String? notes,
   }) async {
+    if (refuse != null) throw PhoneProblem(refuse!);
     saved.add({
       'id': id,
       'name': name,
@@ -139,6 +141,25 @@ void main() {
       expect(s['birthday'], '03-14');
       expect(s['whatsappOptIn'], isTrue);
       expect(s['notes'], 'Likes cool brown');
+    });
+
+    testWidgets('a number someone else has is said under the box, not over Save', (tester) async {
+      final stub = await _pumpEdit(tester, _priya)
+        ..refuse = 'Sagar already has this phone number';
+      final save = find.widgetWithText(ElevatedButton, 'Save changes');
+      await tester.enterText(find.byType(TextField).at(1), '9800000001');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Sagar already has this phone number'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
+      stub.refuse = null;
+      await tester.enterText(find.byType(TextField).at(1), '9800000002');
+      await tester.pumpAndSettle();
+      expect(find.text('Sagar already has this phone number'), findsNothing);
+      await tester.tap(save); // straight away
+      await tester.pumpAndSettle();
+      expect(stub.saved.single['phone'], '9800000002');
     });
 
     testWidgets('a client saved with one name can still be saved', (tester) async {

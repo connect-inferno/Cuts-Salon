@@ -27,12 +27,21 @@ import 'service_menu.dart';
 import 'phone.dart';
 import 'whatsapp_tasks.dart';
 import 'salon_plan.dart';
+import 'text_case.dart';
 
 export 'app_data.dart';
 
 double _round2(num n) => (n * 100).round() / 100;
 
 const _kPhoneHint = 'Enter a 10-digit mobile number, like 98765 43210';
+
+/// Something wrong with the phone typed, so a form can say it under that box.
+class PhoneProblem implements Exception {
+  final String message;
+  const PhoneProblem(this.message);
+  @override
+  String toString() => message;
+}
 
 class AppDataNotifier extends AsyncNotifier<AppData> {
   /// Live subscriptions, torn down whenever build() reruns.
@@ -322,11 +331,45 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   Future<void> refresh() async {
     final auth = ref.read(authControllerProvider);
     if (!auth.isAuthenticated) return;
+    _reloads++; // this one is newer than any still running behind
     state = const AsyncLoading<AppData>().copyWithPrevious(state);
     state = await AsyncValue.guard(() => _loadAll(auth));
     final reloaded = state.value;
     if (reloaded != null) {
       _olderAttendanceExhausted = false;
+    }
+  }
+
+  /// [refresh] after something already saved, without making anyone wait: an
+  /// edited bill was safe in 2 seconds while the screen spun for 15 more.
+  int _reloads = 0;
+  Future<void> refreshBehind() async {
+    try {
+      final fs = _fs;
+      final auth = ref.read(authControllerProvider);
+      final before = {for (final b in state.value?.bills ?? const <Bill>[]) b.id};
+      final mine = ++_reloads;
+      var loaded = await _loadAll(auth);
+      final live = state.value;
+      if (live != null && missedMeanwhile(live.bills, loaded, before)) loaded = await _loadAll(auth);
+      // A newer reload is on its way, or they signed out or into another salon.
+      if (mine != _reloads || fs != _fs || ref.read(authControllerProvider).userId != auth.userId) return;
+      state = AsyncData(loaded);
+      _olderAttendanceExhausted = false;
+    } catch (e) {
+      // The bills themselves are right: the live listeners bring them.
+      debugPrint('[Stylux] could not reload yet: $e');
+    }
+  }
+
+  /// A bill just saved, with the server's own time on it. It is saved either
+  /// way, so a dropped connection here must not look like a failure (it would
+  /// be billed twice): then the bill as sent, at [at], will do.
+  Future<FSBill> _readBack(FSBill sent, DateTime at) async {
+    try {
+      return await _fs.getBill(sent.id).timeout(const Duration(seconds: 5)) ?? sent.at(at);
+    } catch (_) {
+      return sent.at(at);
     }
   }
 
@@ -421,6 +464,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
   }) async {
     _requireBiller();
     _requireMyBranch(branchId);
+    name = titleName(name);
     if (role != 'EMPLOYEE' && role != 'RECEPTIONIST') throw Exception('Unknown job: $role');
     final auth = ref.read(authControllerProvider);
     // Checked here too: the login is created before the rules see the profile.
@@ -480,6 +524,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
 
   Future<void> updateEmployee(String id, Map<String, dynamic> changes) async {
     _requireOwner();
+    if (changes['name'] case final String name) changes = {...changes, 'name': titleName(name)};
     // The salon has one owner; deactivating or demoting yourself would lock
     // everyone out with no way back in the app. firestore.rules refuses it
     // as well.
@@ -589,10 +634,11 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     _requireBiller();
     _checkBirthday(birthday);
     final mobile = indianMobile(phone);
-    if (mobile == null) throw Exception(_kPhoneHint);
+    if (mobile == null) throw PhoneProblem(_kPhoneHint);
     phone = mobile;
     if (await _fs.isCustomerPhoneTaken(phone)) {
-      throw Exception('A customer with this phone number already exists');
+      final whose = state.value?.customers.where((c) => indianMobile(c.phone) == mobile).firstOrNull;
+      throw PhoneProblem('${whose?.name ?? 'Another client'} already has this phone number');
     }
     // Who added this client, resolved from the already-loaded snapshot -
     // no extra read. Falls back to the signed-in display name when the
@@ -646,12 +692,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // check with an odd number can still have their other details edited.
     if (trimmedPhone != existing.phone) {
       final mobile = indianMobile(trimmedPhone);
-      if (mobile == null) throw Exception(_kPhoneHint);
+      if (mobile == null) throw PhoneProblem(_kPhoneHint);
       trimmedPhone = mobile;
     }
     _checkBirthday(birthday);
     if (trimmedPhone != existing.phone && await _fs.isCustomerPhoneTaken(trimmedPhone)) {
-      throw Exception('Another client already has this phone number');
+      throw PhoneProblem('Another client already has this phone number');
     }
     final cleanEmail = (email ?? '').trim().isEmpty ? null : email!.trim();
     final consent = _consentStamp(was: existing.whatsappOptIn, now: whatsappOptIn);
@@ -811,7 +857,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
     final match = current.customers.where((c) => c.id == id);
-    if (match.isEmpty) throw Exception('Customer not found');
+    if (match.isEmpty) throw Exception('Client not found');
 
     await _fs.updateCustomer(id, {'archived': true});
     // Re-read after the await - see the note in addService. The record being
@@ -832,7 +878,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
     final match = current.archivedCustomers.where((c) => c.id == id);
-    if (match.isEmpty) throw Exception('Customer not found');
+    if (match.isEmpty) throw Exception('Client not found');
 
     await _fs.updateCustomer(id, {'archived': false});
     // Re-read after the await - see the note in archiveCustomer.
@@ -1545,9 +1591,12 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     }
     if (replaces != null) {
       // Two bills' worth of figures moved, maybe on a past day: reload
-      // rather than patch.
-      final saved = billFromFS(await _fs.getBill(createdFS.bill.id) ?? createdFS.bill, items: createdFS.items);
-      await refresh();
+      // rather than patch (refreshBehind, once New Bill has saved the
+      // second part of a split).
+      // Dated like the old bill, so there is no server time to read back.
+      final saved = billFromFS(createdFS.bill.at(replaces.createdAt!), items: createdFS.items);
+      final latest = state.value ?? current;
+      state = AsyncData(latest.copyWith(bills: [saved, ...latest.bills.where((b) => b.id != replaces.id && b.id != saved.id)]));
       return saved;
     }
     // A bill touches customer stats, stock, commissions and sales targets
@@ -1561,8 +1610,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // The one exception is the bill's own createdAt: that's
     // FieldValue.serverTimestamp(), which only resolves once read back, so
     // this single doc get() stays.
-    final freshBillFS = await _fs.getBill(createdFS.bill.id);
-    final created = billFromFS(freshBillFS ?? createdFS.bill, items: createdFS.items);
+    final created = billFromFS(await _readBack(createdFS.bill, DateTime.now()), items: createdFS.items);
 
     final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
     final billCountsThisMonth = created.createdAt == null || !created.createdAt!.isBefore(startOfMonth);
@@ -1716,7 +1764,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       byId: uid,
       byName: state.value?.employeeNameForUserId(uid) ?? '',
     );
-    await refresh();
+    unawaited(refreshBehind());
   }
 
   /// Settles all or part of what's still owed on a bill. The bill is
@@ -2099,3 +2147,16 @@ SalonPlan watchPlan(WidgetRef ref) =>
     ref.watch(appDataProvider.select((d) => d.valueOrNull?.plan)) ??
     ref.watch(_lastPlanProvider).valueOrNull ??
     SalonPlan.full;
+
+/// Whether [live] holds a bill (one not in [before]) or a payment that
+/// [loaded] was read too early to have, so putting it in place would lose it.
+bool missedMeanwhile(List<Bill> live, AppData loaded, Set<String> before) {
+  final cancelled = {for (final b in loaded.cancelledBills) b.id};
+  final got = {for (final b in loaded.bills) b.id: b};
+  return live.any((b) {
+    if (cancelled.contains(b.id)) return false;
+    final there = got[b.id];
+    if (there == null) return !before.contains(b.id);
+    return there.amountDue - b.amountDue > 0.009;
+  });
+}

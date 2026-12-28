@@ -1322,7 +1322,6 @@ class SalonFirestore {
 
     // Queries can't run inside a transaction, so these go first.
     final items = (await billRef.collection('items').get()).docs.map(FSBillItem.fromFirestore).toList();
-    final payments = (await billRef.collection('payments').get()).docs.map(FSPayment.fromFirestore).toList();
     final commissionDocs = (await db.collection('commissionRecords').where('billId', isEqualTo: billId).get()).docs;
     final otherVisits = customerId.isEmpty
         ? const <DateTime>[]
@@ -1368,6 +1367,9 @@ class SalonFirestore {
       }
       final settled = b['settled'] != false;
       final customer = await tx.get(customerRef);
+      // After the client: a due collected this very moment changes the client,
+      // so this runs again and counts it (see recordPayment).
+      final payments = (await billRef.collection('payments').get()).docs.map(FSPayment.fromFirestore).toList();
       final daySnap = await tx.get(dayRef);
       final monthSnap = await tx.get(monthRef);
       final packageSnaps = [for (final id in draws.keys) await tx.get(db.collection('clientPackages').doc(id))];
@@ -1932,11 +1934,18 @@ class SalonFirestore {
     final billRef = db.collection('bills').doc(billId);
     final paymentRef = billRef.collection('payments').doc();
 
-    await db.runTransaction((tx) async {
+    // Refusals are handed back and thrown outside: on the web an error from
+    // inside a transaction loses its text.
+    final refused = await db.runTransaction<String?>((tx) async {
       final billDoc = await tx.get(billRef);
-      if (!billDoc.exists) throw Exception('Bill not found');
+      if (!billDoc.exists) return 'Bill not found';
       final bill = FSBill.fromFirestore(billDoc);
-      if (bill.cancelled) throw Exception('This bill was cancelled');
+      if (bill.cancelled) return 'This bill was cancelled';
+      // Read before the payments below, and changed at the end: two devices
+      // collecting at once then can't both finish. The second one runs again
+      // and finds it paid. Without this the same due could be taken twice.
+      final customerRef = bill.customerId.isEmpty ? null : db.collection('customers').doc(bill.customerId);
+      if (customerRef != null) await tx.get(customerRef);
 
       // Sum what's already been settled so an over-payment is rejected here
       // rather than quietly pushing the customer's balance negative.
@@ -1946,9 +1955,9 @@ class SalonFirestore {
             settled.docs.fold(0.0, (acc, d) => acc + ((d.data()['amount'] as num?)?.toDouble() ?? 0)),
       );
       final due = _round2(bill.finalAmount - alreadyPaid);
-      if (due <= 0) throw Exception('This bill is already fully paid');
+      if (due <= 0) return 'This bill is already fully paid';
       if (amount - due > 0.009) {
-        throw Exception('Only ₹${due.toStringAsFixed(0)} is due on this bill');
+        return 'Only ₹${due.toStringAsFixed(0)} is due on this bill';
       }
 
       final applied = _round2(amount);
@@ -1963,7 +1972,7 @@ class SalonFirestore {
           note: note,
         ).toFirestore(isCreate: true),
       );
-      if (bill.customerId.isNotEmpty) tx.update(db.collection('customers').doc(bill.customerId), customerTouch({
+      if (customerRef != null) tx.update(customerRef, customerTouch({
         'outstandingBalance': FieldValue.increment(-applied),
       }));
 
@@ -1992,7 +2001,9 @@ class SalonFirestore {
           SetOptions(merge: true),
         );
       }
+      return null;
     });
+    if (refused != null) throw Exception(refused);
 
     return FSPayment.fromFirestore(await paymentRef.get());
   }

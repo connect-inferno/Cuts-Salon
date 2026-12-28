@@ -293,6 +293,11 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                       ),
                       const SizedBox(height: 2),
                       Text(parts, style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
+                      if ((widget.state.dashboard?.todayPackageSold ?? 0) > 0)
+                        Text(
+                          'Not counting ${_rupees(widget.state.dashboard!.todayPackageSold)} of packages sold',
+                          style: const TextStyle(fontSize: 12, color: AppTheme.slateLight),
+                        ),
                     ],
                   ),
                 ),
@@ -390,7 +395,8 @@ class _BillHistoryViewState extends State<BillHistoryView> {
         count = scoped.length;
         break;
       case 'Today':
-        count = scoped.where((b) => _isToday(b.createdAt)).length;
+        // Cancelled ones are still listed, struck through, but aren't bills.
+        count = scoped.where((b) => !b.isCancelled && _isToday(b.createdAt)).length;
         break;
       case 'Due':
         count = scoped.where((b) => !b.isCancelled && !b.isFullyPaid).length;
@@ -507,7 +513,9 @@ class _BillHistoryViewState extends State<BillHistoryView> {
     final pill = bill.isCancelled
         ? const DsPill('Cancelled')
         : paid
-        ? DsPill(paymentMethodLabel(bill.paymentMethod))
+        ? DsPill(bill.collectedByMethod.isEmpty
+            ? paymentMethodLabel(bill.paymentMethod)
+            : bill.collectedByMethod.keys.map(paymentMethodLabel).join(' + '))
         : DsPill('${_rupees(bill.amountDue)} due', color: AppTheme.accentAmber);
 
     return InkWell(
@@ -531,7 +539,7 @@ class _BillHistoryViewState extends State<BillHistoryView> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.slateDark)),
                   const SizedBox(height: 1),
-                  Text([bill.invoiceNumber, if (time.isNotEmpty) time, if (_branchOf(widget.state, bill) != null) _branchOf(widget.state, bill)!].join(' · '),
+                  Text([bill.invoiceNumber, if (time.isNotEmpty) time, if (widget.branchId == null && _branchOf(widget.state, bill) != null) _branchOf(widget.state, bill)!].join(' · '),
                       style: const TextStyle(fontSize: 12, color: AppTheme.slateLight)),
                   if (items.isNotEmpty) ...[
                     const SizedBox(height: 4),

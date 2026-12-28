@@ -15,8 +15,12 @@ import 'whatsapp_send.dart';
 class AddCustomerPage extends ConsumerStatefulWidget {
   final List<Branch> branches;
   final Customer? existing;
+  /// What was searched for before "New client": their name, or their number.
+  final String typed;
+  /// Opened from the Notes card: the cursor starts there.
+  final bool startInNotes;
 
-  const AddCustomerPage({super.key, required this.branches, this.existing});
+  const AddCustomerPage({super.key, required this.branches, this.existing, this.typed = '', this.startInNotes = false});
 
   bool get isEdit => existing != null;
 
@@ -49,6 +53,10 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
       };
       _birthday = e.birthday;
       _whatsappOptIn = e.whatsappOptIn;
+    } else if (RegExp(r'^[+\d][\d\s-]*$').hasMatch(widget.typed)) {
+      _phoneController.text = widget.typed.replaceFirst(RegExp(r'^\+91\s*'), ''); // the box shows +91
+    } else {
+      _nameController.text = titleName(widget.typed);
     }
   }
 
@@ -62,20 +70,14 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     super.dispose();
   }
 
-  static String _tidy(String raw) => raw
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty)
-      .map((w) => w[0].toUpperCase() + w.substring(1))
-      .join(' ');
-
   /// Save was tapped: from then on, what's missing is said under its box.
   bool _tried = false;
+  String? _phoneProblem;
   final _nameFocus = FocusNode();
   final _phoneFocus = FocusNode();
 
   Future<void> _submit() async {
-    final name = _tidy(_nameController.text);
+    final name = titleName(_nameController.text);
     final phone = _phoneController.text.trim();
     if (name.isEmpty || phone.isEmpty) {
       setState(() => _tried = true);
@@ -116,6 +118,13 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           backgroundColor: AppTheme.accentGreen,
         ),
       );
+    } on PhoneProblem catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _phoneProblem = e.message;
+      });
+      _phoneFocus.requestFocus();
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -188,6 +197,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                     const SizedBox(height: 12),
                     _field(
                       controller: _notesController,
+                      autofocus: widget.startInNotes,
                       label: 'Notes (optional)',
                       hint: 'Allergies, colour formula, preferences',
                       textCapitalization: TextCapitalization.sentences,
@@ -227,7 +237,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
   }
 
   Widget _phoneField() {
-    final missing = _tried && _phoneController.text.trim().isEmpty;
+    final problem = _tried && _phoneController.text.trim().isEmpty ? 'Enter their mobile number' : _phoneProblem;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -238,7 +248,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: missing ? AppTheme.accentRed : AppTheme.borderSubtle),
+            border: Border.all(color: problem != null ? AppTheme.accentRed : AppTheme.borderSubtle),
           ),
           clipBehavior: Clip.antiAlias,
           child: Row(
@@ -258,7 +268,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
                   controller: _phoneController,
                   focusNode: _phoneFocus,
                   keyboardType: TextInputType.phone,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(() => _phoneProblem = null),
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppTheme.slateDark),
                   decoration: const InputDecoration(
                     hintText: '98201 45678',
@@ -275,11 +285,11 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
             ],
           ),
         ),
-        if (missing)
-          const Padding(
-            padding: EdgeInsets.only(left: 14, top: 6),
-            child: Text('Enter their mobile number',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.accentRed)),
+        if (problem != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 14, top: 6),
+            child: Text(problem,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppTheme.accentRed)),
           ),
       ],
     );
@@ -389,6 +399,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
     int maxLines = 1,
     String? error,
     FocusNode? focus,
+    bool autofocus = false,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -403,6 +414,7 @@ class _AddCustomerPageState extends ConsumerState<AddCustomerPage> {
           inputFormatters: textCapitalization == TextCapitalization.none ? null : kCapitalFirst,
           controller: controller,
           focusNode: focus,
+          autofocus: autofocus,
           onChanged: (_) => _tried ? setState(() {}) : null,
           keyboardType: maxLines > 1 ? TextInputType.multiline : TextInputType.text,
           maxLines: maxLines,

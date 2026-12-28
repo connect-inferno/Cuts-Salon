@@ -162,8 +162,7 @@ class _InstallSteps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const why = 'It opens full screen like an app, stays signed in, and the camera for '
-        'clocking in works better.';
+    const why = 'It opens full screen like an app and stays signed in.';
     if (how == InstallHow.prompt) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

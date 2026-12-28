@@ -7,6 +7,7 @@ import '../data/client_search.dart';
 import '../data/fuzzy_search.dart';
 import '../data/models.dart';
 import '../data/payment_requests_provider.dart';
+import '../data/plain_error.dart';
 import '../data/text_case.dart';
 import '../data/whatsapp_messages.dart';
 import '../theme.dart';
@@ -28,7 +29,8 @@ const _kMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
 
 String _shortDate(DateTime? d) => d == null ? '-' : '${d.day} ${_kMonths[d.month - 1]}';
 
-int _daysOld(DateTime? d) => d == null ? 0 : DateTime.now().difference(d).inDays;
+/// By the calendar, so last evening's bill isn't still "today" this morning.
+int _daysOld(DateTime? d) => d == null ? 0 : DateUtils.dateOnly(DateTime.now()).difference(DateUtils.dateOnly(d)).inDays;
 
 /// One client's unpaid bills, rolled up.
 class _ClientDue {
@@ -202,12 +204,13 @@ class _DuesViewState extends ConsumerState<DuesView> {
     return DsCard(
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
       child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, // the full width, not a small card at the left
         children: [
           Icon(PhosphorIconsRegular.magnifyingGlass, size: 30, color: AppTheme.borderStrong),
           SizedBox(height: 10),
-          Text('No client matches that search', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
+          Text('No client matches that search', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.slateDark)),
           SizedBox(height: 4),
-          Text('Only clients with dues appear here.', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+          Text('Only clients with dues appear here.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
         ],
       ),
     );
@@ -252,7 +255,7 @@ class _DuesViewState extends ConsumerState<DuesView> {
                           TextSpan(children: [
                             TextSpan(text: '${due.customer.phone} · '),
                             TextSpan(
-                              text: '${due.oldestDays} day${due.oldestDays == 1 ? '' : 's'}',
+                              text: due.oldestDays == 0 ? 'today' : '${due.oldestDays} day${due.oldestDays == 1 ? '' : 's'}',
                               style: isStale ? const TextStyle(color: AppTheme.accentRed, fontWeight: FontWeight.w600) : null,
                             ),
                           ]),
@@ -484,7 +487,7 @@ class _CollectDueSheetState extends ConsumerState<_CollectDueSheet> {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _submitError = e.toString();
+          _submitError = plainError(e.toString());
         });
       }
     }
