@@ -29,7 +29,7 @@ export const TOUR = [
   {
     screen: 'attendance',
     title: 'Attendance without the register',
-    text: 'Staff clock in and out from their own phone, with the location saved when the phone allows it. You mark the roster in one tap.',
+    text: 'One list of your team. Mark who is in, late, absent or on leave.',
     points: ['Present, Late or Absent', 'Late fine per day, if you use one', 'Unmarked staff are never auto-marked absent'],
   },
   {
@@ -52,7 +52,7 @@ export const FEATURES = [
   { icon: 'Hash', title: 'Numbered invoices', text: 'INV-0001 onwards, in strict order for each salon. Bills are never edited after they are made.', tag: 'Billing' },
   { icon: 'Users', title: 'Client book', text: 'Search by name or phone. Visits, total spent, birthdays and WhatsApp consent on every client.', tag: 'Clients' },
   { icon: 'Wallet', title: 'Dues and pay later', text: 'Let a client pay later and see exactly who owes what. Clear a balance in one tap.', tag: 'Clients' },
-  { icon: 'MapPin', title: 'Attendance with location', text: 'Clock in and out from the staff app, with where the shift started saved when the phone allows it.', tag: 'Team' },
+  { icon: 'Users', title: 'Attendance and leave', text: 'Mark each day as present, late, absent or on leave. Unpaid leave comes off the salary by itself.', tag: 'Team' },
   { icon: 'BadgeIndianRupee', title: 'Payroll and commission', text: 'Base salary, service and product commission, salary slips and payout history per person.', tag: 'Team' },
   { icon: 'PackageSearch', title: 'Inventory', text: 'Products with SKU, cost and selling price. Low-stock alerts before a shelf runs empty.', tag: 'Stock' },
   { icon: 'Receipt', title: 'Expenses', text: 'Rent, supplies and everything else, logged against the day so profit is never a guess.', tag: 'Money' },
@@ -109,7 +109,7 @@ export const FAQ = [
   },
   {
     q: 'Does attendance need GPS?',
-    a: 'Location is saved with the clock-in when the phone or browser allows it. If location is off, attendance still works and the record simply says the location was unavailable.',
+    a: 'No. You mark who is in from your own phone or laptop, and Stylux never records anyone’s location.',
   },
   {
     q: 'Can I get my data out?',

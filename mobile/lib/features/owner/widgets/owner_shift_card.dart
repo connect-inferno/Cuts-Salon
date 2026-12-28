@@ -86,7 +86,7 @@ class OwnerShiftCard extends StatelessWidget {
       accent = AppTheme.slateLight;
       accentBg = AppTheme.bgMuted;
       heading = 'Not clocked in';
-      detail = 'Your own hours are recorded the same way your staff\'s are.';
+      detail = 'Optional: keeps your own start and finish times.';
     }
 
     return Container(

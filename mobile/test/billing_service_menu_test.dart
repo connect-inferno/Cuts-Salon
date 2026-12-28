@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/data/day_closing.dart';
 import 'package:mobile/data/app_data.dart';
 import 'package:mobile/data/app_data_provider.dart';
-import 'package:mobile/router.dart' show openedPage;
+import 'package:mobile/router.dart' show openedPage, pushAppRoute;
 import 'package:mobile/data/appointment.dart';
 import 'package:mobile/data/client_package.dart';
 import 'package:mobile/data/models.dart';
@@ -30,8 +30,10 @@ import 'package:mobile/features/appointments/appointments_page.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
 import 'package:mobile/features/auth/auth_state.dart';
 import 'package:mobile/features/employee/employee_dashboard.dart';
+import 'package:mobile/features/owner/widgets/staff_advances_page.dart' show StaffAdvancesCard;
 import 'package:mobile/features/owner/owner_dashboard.dart';
 import 'package:mobile/features/owner/widgets/owner_billing_inventory_expenses_tab.dart';
+import 'package:mobile/features/owner/widgets/owner_customers_employees_tab.dart';
 import 'package:mobile/widgets/branch_button.dart';
 
 SalonService _svc(String id, String name, String category, {String? audience, double price = 300}) => SalonService(
@@ -140,7 +142,24 @@ class _Stub extends AppDataNotifier {
     reason = discountReason;
     return saves ?? (throw Exception('stub: not saved'));
   }
+
+  final marked = <String, String>{};
+
+  @override
+  Future<void> markAttendance({required String employeeId, required String date, required String status, String? notes}) async {
+    marked[employeeId] = status;
+    state = AsyncData(state.value!.copyWith(attendance: [
+      ...state.value!.attendance,
+      AttendanceRecord(id: employeeId, employeeId: employeeId, date: DateTime.now(), status: status),
+    ]));
+  }
 }
+
+Bill _savedBill() => Bill(
+      id: 'n', invoiceNumber: 'INV-0009', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
+      taxAmount: 0, finalAmount: 300, paymentMethod: 'UPI', amountPaid: 300, status: 'COMPLETED',
+      createdAt: DateTime(2026, 12, 10, 15), items: const [],
+    );
 
 class _Owner extends AuthController {
   @override
@@ -152,7 +171,7 @@ class _Desk extends AuthController {
   AuthState build() => AuthState(userId: 'd', role: 'RECEPTIONIST', employeeProfileId: 'd', branchId: 'b1');
 }
 
-EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
+EmployeeProfile _stylist(String id, String name, {String branch = 'b1'}) => EmployeeProfile(
       id: id,
       userId: id,
       email: '$id@x.test',
@@ -163,7 +182,7 @@ EmployeeProfile _stylist(String id, String name) => EmployeeProfile(
       baseSalary: 0,
       serviceCommissionPct: 0,
       productCommissionPct: 0,
-      branchId: 'b1',
+      branchId: branch,
     );
 
 Future<void> _pump(WidgetTester tester, AppData data,
@@ -224,6 +243,14 @@ Future<void> _pumpOwner(WidgetTester tester, Size size,
 
 /// Enough frames for a page or pop-up to open. Not pumpAndSettle: Home's bell
 /// keeps blinking.
+Future<void> _pickStaff(WidgetTester tester, String name) async {
+  await tester.ensureVisible(find.text('Done by'));
+  await tester.tap(find.text('Done by'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 4; i++) {
     await tester.pump(const Duration(milliseconds: 400));
@@ -371,12 +398,7 @@ void main() {
   });
 
   testWidgets('a saved bill is gone, even on tapping straight to another tab', (tester) async {
-    final stub = _Stub(_data())
-      ..saves = Bill(
-        id: 'n', invoiceNumber: 'INV-0009', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
-        taxAmount: 0, finalAmount: 300, paymentMethod: 'UPI', amountPaid: 300, status: 'COMPLETED',
-        createdAt: DateTime(2026, 12, 10, 15), items: const [],
-      );
+    final stub = _Stub(_data())..saves = _savedBill();
     await _pumpOwner(tester, const Size(1366, 900), stub: stub);
     await _go(tester, 'Clients');
     await tester.tap(find.text('Priya').first);
@@ -393,6 +415,140 @@ void main() {
     expect(find.text('Choose a client'), findsWidgets);
     expect(find.byTooltip('Remove Mens Cut'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an advance with no amount says so under its box', (tester) async {
+    await _pumpOwner(tester, const Size(1366, 900), desk: true);
+    pushAppRoute(tester.element(find.byType(EmployeeDashboard)),
+        Scaffold(body: SingleChildScrollView(child: StaffAdvancesCard(employee: _stylist('e1', 'Ravi')))));
+    await _settle(tester);
+    await tester.tap(find.textContaining('Give advance'));
+    await _settle(tester);
+    await tester.tap(find.text('Save advance'));
+    await _settle(tester);
+    expect(find.text('Enter an amount above 0'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.enterText(find.byKey(const Key('advanceAmount')), '300');
+    await _settle(tester);
+    expect(find.text('Enter an amount above 0'), findsNothing);
+  });
+
+  testWidgets('leaving "Bill created" for a menu page leaves an empty New Bill', (tester) async {
+    final stub = _Stub(_data())..saves = _savedBill();
+    await _pumpOwner(tester, const Size(1366, 900), stub: stub);
+    await _go(tester, 'Clients');
+    await tester.tap(find.text('Priya').first);
+    await _settle(tester);
+    await tester.tap(find.textContaining('New bill for'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('tile_1')));
+    await _settle(tester);
+    await tester.tap(find.text('Create bill'));
+    await _settle(tester);
+    expect(find.text('Bill INV-0009 created'), findsOneWidget);
+    await _go(tester, 'Expenses'); // swaps the page: nothing ever closes it
+    expect(find.text('Bill INV-0009 created'), findsNothing);
+    await _go(tester, 'Billing');
+    expect(find.text('Choose a client'), findsWidgets);
+    expect(find.byTooltip('Remove Mens Cut'), findsNothing);
+    expect(find.text('Create bill'), findsOneWidget); // not a spinner
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a corrected bill closes its form, then says it was created', (tester) async {
+    final bill = Bill(
+      id: 'old', invoiceNumber: 'INV-0008', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
+      taxAmount: 0, finalAmount: 300, paymentMethod: 'CASH', amountPaid: 300, status: 'COMPLETED',
+      createdAt: DateTime(2026, 12, 10, 15),
+      items: [BillItem(id: 'l', type: 'SERVICE', serviceId: '1', serviceName: 'Mens Cut', quantity: 1, unitPrice: 300,
+          discountAmount: 0, employeeId: 'e1', calculatedCommission: 0)],
+    );
+    final stub = _Stub(_data())..saves = _savedBill();
+    await _pumpOwner(tester, const Size(1366, 900), stub: stub);
+    pushAppRoute(tester.element(find.byType(OwnerDashboard)), Scaffold(body: OwnerBillingTab(editing: bill, editReason: 'x')));
+    await _settle(tester);
+    await tester.tap(find.text('Save corrected bill'));
+    await _settle(tester);
+    expect(find.text('Bill INV-0009 created'), findsOneWidget);
+    expect(find.textContaining('Saving cancels', skipOffstage: false), findsNothing);
+    await tester.tap(find.byKey(const Key('billDoneNew')));
+    await _settle(tester);
+    expect(find.text('Bill INV-0009 created'), findsNothing);
+    expect(find.byType(OwnerDashboard), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a reload read too early for a new bill or payment is noticed', () {
+    Bill bill(String id, {double paid = 300, String status = 'COMPLETED'}) => Bill(
+        id: id, invoiceNumber: id, customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0, taxAmount: 0,
+        finalAmount: 300, paymentMethod: 'UPI', amountPaid: paid, status: status, createdAt: DateTime(2026, 12, 28), items: const []);
+    final loaded = _data(bills: [bill('a')]);
+    expect(missedMeanwhile([bill('a')], loaded, {'a'}), isFalse);
+    expect(missedMeanwhile([bill('new'), bill('a')], loaded, {'a'}), isTrue);
+    // Past the 300 the app loads: old news, not a miss.
+    expect(missedMeanwhile([bill('a'), bill('old')], loaded, {'a', 'old'}), isFalse);
+    expect(missedMeanwhile([bill('a')], _data(bills: [bill('a', paid: 100)]), {'a'}), isTrue);
+    expect(missedMeanwhile([bill('x')], loaded.copyWith(cancelledBills: [bill('x', status: 'CANCELLED')]), {'a'}), isFalse);
+  });
+
+  testWidgets('the next bill starts clean: UPI, rupees off, and asks who did it', (tester) async {
+    final stub = _Stub(_data(moreStaff: [_stylist('e2', 'Meena')]))
+      ..saves = Bill(
+        id: 'n', invoiceNumber: 'INV-0009', customerId: 'c1', branchId: 'b1', subTotal: 300, discountAmount: 0,
+        taxAmount: 0, finalAmount: 300, paymentMethod: 'PENDING', amountPaid: 0, status: 'COMPLETED',
+        createdAt: DateTime.now(), items: const [],
+      );
+    await _pump(tester, stub._data, stub: stub, size: const Size(1366, 900), client: 'c1');
+    await tester.tap(find.byKey(const Key('tile_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose who did the service'), findsOneWidget);
+    await _pickStaff(tester, 'Meena');
+    await tester.tap(find.text('%'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('discountValue')), '50');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('25% is the most'), findsOneWidget);
+    await tester.tap(find.text('Split or later'));
+    await tester.enterText(find.byType(TextField).first, 'mens');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tile_3')), findsNothing);
+    await tester.tap(find.text('Create bill'));
+    await tester.pumpAndSettle();
+    expect(stub.method, 'PENDING');
+    Navigator.of(tester.element(find.textContaining('INV-0009').first)).pop();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, ''); // the last search too
+    await tester.tap(find.byKey(const Key('tile_1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('splitCash')), findsNothing);
+    expect(find.text('Choose who did it'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('discountValue')), '50');
+    await tester.pumpAndSettle();
+    expect(find.text('₹50 off'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('attendance saves on each tap, and Rest present leaves a Late alone', (tester) async {
+    final data = _data(moreStaff: [_stylist('e2', 'Meena'), _stylist('e3', 'Zoya')]);
+    final stub = _Stub(data);
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appDataProvider.overrideWith(() => stub), authControllerProvider.overrideWith(_Owner.new)],
+      child: const MaterialApp(home: Scaffold(body: OwnerAttendanceTab())),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mark Meena'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Late').last);
+    await tester.pumpAndSettle();
+    expect(stub.marked, {'e2': 'LATE'});
+    await tester.tap(find.text('Rest present'));
+    await tester.pumpAndSettle();
+    expect(stub.marked, {'e2': 'LATE', 'e1': 'PRESENT', 'e3': 'PRESENT'});
+    expect(find.textContaining('3 of 3 in'), findsOneWidget);
+    expect(find.byKey(const Key('restPresent')), findsNothing);
   });
 
   testWidgets('the front desk keeps an unfinished bill too, and when the tablet turns', (tester) async {
@@ -501,6 +657,18 @@ void main() {
       expect(stub.reason, 'Diwali');
     });
 
+    testWidgets('an offer counts a service done twice', (tester) async {
+      await _pump(tester, _data(offers: const [Offer(id: 'o', name: 'Ten', kind: OfferKind.percent, value: 10)]),
+          size: laptop, client: 'c1');
+      await tester.tap(find.byKey(const Key('tile_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Saves ₹30'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('addAgain_1')));
+      await tester.tap(find.byKey(const Key('addAgain_1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Saves ₹60'), findsOneWidget);
+    });
+
     testWidgets('a client with package credit is marked in Choose client', (tester) async {
       await _pump(tester, _data(packages: [
         ClientPackage(id: 'p', customerId: 'c1', paidAmount: 5000, creditValue: 6000, balance: 2600,
@@ -598,6 +766,17 @@ void main() {
       await tester.tap(find.byTooltip('Remove Mens Cut'));
       await tester.pumpAndSettle();
       expect(find.byIcon(PhosphorIconsFill.checkCircle), findsNothing);
+    });
+
+    testWidgets('a price on consultation must be typed, and says so', (tester) async {
+      final botox = SalonService(
+          id: '9', name: 'Botox', price: 0, categoryId: 'c', categoryName: 'Hair', priceVaries: true);
+      await _pump(tester, _data(services: [botox]), size: laptop);
+      await tester.tap(find.byKey(const Key('tile_9')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Type a price'), findsOneWidget);
     });
 
     testWidgets('search finds a service in any category', (tester) async {
@@ -738,6 +917,7 @@ void main() {
       await tester.tap(find.text('Mens Cut'));
       await tester.pumpAndSettle();
       await _done(tester);
+      await _pickStaff(tester, 'Ravi');
       // Rare, so tucked away: "Add again" turns into a counter.
       expect(find.byKey(const Key('qty_1')), findsNothing);
       await tester.tap(find.byKey(const Key('addAgain_1')));
@@ -786,6 +966,9 @@ void main() {
       await tester.tap(find.text('Mens Cut'));
       await tester.pumpAndSettle();
       await _done(tester);
+      // Not guessed when there are two to choose from.
+      expect(find.text('Choose who did it'), findsOneWidget);
+      await _pickStaff(tester, 'Ravi');
       expect(find.text('by Ravi'), findsOneWidget);
     });
 
@@ -838,7 +1021,7 @@ void main() {
       // Over 25% is capped at 25, as before.
       await tester.enterText(find.byKey(const Key('discountValue')), '40');
       await tester.pumpAndSettle();
-      expect(find.textContaining('25% ('), findsOneWidget);
+      expect(find.textContaining('25% is the most ('), findsOneWidget);
     });
   });
 
@@ -1344,6 +1527,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Camp'), findsOneWidget);
       expect(find.text('Main Branch'), findsNothing);
+    });
+
+    testWidgets('offers only that branch\'s people, and asks again on a change', (tester) async {
+      Future<void> look(List<String> there, List<String> gone) async {
+        await tester.tap(find.text('Done by'));
+        await tester.pumpAndSettle();
+        for (final n in there) {
+          expect(find.text(n), findsWidgets);
+        }
+        for (final n in gone) {
+          expect(find.text(n), findsNothing);
+        }
+      }
+
+      await _pump(
+          tester,
+          _data(moreStaff: [
+            _stylist('e2', 'Meena'),
+            _stylist('e3', 'Kiran', branch: 'b2'),
+            _stylist('e4', 'Tara', branch: 'b2'),
+            _stylist('e5', 'Nobranch', branch: ''),
+          ]));
+      await look(['Ravi', 'Meena', 'Nobranch'], ['Kiran', 'Tara']);
+      await tester.tap(find.text('Ravi').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Main Branch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose who did it'), findsOneWidget);
+      await look(['Kiran', 'Tara', 'Nobranch'], ['Ravi', 'Meena']);
+    });
+
+    testWidgets('a branch with no team of its own offers everyone', (tester) async {
+      await _pump(tester, _data(moreStaff: [_stylist('e2', 'Meena')]));
+      await tester.tap(find.text('Main Branch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done by'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meena'), findsWidgets);
+      expect(find.text('Ravi'), findsWidgets);
     });
 
     testWidgets('one branch needs no switch', (tester) async {
@@ -2072,6 +2298,25 @@ void main() {
       expect(find.text('End of day'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('no attendance QR: the owner marks, staff only look', (tester) async {
+    await _pumpOwner(tester, const Size(390, 844), desk: true);
+    expect(find.text('Clock in'), findsNothing);
+    await _go(tester, 'Menu');
+    await _go(tester, 'Attendance');
+    expect(find.text('This month'), findsOneWidget);
+    expect(find.text('Clock in'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pumpOwner(tester, const Size(390, 1600));
+    await _go(tester, 'Menu');
+    await _go(tester, 'Team');
+    await _go(tester, 'Attendance');
+    expect(find.byKey(const Key('openStaffLeave')), findsOneWidget);
+    expect(find.text('Clock in'), findsOneWidget); // the owner's own
+    expect(find.textContaining('QR'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('New on the pick screen opens the service form', (tester) async {

@@ -18,4 +18,12 @@ class CapitalizeFirst extends TextInputFormatter {
   }
 }
 
+/// "neha  kale" -> "Neha Kale", for a person's name as it is saved.
+String titleName(String raw) => raw
+    .trim()
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .map((w) => w[0].toUpperCase() + w.substring(1))
+    .join(' ');
+
 const kCapitalFirst = <TextInputFormatter>[CapitalizeFirst()];

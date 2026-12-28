@@ -14,6 +14,7 @@ import '../../../widgets/liquid_nav_bar.dart';
 import '../../../data/models.dart';
 import '../../../data/salon_plan.dart';
 import '../../../data/attendance_labels.dart';
+import '../../../data/attendance_qr.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_reminders.dart';
@@ -1159,7 +1160,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
 
   /// Edit client: the Add client form, filled in (AddCustomerPage with
   /// existing). Name, phone, email, gender, birthday and WhatsApp consent.
-  void _openEditClient(BuildContext context, WidgetRef ref, Customer cust) {
+  void _openEditClient(BuildContext context, WidgetRef ref, Customer cust, {bool notes = false}) {
     openAppSubPage(
       context,
       title: 'Edit client',
@@ -1167,6 +1168,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
       child: AddCustomerPage(
         branches: ref.read(appDataProvider).valueOrNull?.branches ?? const [],
         existing: cust,
+        startInNotes: notes,
       ),
     );
   }
@@ -1234,10 +1236,13 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
     final bills = customerBills?.where((b) => !cancelled.contains(b.id)).map((b) => live[b.id] ?? b).toList();
 
     // Calculate dynamic stats
-    final unpaid = (bills ?? const <Bill>[]).where((b) => !b.isFullyPaid).toList();
-    // Their bills take a moment to load: their own balance until then, never ₹0.
-    final outstanding =
-        bills == null ? cust.outstandingBalance : unpaid.fold<double>(0.0, (acc, b) => acc + b.amountDue);
+    // Their bills take a moment to load: until then the same unpaid bills the
+    // list counts. (Not their balance: at the front desk that adds branches the
+    // desk can't see.)
+    final unpaid = bills == null
+        ? state.unpaidBills.where((b) => b.customerId == cust.id).toList()
+        : bills.where((b) => !b.isFullyPaid).toList();
+    final outstanding = unpaid.fold<double>(0.0, (acc, b) => acc + b.amountDue);
     final unpaidCount = unpaid.length;
     double totalSpent = cust.totalSpent;
     if (totalSpent <= 0 && bills != null && bills.isNotEmpty) {
@@ -1356,7 +1361,7 @@ mixin _CustomerDetailSections<T extends StatefulWidget> on State<T> {
                   if (canEdit)
                     TextButton(
                       key: const Key('editClient'),
-                      onPressed: () => _openEditClient(context, ref, cust),
+                      onPressed: () => _openEditClient(context, ref, cust, notes: true),
                       child: Text(notes.isEmpty ? 'Add' : 'Edit'),
                     ),
                 ],
@@ -3154,23 +3159,11 @@ class OwnerAttendanceTab extends StatefulWidget {
 }
 
 class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
-  // Unsaved edits only - the letters the owner has tapped but not yet
-  // confirmed. Cleared per employee the moment that row is written, so
-  // AppData goes back to being the only thing this screen reads from.
-  //
-  // It used to be a plain local mirror that was never cleared, which made it
-  // win over the provider forever: once a row had been tapped, a later
-  // clock-in (or a refresh, or the same staff member being marked from
-  // another device) patched AppData.attendance correctly and this screen
-  // carried on showing the stale letter. A failed save was worse - the
-  // roster kept rendering every edit as though it had been written.
-  final Map<String, String> _pendingRosterEdits = {};
+  // Marks on their way to the server: shown at once, dropped as each one
+  // lands so AppData stays the only thing this screen reads from.
+  final Map<String, String> _savingMarks = {};
   // null = all branches.
   String? _branchId;
-  bool _submittingRoster = false;
-  // Separate from _submittingRoster: punching your own shift and confirming
-  // everyone's roster are different writes, and one being in flight should
-  // not grey out the other.
   bool _submittingOwnPunch = false;
 
   /// The owner's own current shift - still open (even since yesterday
@@ -3210,10 +3203,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   }
 
   String _statusFor(AppData state, String employeeId) {
-    // An unsaved edit shows through, because that's what the owner is
-    // looking at while they work; anything already saved reads from AppData.
-    final pending = _pendingRosterEdits[employeeId];
-    if (pending != null) return pending;
+    final saving = _savingMarks[employeeId];
+    if (saving != null) return saving;
     final today = DateTime.now();
     final match = state.attendance.where((a) => a.employeeId == employeeId && a.date != null && _isSameDay(a.date!, today));
     // '' = not marked yet. This used to read as ABSENT, so every unmarked
@@ -3222,57 +3213,29 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
     return match.isEmpty ? '' : match.first.status;
   }
 
-  /// Writes today's roster, then drops the draft for every row that landed.
-  ///
-  /// Each row is its own doc ("{employeeId}_{date}"), so they're independent:
-  /// one failing shouldn't abandon the rest, and the ones that succeeded
-  /// shouldn't stay queued as unsaved edits. Issued together rather than in
-  /// sequence - this used to await one write per employee back to back, so a
-  /// 15-person salon paid 15 serial round trips (and 15 full rebuilds, one
-  /// per _patchAttendance) before the button released.
-  Future<void> _confirmRoster(WidgetRef ref, AppData state) async {
-    final dateStr = DateTime.now().toIso8601String().split('T').first;
-    // Read the statuses before any await, so what gets written is what was
-    // on screen when the button was tapped.
-    // Only the rows the owner actually set on this screen - nobody is marked
-    // anything they weren't explicitly given.
-    final roster = Map<String, String>.of(_pendingRosterEdits);
-    if (roster.isEmpty) return;
+  /// Saves today's mark for [ids] straight away. There was a Save button at
+  /// the foot of the list: the marks looked done without it, and leaving the
+  /// page lost them.
+  Future<void> _mark(WidgetRef ref, AppData state, Iterable<String> ids, String status) async {
+    final people = [...ids];
+    if (people.isEmpty) return;
+    final date = DateTime.now().toIso8601String().split('T').first;
     final notifier = ref.read(appDataProvider.notifier);
-
-    setState(() => _submittingRoster = true);
-
-    final failures = <String, Object>{};
-    await Future.wait(roster.entries.map((entry) async {
-      try {
-        await notifier.markAttendance(employeeId: entry.key, date: dateStr, status: entry.value);
-      } catch (e) {
-        failures[entry.key] = e;
-      }
-    }));
-
-    if (!mounted) return;
-    setState(() {
-      _submittingRoster = false;
-      // Everything that saved is in AppData now, so its draft goes away and
-      // _statusFor reads the real record again. Rows that failed stay queued
-      // so the owner still sees what they entered and can retry it.
-      _pendingRosterEdits.removeWhere(
-        (empId, _) => roster.containsKey(empId) && !failures.containsKey(empId),
-      );
-    });
-
     final messenger = ScaffoldMessenger.of(context);
-    if (failures.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Attendance saved'),
-        backgroundColor: AppTheme.accentGreen,
-        behavior: SnackBarBehavior.floating,
-      ));
-      return;
-    }
+    setState(() => _savingMarks.addAll({for (final id in people) id: status}));
+    final failures = <String, Object>{};
+    await Future.wait(people.map((id) async {
+      try {
+        await notifier.markAttendance(employeeId: id, date: date, status: status);
+      } catch (e) {
+        failures[id] = e;
+      }
+      // Changed again meanwhile: that newer mark is still on its way.
+      if (mounted && _savingMarks[id] == status) setState(() => _savingMarks.remove(id));
+    }));
+    if (failures.isEmpty) return;
     // Named, not counted: "3 rows failed" with no idea which three is not
-    // something the owner can act on.
+    // something the owner can act on. Said even after leaving the page.
     final names = failures.keys.map((id) => state.employeeById(id)?.name ?? 'Unknown').join(', ');
     messenger.showSnackBar(SnackBar(
       content: Text('Could not save $names: ${failures.values.first}'),
@@ -3427,7 +3390,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
   // owner couldn't see whom they were marking.
   /// One line per person, as the design has it: name, status, the day's
   /// punches, and a small Mark menu (it was a three-way switch per row).
-  Widget _buildStaffRosterRow(EmployeeProfile emp, int index, String currentStatus, AppData state) {
+  Widget _buildStaffRosterRow(WidgetRef ref, EmployeeProfile emp, int index, String currentStatus, AppData state) {
     final now = DateTime.now();
     final rec = state.attendance
         .where((a) => a.employeeId == emp.id && a.date != null && _isSameDay(a.date!, now))
@@ -3513,9 +3476,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                           ...kLeaveOptions,
                         ],
                       );
-                      if (picked != null) {
-                        setState(() => _pendingRosterEdits[emp.id] = picked.value);
-                      }
+                      if (picked != null && mounted) await _mark(ref, state, [emp.id], picked.value);
                     },
                     child: Container(
                       height: 36,
@@ -3565,6 +3526,8 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
       if (s == 'PRESENT' || s == 'LATE') presentCount++;
     }
 
+    final unmarked = [for (final e in staff) if (_statusFor(state, e.id).isEmpty) e.id];
+
     final today = DateTime.now();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     final todayFormatted = 'Today, ${today.day} ${months[today.month - 1]}';
@@ -3609,6 +3572,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                 const SizedBox(height: 12),
                 // Staff punch only by scanning this (firestore.rules), so
                 // it sits right here rather than behind a menu.
+                if (kAttendanceQrOn) ...[
                 SizedBox(
                   width: double.infinity,
                   // Outlined: the owner's own Clock in above is the one solid
@@ -3622,6 +3586,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -3664,7 +3629,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                           // Today's date under the title - the old subtitle
                           // was a hardcoded "Shift: Morning & Evening" and a
                           // "Live" pill that meant nothing.
-                          Column(
+                          Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
@@ -3682,21 +3647,13 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                                 style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                               ),
                             ],
-                          ),
-                          if (staff.isNotEmpty)
+                          )),
+                          // Only those not marked yet, so a Late or a leave stays.
+                          if (unmarked.isNotEmpty)
                             TextButton(
-                              onPressed: () {
-                                setState(() {
-                                  for (final emp in staff) {
-                                    // Anyone on leave today stays on leave.
-                                    if (!isOffStatus(_statusFor(state, emp.id))) _pendingRosterEdits[emp.id] = 'PRESENT';
-                                  }
-                                });
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Marked present - tap Save attendance to keep it.'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 2)),
-                                );
-                              },
-                              child: const Text('All present'),
+                              key: const Key('restPresent'),
+                              onPressed: () => _mark(ref, state, unmarked, 'PRESENT'),
+                              child: Text(unmarked.length == staff.length ? 'All present' : 'Rest present'),
                             ),
                         ],
                       ),
@@ -3713,25 +3670,13 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                           final idx = entry.key;
                           final emp = entry.value;
                           final status = _statusFor(state, emp.id);
-                          return _buildStaffRosterRow(emp, idx, status, state);
+                          return _buildStaffRosterRow(ref, emp, idx, status, state);
                         }),
 
                       const SizedBox(height: 8),
-
-                      // Confirm Daily Roster Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _submittingRoster || _pendingRosterEdits.isEmpty
-                              ? null
-                              : () => _confirmRoster(ref, state),
-                          child: _submittingRoster
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                              : Text(_pendingRosterEdits.isEmpty
-                                  ? 'Mark staff above to save'
-                                  : 'Save attendance (${_pendingRosterEdits.length})'),
-                        ),
+                      Text(
+                        _savingMarks.isEmpty ? 'Each mark saves as you tap it.' : 'Saving...',
+                        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
                       ),
                     ],
                   ),

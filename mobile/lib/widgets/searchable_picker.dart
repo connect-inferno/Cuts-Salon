@@ -12,7 +12,8 @@ import '../theme.dart';
 /// employees) - a native dropdown forces scrolling through every record
 /// with no way to filter, which gets unusable past a handful of entries
 /// and is worse still on a small touchscreen.
-/// [onCreate] adds a "create one" action to the sheet. It is awaited with the
+/// [onCreate] adds a "create one" action to the sheet, handed what was typed in
+/// the search so it needn't be typed again. It is awaited with the
 /// sheet still open, so whatever it returns (a newly created record, or null
 /// if the user backed out) becomes the picker's own result - the caller gets
 /// the new item selected without having to search for what they just typed.
@@ -22,7 +23,7 @@ Future<T?> showSearchablePicker<T>({
   required List<T> items,
   required String Function(T) labelOf,
   String Function(T)? subtitleOf,
-  Future<T?> Function(BuildContext)? onCreate,
+  Future<T?> Function(BuildContext, String typed)? onCreate,
   String createLabel = 'Add new',
   /// Replaces the plain "label or subtitle contains" test - the client
   /// picker passes customerMatchesQuery (data/client_search.dart).
@@ -90,7 +91,7 @@ class _SearchablePickerSheet<T> extends StatefulWidget {
   final List<T> items;
   final String Function(T) labelOf;
   final String Function(T)? subtitleOf;
-  final Future<T?> Function(BuildContext)? onCreate;
+  final Future<T?> Function(BuildContext, String typed)? onCreate;
   final String createLabel;
   final bool Function(T item, String query)? matches;
   final String searchHint;
@@ -141,7 +142,7 @@ class _SearchablePickerSheetState<T> extends State<_SearchablePickerSheet<T>> {
   }
 
   Future<void> _create() async {
-    final created = await widget.onCreate!(context);
+    final created = await widget.onCreate!(context, _searchController.text.trim());
     // Sheet stayed open behind the create flow; close it with the new record
     // so the caller treats it exactly like a picked one. Backing out returns
     // null, which leaves the picker open to carry on searching.

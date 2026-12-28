@@ -673,7 +673,7 @@ class _OwnerDashboardState extends ConsumerState<OwnerDashboard> {
             () => openAppSubPage(
               context,
               title: 'Attendance',
-              subtitle: 'Today\'s clock-ins and shifts',
+              subtitle: 'Who is in today',
               child: const OwnerAttendanceTab(),
             ),
         onOpenDueBack: _openDueBack,

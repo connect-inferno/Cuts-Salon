@@ -183,7 +183,8 @@ void main() {
   });
 
   group('popular services', () {
-    Bill bill(List<String> serviceIds) => Bill(
+    Bill bill(List<String> serviceIds, {DateTime? at}) => Bill(
+          createdAt: at,
           id: 'b',
           invoiceNumber: 'INV',
           customerId: 'c',
@@ -215,6 +216,14 @@ void main() {
     test('the most billed comes first', () {
       final top = popularServices([bill(['trim', 'cut']), bill(['cut'])], [trim, cut, spa]);
       expect(top.map((s) => s.id), ['cut', 'trim']);
+    });
+
+    test("today's bills don't move the buttons about", () {
+      final bills = [
+        bill(['trim'], at: DateTime.now().subtract(const Duration(days: 1))),
+        for (var i = 0; i < 3; i++) bill(['cut', 'trim'], at: DateTime.now()),
+      ];
+      expect(popularServices(bills, [trim, cut]).map((s) => s.id), ['trim']);
     });
 
     test('a service never billed is left out', () {

@@ -72,7 +72,19 @@ List<ServiceGroup> groupServices(Iterable<SalonService> services) {
 /// The services billed most often in [bills], for the top of the pick screen.
 /// Worked out from the bills sign-in already loaded, so it costs no read, and
 /// a new salon simply has none yet.
+///
+/// Ranked on the bills up to yesterday: counting today's too, the buttons
+/// swapped places between one bill and the next and got mis-tapped.
 List<SalonService> popularServices(Iterable<Bill> bills, Iterable<SalonService> services, {int limit = 8}) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final earlier = bills.where((b) => b.createdAt?.isBefore(today) ?? false);
+  final settled = _mostBilled(earlier, services, limit);
+  // A salon's first day has nothing earlier to go on.
+  return settled.isEmpty ? _mostBilled(bills, services, limit) : settled;
+}
+
+List<SalonService> _mostBilled(Iterable<Bill> bills, Iterable<SalonService> services, int limit) {
   final counts = <String, int>{};
   for (final bill in bills) {
     for (final item in bill.items) {

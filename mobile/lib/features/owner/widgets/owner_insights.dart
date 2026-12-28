@@ -406,7 +406,7 @@ class StaffProductivityCard extends StatelessWidget {
     final withSales = staff.where((s) => s.sales > 0 || s.daysPresent > 0 || s.leaveDays > 0).toList();
     return InsightCard(
       title: 'Team productivity',
-      subtitle: 'Takings, hours on shift and punctuality, $monthLabel',
+      subtitle: 'Takings, days in and punctuality, $monthLabel',
       headline: _pct(attach),
       headlineCaption: 'bills with a product',
       scopeNote: 'All branches',

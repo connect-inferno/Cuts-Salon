@@ -11,8 +11,9 @@ import 'package:mobile/data/models.dart';
 import 'package:mobile/features/auth/auth_provider.dart';
 import 'package:mobile/features/auth/auth_state.dart';
 import 'package:mobile/widgets/bill_history_view.dart';
+import 'package:mobile/widgets/ds.dart';
 
-Bill _bill(String no, {bool cancelled = false}) => Bill(
+Bill _bill(String no, {bool cancelled = false, List<BillItem> items = const []}) => Bill(
       id: no,
       invoiceNumber: no,
       customerId: 'c1',
@@ -28,7 +29,7 @@ Bill _bill(String no, {bool cancelled = false}) => Bill(
       cancelReason: cancelled ? 'Billed twice' : null,
       cancelledByName: cancelled ? 'Meera' : null,
       createdAt: DateTime.now(),
-      items: const [],
+      items: items,
     );
 
 final _data = AppData(
@@ -114,5 +115,18 @@ void main() {
     expect(find.text('Cancel bill'), findsNothing);
     // Only the live bill is in today's money.
     expect(find.text('UPI ₹500', findRichText: true).evaluate().isNotEmpty || find.textContaining('UPI ₹500').evaluate().isNotEmpty, isTrue);
+  });
+
+  testWidgets("a cancelled bill isn't one of Today's", (tester) async {
+    await _open(tester, 'OWNER', 'INV-0001');
+    final today = tester.widgetList<DsFilterChip>(find.byType(DsFilterChip)).firstWhere((c) => c.label == 'Today');
+    expect(today.count, 1);
+  });
+
+  test('a service done twice says so in the list', () {
+    final cut = BillItem(
+        id: '1', type: 'SERVICE', serviceId: 's', serviceName: 'Haircut', quantity: 2, unitPrice: 350,
+        discountAmount: 0, employeeId: 'e', calculatedCommission: 0);
+    expect(_bill('INV-3', items: [cut]).whatDone, 'Haircut ×2');
   });
 }

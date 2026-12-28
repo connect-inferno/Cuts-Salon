@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../data/attendance_qr.dart' show kAttendanceQrOn;
 import '../../data/salon_plan.dart';
 import '../../data/support_contact.dart';
 import '../../theme.dart';
@@ -109,7 +110,7 @@ List<(String, String)> _answersFor(SalonPlan plan) => [
     'On the sign-in screen tap "Forgot password?" and enter your email. '
         'You get an email with a link to set a new one.',
   ),
-  if (plan.has(SalonFeature.attendance)) (
+  if (kAttendanceQrOn && plan.has(SalonFeature.attendance)) (
     "I can't clock in",
     'Clocking in needs the owner\'s QR code: the owner opens Team > Attendance > '
         '"Show attendance QR for staff", then you tap Clock in and scan it. '
@@ -161,8 +162,7 @@ class _InstallSteps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const why = 'It opens full screen like an app, stays signed in, and the camera for '
-        'clocking in works better.';
+    const why = 'It opens full screen like an app and stays signed in.';
     if (how == InstallHow.prompt) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

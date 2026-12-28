@@ -63,7 +63,7 @@ export function Hero() {
   );
 }
 
-const MARQUEE = ['GST billing', 'Numbered invoices', 'Client dues', 'Birthday wishes', 'Attendance with location', 'Commission', 'Low-stock alerts', 'Expenses', 'Reports', 'Branches', 'Payment QR', 'Google review QR', 'WhatsApp reminders'];
+const MARQUEE = ['GST billing', 'Numbered invoices', 'Client dues', 'Birthday wishes', 'Staff attendance', 'Commission', 'Low-stock alerts', 'Expenses', 'Reports', 'Branches', 'Payment QR', 'Google review QR', 'WhatsApp reminders'];
 
 export function Marquee() {
   const items = [...MARQUEE, ...MARQUEE];

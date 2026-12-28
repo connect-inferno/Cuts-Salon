@@ -14,6 +14,12 @@ import 'dart:math';
 /// number in firestore.rules above this one.
 const attendanceQrRotation = Duration(seconds: 30);
 
+/// Off since 2026-12-28: stylists have no login, so the owner marks everyone
+/// in Team > Attendance. The scanner, the owner's QR page and the rules are
+/// all still here; to bring it back, set this to true and put the QR wording
+/// back in legal_pages.dart.
+const kAttendanceQrOn = false;
+
 const _prefix = 'stylux-att';
 const _version = '1';
 

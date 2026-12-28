@@ -259,15 +259,10 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     if (isModal) return _panelAt(context, 1, null);
     final fold = MenuFold.maybeOf(context);
-    return SafeArea(
-      child: LayoutBuilder(builder: (context, box) {
-        const from = MenuBeside.foldedWidth, to = MenuBeside.openWidth;
-        return _panelAt(context, ((box.maxWidth - from) / (to - from)).clamp(0.0, 1.0), fold);
-      }),
-    );
+    return SafeArea(child: _panelAt(context, fold?.open ?? true ? 1 : 0, fold));
   }
 
-  /// [open] runs from 0 (icons only) to 1. The icons stay put; words fade in.
+  /// [open] is 0 (icons only) or 1. The icons stay put in both.
   Widget _panelAt(BuildContext context, double open, MenuFold? fold) {
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     var staggerIdx = 0;
@@ -464,6 +459,8 @@ class AppDrawer extends StatelessWidget {
       );
 
   Widget _buildAccountCard(double open, MenuFold? fold) {
+    // Beside a page the circle must not move as the menu opens.
+    final inset = EdgeInsets.symmetric(horizontal: fold == null ? 6 : 0, vertical: 4);
     final person = Row(
       children: [
         Container(
@@ -520,7 +517,7 @@ class AppDrawer extends StatelessWidget {
             children: [
               Expanded(
                 child: onProfileTap == null
-                    ? Padding(padding: EdgeInsets.symmetric(horizontal: 6 * open, vertical: 4), child: person)
+                    ? Padding(padding: inset, child: person)
                     : Tooltip(
                         message: 'Your profile',
                         child: InkWell(
@@ -532,7 +529,7 @@ class AppDrawer extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                           hoverColor: _white(0.06),
                           child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6 * open, vertical: 4),
+                            padding: inset,
                             child: Row(
                               children: [
                                 Expanded(child: person),

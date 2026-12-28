@@ -61,8 +61,18 @@ void main() {
     expect(menu(), 72);
     await mouse.moveTo(const Offset(700, 400));
     await mouse.moveTo(iconAt + const Offset(0, 60));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(menu(), 272); // full width at once, only uncovered: never laid out on the way
     await tester.pumpAndSettle();
     expect((page(), menu()), (72, 272)); // over the page, which stays put
+    await mouse.moveTo(const Offset(700, 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(menu(), 272);
+    await tester.pumpAndSettle();
+    expect(menu(), 72);
+    await mouse.moveTo(iconAt + const Offset(0, 60)); // flicked across between two frames
     await mouse.moveTo(const Offset(700, 400));
     await tester.pumpAndSettle();
     expect(menu(), 72);

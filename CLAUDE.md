@@ -69,7 +69,8 @@ and daily / monthly totals; any part of Full can be added to it alone.
   count these in `walkIns`, so Reports' "Came back" leaves them out.
 - **On Basic, New Bill asks who did it and Cash or UPI**, every time (nothing
   is picked for you, except the only person there is): a cash bill left on UPI
-  makes End of day wrong. Full still starts on the first person and on UPI.
+  makes End of day wrong. Full asks who did it too, but starts on UPI; both
+  start afresh after every bill.
 - **Basic bills on a simple till** (`simple_till.dart`, `_simple(state)` in the
   billing tab): who did it, services as big buttons, Cash or UPI, Save bill. It
   never lists a long menu whole (asked 2026-12-24, too much scrolling): the
@@ -229,6 +230,11 @@ header has a button for each that shows it full screen for a client.
 
 ## Attendance (QR punch)
 
+- **The QR is hidden since 2026-12-28** (`kAttendanceQrOn = false` in
+  `data/attendance_qr.dart`): no one but the owner clocks in; the owner marks
+  everyone in Team > Attendance (Present / Late / Absent / leave, no hours).
+  The front desk sees that mark (`inTodayPill`). Rules, scanner and QR page are
+  kept, so everything below about the QR is true again once that is `true`.
 - **Staff clock in/out only by scanning the owner's rotating QR.** The
   owner opens Team > Attendance > "Show attendance QR for staff"
   (`attendance_qr_page.dart`), which writes a new random code to
@@ -375,6 +381,10 @@ fills in ~10 days, so anything summed from them under-reports.
   `counters/invoices` (`{ last: N }`) inside `createBill`'s transaction.
   `firestore.rules` only lets it be created at 1 and bumped by exactly 1.
   Bills from before this kept their random `INV-XXXXXXXX` numbers.
+- **Done by offers the bill's branch only** (owner's New Bill): that branch's
+  people, the owner, anyone without a branch, and whoever is already on the
+  bill; everyone if the branch has no stylist of its own. Changing the branch
+  clears a stylist who isn't there.
 - **Services and products are never deleted.** "Remove" sets
   `archived: true`; `firestore_app_data.dart` leaves archived entries out of
   `AppData`, so billing, the menu and stock alerts never offer them, while
@@ -403,7 +413,8 @@ fills in ~10 days, so anything summed from them under-reports.
   stock left. It edits New Bill's own selection, so Done
   and the back arrow both keep picks. A client's gender picks the side.
   New Bill's Services card also has a "Popular" row of one-tap chips
-  (`popularForSide`, ranked by how often each is billed: services
+  (`popularForSide`, ranked by how often each was billed up to yesterday, so
+  the chips never swap places during the day: services
   *tagged* for the client's side first; if none of those has been billed,
   untagged services billed to clients of the same gender; no gender on
   file = the salon's overall favourites. Tap again to remove; a varying
@@ -584,6 +595,9 @@ fills in ~10 days, so anything summed from them under-reports.
 - **Payments are live too:** `watchPaidBillsSince` tells every open device a
   bill was paid, and `_reloadPayments` reads back that bill's payments and its
   client's totals. Read back, never added on, so no device counts one twice.
+- **A due can't be taken twice:** `recordPayment` reads the client *inside*
+  its transaction, so when two devices collect the same due at once the second
+  is refused. Keep every balance it changes read in there.
 - **Cancel and edit a bill** (owner only, always with a reason; buttons in
   the bill pop-up, `_OwnerBillActions`). Bills are never deleted or rewritten:
   - *Cancel* (`SalonFirestore.cancelBill`) marks the bill `status: CANCELLED`
@@ -597,6 +611,8 @@ fills in ~10 days, so anything summed from them under-reports.
     saving cancels the old bill, then creates a corrected one with the next
     invoice number, `replacesId` / `replacesInvoice` / `editReason`, **dated
     like the old bill** so its day's takings stay right.
+  - Neither waits for the reload after it: `refreshBehind` runs it behind, and
+    `missedMeanwhile` stops it dropping a bill made in the meantime.
   - Cancelled bills live in `AppData.cancelledBills`, never in `bills`. Use
     `loadedBillCount` (not `bills.length`) to ask "is every bill loaded?".
     Anything new that reads bills from Firestore must skip `b.cancelled`.
@@ -635,6 +651,7 @@ fills in ~10 days, so anything summed from them under-reports.
   plus `TextCapitalization.sentences` - the formatter is what works on a
   laptop keyboard. Add it to any new free-text field; never to email,
   password, SKU, number or search boxes.
+  People's names are saved through `titleName` ("neha kale" -> "Neha Kale").
 - Stored codes (`CASH`, `UPI`, `PENDING`, `RENT`, `MISC`...) are never shown
   raw - use `paymentMethodLabel()` / `expenseCategoryLabel()` in
   `data/models.dart` ("Cash", "Pay later", "Rent", "Other").
@@ -788,7 +805,7 @@ fills in ~10 days, so anything summed from them under-reports.
 - **A row that counts something opens exactly those things**, never the whole
   list: "1 client due back" opens Clients on Due back, low stock opens Products
   on Running low, "All bills" opens the history, dues always open Dues.
-- **Attendance roster** only saves rows the owner actually marked; an
+- **Attendance roster** saves each mark as it is tapped (no Save button); an
   unmarked person is "Not in yet", never auto-saved as Absent.
 - **The menu drawer / laptop sidebar is a dark navy panel**
   (`app_drawer.dart`, `primaryDarker`): salon monogram on top, sections,
@@ -818,11 +835,14 @@ fills in ~10 days, so anything summed from them under-reports.
   its top button folds it to icons, kept on that device
   (`stylux.menuFolded`; starts open). Folded, it opens over the page while the
   mouse is on it and shuts after a tap, so the page never moves; a finger on an
-  icon goes straight there.
+  icon goes straight there. The menu is laid out once at full width and only
+  uncovered (`MenuFold.open`): never size its contents from the moving strip.
 - **The side menu never goes away on a big screen.** `pushAppRoute` wraps
   every page in `PageBesideMenu` (`widgets/desktop_menu.dart`), which draws the
   dashboard's own menu on its left (from 900px owner, 800px staff) with that
-  page's item lit. Tapping another item swaps the open page. Under that width
+  page's item lit. Tapping another item swaps the open page, and **a swapped page
+  never reports back**: finish everything before `await pushAppRoute`, never after
+  it (New Bill once stayed stuck on the old bill that way). Under that width
   a page covers the screen as before. Open pages with `pushAppRoute` /
   `openAppSubPage` only, or they lose the menu.
 - **A choice drops open where it was tapped; a form or a question is a pop-up.**
@@ -1031,6 +1051,8 @@ expenses with her `branchId`. The app that uses both can merge any time after.
 - On a phone the calendar shows one week (tap the month's name for all of it)
   so the day's bookings are in view; Book sits beside the day's title, never
   floating over the bookings' Call and WhatsApp.
+- The calendar says when the salon is closed (`settings/main.holidays`), and
+  saving a booking opens the day it was booked for.
 - Erasure clears appointment notes; the client export includes bookings.
   `saveAppointment` (appointments_provider.dart) rebuilds the booking field
   by field - add any new field there too, or it silently isn't saved.

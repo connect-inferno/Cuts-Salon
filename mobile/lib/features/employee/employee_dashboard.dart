@@ -14,6 +14,7 @@ import '../../data/salary_provider.dart';
 import '../../data/models.dart';
 import '../../data/salon_plan.dart';
 import '../../data/attendance_labels.dart';
+import '../../data/attendance_qr.dart';
 import '../../data/attendance_shift.dart';
 import '../../data/staff_leave.dart';
 import '../../widgets/load_older_attendance.dart';
@@ -433,7 +434,7 @@ class _EmployeeDashboardState extends ConsumerState<EmployeeDashboard> {
             AppDrawerItem(
               icon: PhosphorIconsRegular.calendarBlank,
               label: 'Attendance',
-              onTap: () => go('Attendance', 'Your shift history',
+              onTap: () => go('Attendance', 'Days your owner marked',
                   (live) => _EmployeeAttendanceTab(profile: profile, state: live)),
             ),
             // Targets count a stylist's own work; the front desk has none.
@@ -931,7 +932,7 @@ class _EmployeeDashboardTab extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Clocking in or out swaps the card with a short fade and grow.
-          if (plan.has(SalonFeature.attendance)) ...[
+          if (kAttendanceQrOn && plan.has(SalonFeature.attendance)) ...[
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
             transitionBuilder: (child, anim) => FadeTransition(
@@ -1239,6 +1240,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
               // Clock in/out: the same white card and buttons as Home. It was
               // a solid green/indigo gradient panel with a 120px round
               // "Clock Out" target - off-palette and easy to hit by accident.
+              if (kAttendanceQrOn) ...[
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -1319,6 +1321,7 @@ class _EmployeeAttendanceTab extends ConsumerWidget {
               ),
 
               const SizedBox(height: 16),
+              ],
 
               // Month summary chips
               const Text(
@@ -3149,6 +3152,8 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
                             child: Text(initials.toUpperCase(), style: TextStyle(color: AppTheme.avatarColorsFor(profile.name).$2, fontSize: 28, fontWeight: FontWeight.w700)),
                           ),
                         ),
+                        // Only a clock-in says who is on shift right now.
+                        if (kAttendanceQrOn)
                         Container(
                           width: 22,
                           height: 22,
@@ -3169,12 +3174,14 @@ class _EmployeeProfileTabState extends ConsumerState<_EmployeeProfileTab> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _statusBadge(profile.roleTitle, AppTheme.primaryLight, AppTheme.primaryBlue),
+                        if (kAttendanceQrOn) ...[
                         const SizedBox(width: 8),
                         _statusBadge(
                           isClockedIn ? '● Active' : '○ Off Duty',
                           isClockedIn ? AppTheme.accentGreenBg : AppTheme.bgMuted,
                           isClockedIn ? AppTheme.accentGreen : AppTheme.slateLight,
                         ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 18),
