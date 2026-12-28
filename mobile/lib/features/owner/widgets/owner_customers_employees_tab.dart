@@ -14,6 +14,7 @@ import '../../../widgets/liquid_nav_bar.dart';
 import '../../../data/models.dart';
 import '../../../data/salon_plan.dart';
 import '../../../data/attendance_labels.dart';
+import '../../../data/attendance_qr.dart';
 import '../../../data/attendance_shift.dart';
 import '../../../widgets/load_older_attendance.dart';
 import '../../../data/client_reminders.dart';
@@ -3609,6 +3610,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                 const SizedBox(height: 12),
                 // Staff punch only by scanning this (firestore.rules), so
                 // it sits right here rather than behind a menu.
+                if (kAttendanceQrOn) ...[
                 SizedBox(
                   width: double.infinity,
                   // Outlined: the owner's own Clock in above is the one solid
@@ -3622,6 +3624,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -3664,7 +3667,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                           // Today's date under the title - the old subtitle
                           // was a hardcoded "Shift: Morning & Evening" and a
                           // "Live" pill that meant nothing.
-                          Column(
+                          Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
@@ -3682,7 +3685,7 @@ class _OwnerAttendanceTabState extends State<OwnerAttendanceTab> {
                                 style: const TextStyle(fontSize: 13, color: AppTheme.slateLight),
                               ),
                             ],
-                          ),
+                          )),
                           if (staff.isNotEmpty)
                             TextButton(
                               onPressed: () {

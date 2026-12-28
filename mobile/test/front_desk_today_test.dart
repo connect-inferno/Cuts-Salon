@@ -6,6 +6,7 @@ import 'package:mobile/data/appointment.dart';
 import 'package:mobile/data/models.dart';
 import 'package:mobile/features/appointments/appointments_page.dart' show bookingStatus;
 import 'package:mobile/features/employee/front_desk_home.dart';
+import 'package:mobile/firebase/firestore_models.dart' show FSAttendanceRecord;
 
 final now = DateTime(2026, 12, 8, 15);
 
@@ -47,6 +48,28 @@ AppData data({List<Bill> bills = const [], List<Customer> customers = const []})
     );
 
 void main() {
+  test('the team list says what the owner marked, or the clock times', () {
+    String pill(String status, {DateTime? clockIn, DateTime? clockOut}) => inTodayPill(FSAttendanceRecord(
+          id: 'r',
+          employeeId: 'e',
+          date: DateTime(2026, 12, 28),
+          clockIn: clockIn,
+          clockOut: clockOut,
+          status: status,
+          confirmed: true,
+          confirmedBy: 'o',
+        )).text;
+    final nine = DateTime(2026, 12, 28, 9, 5), six = DateTime(2026, 12, 28, 18);
+    expect(inTodayPill(null).text, 'Not in yet');
+    expect(pill(''), 'Not in yet');
+    expect(pill('PRESENT'), 'Present');
+    expect(pill('LATE'), 'Late');
+    expect(pill('ABSENT'), 'Absent');
+    expect(pill('LEAVE'), 'On leave');
+    expect(pill('PRESENT', clockIn: nine), 'In since 9:05 AM');
+    expect(pill('PRESENT', clockIn: nine, clockOut: six), 'Left 6:00 PM');
+  });
+
   test('dues count her branch only, each client once', () {
     final d = deskToday(
       data(bills: [

@@ -1,6 +1,6 @@
 // Generated from mobile/lib/features/legal/legal_pages.dart - keep the two in step.
 const legal = {
-  "effective": "2 November 2026",
+  "effective": "28 December 2026",
   "privacy": [
     {
       "heading": "Who this covers",
@@ -12,7 +12,7 @@ const legal = {
     {
       "heading": "What is stored",
       "paragraphs": [
-        "Owner and staff accounts: name, email address, phone number, role, branch, base salary, commission rates, attendance (clock-in and clock-out times), salary slips and commission earned. Passwords are handled by Google Firebase Authentication - Stylux never sees or stores them.",
+        "Owner and staff accounts: name, email address, phone number, role, branch, base salary, commission rates, attendance (days in, late, absent or on leave, and clock-in and clock-out times where there are any), salary slips and commission earned. Passwords are handled by Google Firebase Authentication - Stylux never sees or stores them.",
         "Salon clients: name, phone number, and optionally email, gender, birthday (day and month only - no year) and notes the salon writes; whether they agreed to WhatsApp messages, and when and by whom that was recorded; visits, bills, payments and anything still owed.",
         "Salon business records: services, products and stock, expenses, discounts, branches, settings such as GST, and the payment and Google review QR images the owner adds."
       ]
@@ -20,7 +20,7 @@ const legal = {
     {
       "heading": "Camera and location",
       "paragraphs": [
-        "Staff clock in and out by scanning a QR code on the owner's screen. The app uses the camera only while that scanner is open, only to read the code - no photo or video is saved or sent anywhere.",
+        "Stylux does not use your camera.",
         "When the owner adds a payment or review QR image, the app opens the phone's photo picker for that one image.",
         "Stylux does not collect your location, contacts or advertising identifiers."
       ]
@@ -107,7 +107,7 @@ const legal = {
     {
       "heading": "Attendance",
       "paragraphs": [
-        "Clock-in and clock-out times are a record to help the owner, not proof. Scanning the QR shows the person was at the owner's screen when they punched; it cannot show who held the phone."
+        "Attendance is what the owner marks in the app. It is a record to help the owner, not proof."
       ]
     },
     {

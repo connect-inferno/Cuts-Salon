@@ -229,6 +229,11 @@ header has a button for each that shows it full screen for a client.
 
 ## Attendance (QR punch)
 
+- **The QR is hidden since 2026-12-28** (`kAttendanceQrOn = false` in
+  `data/attendance_qr.dart`): no one but the owner clocks in; the owner marks
+  everyone in Team > Attendance (Present / Late / Absent / leave, no hours).
+  The front desk sees that mark (`inTodayPill`). Rules, scanner and QR page are
+  kept, so everything below about the QR is true again once that is `true`.
 - **Staff clock in/out only by scanning the owner's rotating QR.** The
   owner opens Team > Attendance > "Show attendance QR for staff"
   (`attendance_qr_page.dart`), which writes a new random code to

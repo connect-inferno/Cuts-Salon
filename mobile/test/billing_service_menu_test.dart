@@ -2074,6 +2074,25 @@ void main() {
     });
   });
 
+  testWidgets('no attendance QR: the owner marks, staff only look', (tester) async {
+    await _pumpOwner(tester, const Size(390, 844), desk: true);
+    expect(find.text('Clock in'), findsNothing);
+    await _go(tester, 'Menu');
+    await _go(tester, 'Attendance');
+    expect(find.text('This month'), findsOneWidget);
+    expect(find.text('Clock in'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pumpOwner(tester, const Size(390, 1600));
+    await _go(tester, 'Menu');
+    await _go(tester, 'Team');
+    await _go(tester, 'Attendance');
+    expect(find.byKey(const Key('openStaffLeave')), findsOneWidget);
+    expect(find.text('Clock in'), findsOneWidget); // the owner's own
+    expect(find.textContaining('QR'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('New on the pick screen opens the service form', (tester) async {
     await _pump(tester, _data());
     await _openPicker(tester);

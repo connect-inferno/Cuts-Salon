@@ -157,7 +157,7 @@ class _TeamToday extends ConsumerWidget {
                     loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                     // Rules not deployed yet, or offline: say nothing rather than guess.
                     error: (_, __) => const DsPill('Not known'),
-                    data: (r) => _status(r[e.id]),
+                    data: (r) => inTodayPill(r[e.id]),
                   ),
                 ],
               ),
@@ -167,11 +167,17 @@ class _TeamToday extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _status(FSAttendanceRecord? r) {
-    if (isOffStatus(r?.status)) return DsPill(offLabel(r!.status));
-    if (r?.clockIn == null) return const DsPill('Not in yet');
-    if (r!.clockOut != null) return DsPill('Left ${formatClockTime(r.clockOut!)}');
-    return DsPill('In since ${formatClockTime(r.clockIn!)}', color: AppTheme.accentGreen);
-  }
+/// Today for one stylist: their clock times, or what the owner marked.
+DsPill inTodayPill(FSAttendanceRecord? r) {
+  if (isOffStatus(r?.status)) return DsPill(offLabel(r!.status));
+  if (r?.clockOut != null) return DsPill('Left ${formatClockTime(r!.clockOut!)}');
+  if (r?.clockIn != null) return DsPill('In since ${formatClockTime(r!.clockIn!)}', color: AppTheme.accentGreen);
+  return switch (r?.status) {
+    'PRESENT' => const DsPill('Present', color: AppTheme.accentGreen),
+    'LATE' => const DsPill('Late', color: AppTheme.accentAmber),
+    'ABSENT' => const DsPill('Absent', color: AppTheme.accentRed),
+    _ => const DsPill('Not in yet'),
+  };
 }
