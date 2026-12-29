@@ -145,6 +145,24 @@ const List<SalonFirebaseConfig> salonFirebaseConfigs = [
       storageBucket: 'unixs-salon.firebasestorage.app',
     ),
   ),
+  SalonFirebaseConfig(
+    salonId: 'rk-salon-647b0',
+    options: FirebaseOptions(
+      apiKey: 'AIzaSyBI9Yuq0X2BAwKxGMX7Xj5M_wNgTeYiQF0',
+      authDomain: 'rk-salon-647b0.firebaseapp.com',
+      projectId: 'rk-salon-647b0',
+      storageBucket: 'rk-salon-647b0.firebasestorage.app',
+      messagingSenderId: '536325094288',
+      appId: '1:536325094288:web:073f3120d46598a0985115',
+    ),
+    androidOptions: FirebaseOptions(
+      apiKey: 'AIzaSyDkV2WkUxYwz1-JVWN72nRasQmnLYcUWrA',
+      appId: '1:536325094288:android:bbfa3e0a808abe46985115',
+      messagingSenderId: '536325094288',
+      projectId: 'rk-salon-647b0',
+      storageBucket: 'rk-salon-647b0.firebasestorage.app',
+    ),
+  ),
 ];
 
 SalonFirebaseConfig? configForSalonId(String salonId) {
