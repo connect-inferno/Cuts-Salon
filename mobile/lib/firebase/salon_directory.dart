@@ -163,6 +163,24 @@ const List<SalonFirebaseConfig> salonFirebaseConfigs = [
       storageBucket: 'rk-salon-647b0.firebasestorage.app',
     ),
   ),
+  SalonFirebaseConfig(
+    salonId: 'ellastouch',
+    options: FirebaseOptions(
+      apiKey: 'AIzaSyCsF3OXttC9V9ghXHRZmvnFIzC-S6AU6oY',
+      authDomain: 'ellastouch.firebaseapp.com',
+      projectId: 'ellastouch',
+      storageBucket: 'ellastouch.firebasestorage.app',
+      messagingSenderId: '348864894302',
+      appId: '1:348864894302:web:c5e2d7b494f311ed3f2bcf',
+    ),
+    androidOptions: FirebaseOptions(
+      apiKey: 'AIzaSyA-Tynize6URPxtNIsyMOpnXcOtuvhdYog',
+      appId: '1:348864894302:android:812e31e0a326b6fa3f2bcf',
+      messagingSenderId: '348864894302',
+      projectId: 'ellastouch',
+      storageBucket: 'ellastouch.firebasestorage.app',
+    ),
+  ),
 ];
 
 SalonFirebaseConfig? configForSalonId(String salonId) {
