@@ -644,6 +644,8 @@ class FSBill {
   final String? replacesInvoice;
   final String? editReason;
   final String? discountReason;
+  /// Typed in on a later day than the one it is dated (Billing > Old bills).
+  final bool addedLater;
 
   FSBill({
     required this.id,
@@ -671,6 +673,7 @@ class FSBill {
     this.replacesInvoice,
     this.editReason,
     this.discountReason,
+    this.addedLater = false,
   });
 
   /// The same bill with a time on it, for when the server's can't be read back.
@@ -728,6 +731,7 @@ class FSBill {
       cancelReason: d['cancelReason'],
       cancelledByName: d['cancelledByName'],
       cancelledAt: _ts(d['cancelledAt']),
+      addedLater: d['addedLater'] == true,
       replacesId: d['replacesId'],
       replacesInvoice: d['replacesInvoice'],
       editReason: d['editReason'],

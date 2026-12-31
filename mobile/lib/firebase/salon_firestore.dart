@@ -746,11 +746,15 @@ class SalonFirestore {
     /// The cancelled bill this one corrects. It keeps that bill's date, so
     /// the day's and month's figures stay where the work was done.
     ({String id, String invoice, DateTime at, String reason})? replaces,
+    /// A bill missed on an earlier day, typed in now: everything it adds
+    /// counts on this day.
+    DateTime? oldBillAt,
   }) async {
     if (items.isEmpty) throw Exception('A bill must have at least one item');
     final billRef = db.collection('bills').doc();
     final now = DateTime.now();
-    final at = replaces?.at ?? now;
+    final at = replaces?.at ?? oldBillAt ?? now;
+    final backdated = replaces != null || oldBillAt != null;
     final itemRefs = [for (final _ in items) billRef.collection('items').doc()];
     final targetDocsByEmployee = settleLater
         ? const <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{}
@@ -785,9 +789,18 @@ class SalonFirestore {
         final package = clientPackageFromDoc(snap);
         if (package.isUsableAt(now)) packages.add(package);
       }
-      // A corrected old bill must not move a later visit's date back.
+      // Commission joins its own month's salary, unless that is already paid:
+      // no later slip would ever pick it up there.
+      final slipPaid = <String>{};
+      if (oldBillAt != null) {
+        for (final id in {for (final i in items) i.employeeId}) {
+          final slip = await tx.get(db.collection('salaryRecords').doc(_salaryRecordId(id, at.month, at.year)));
+          if (slip.data()?['status'] == 'PAID') slipPaid.add(id);
+        }
+      }
+      // An old bill must not move a later visit's date back.
       var latestVisit = true;
-      if (replaces != null && customerId.isNotEmpty) {
+      if (backdated && customerId.isNotEmpty) {
         final last = (await tx.get(db.collection('customers').doc(customerId))).data()?['lastVisitAt'];
         latestVisit = last is! Timestamp || !last.toDate().isAfter(at);
       }
@@ -859,7 +872,7 @@ class SalonFirestore {
         replacesInvoice: replaces?.invoice,
         editReason: replaces?.reason,
       );
-      if (replaces != null) _stampPastMonth(tx, at);
+      if (backdated) _stampPastMonth(tx, at);
       final effects = monthSnap == null
           ? (commissions: const <FSCommissionRecord>[], updatedTargets: const <String, FSSalesTarget>{}, movedTargets: const <String, double>{})
           : _writeBillEffects(
@@ -883,10 +896,12 @@ class SalonFirestore {
               itemIds: [for (final r in itemRefs) r.id],
               targetDocsByEmployee: targetDocsByEmployee,
               freshTargets: freshTargets,
+              commissionDay: (id) => slipPaid.contains(id) ? null : oldBillAt,
             );
       tx.set(billRef, {
         ...bill.toFirestore(isCreate: true),
-        if (replaces != null) ...{
+        if (oldBillAt != null) 'addedLater': true,
+        if (backdated) ...{
           'createdAt': Timestamp.fromDate(at),
           // Dated in the past, so other devices find it by this instead.
           'changedAt': FieldValue.serverTimestamp(),
@@ -916,7 +931,7 @@ class SalonFirestore {
         'totalSpent': FieldValue.increment(finalAmount),
         if (amountDue > 0) 'outstandingBalance': FieldValue.increment(amountDue),
         if (latestVisit) ...{
-          'lastVisitAt': replaces == null ? FieldValue.serverTimestamp() : Timestamp.fromDate(at),
+          'lastVisitAt': backdated ? Timestamp.fromDate(at) : FieldValue.serverTimestamp(),
         },
         if (latestVisit || restartedReminders.isNotEmpty) 'reminderDueOn': reminderDueOn ?? FieldValue.delete(),
         for (final e in restartedReminders.entries) 'serviceReminders.${e.key}': e.value.toMap(),
@@ -941,7 +956,7 @@ class SalonFirestore {
         );
         tx.set(itemRefs[i], {
           ...billItem.toFirestore(),
-          if (replaces != null) 'billCreatedAt': Timestamp.fromDate(at),
+          if (backdated) 'billCreatedAt': Timestamp.fromDate(at),
           if (item.priceOverrideReason != null && item.priceOverrideReason!.isNotEmpty)
             'priceOverrideReason': item.priceOverrideReason,
         });
@@ -1028,6 +1043,8 @@ class SalonFirestore {
     required List<String> itemIds,
     required Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>> targetDocsByEmployee,
     required Map<String, DocumentSnapshot<Map<String, dynamic>>> freshTargets,
+    /// The day a stylist's commission is put on; null = now.
+    DateTime? Function(String employeeId)? commissionDay,
   }) {
     final dayStart = DateTime(at.year, at.month, at.day);
     final commissions = <FSCommissionRecord>[];
@@ -1116,6 +1133,7 @@ class SalonFirestore {
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
       final commissionRef = db.collection('commissionRecords').doc();
+      final day = commissionDay?.call(item.employeeId);
       final commissionRecord = FSCommissionRecord(
         id: commissionRef.id,
         employeeId: item.employeeId,
@@ -1123,8 +1141,12 @@ class SalonFirestore {
         billItemId: itemIds[i],
         amount: _lineCommission(item),
         status: 'PENDING',
+        createdAt: day,
       );
-      tx.set(commissionRef, commissionRecord.toFirestore(isCreate: true));
+      tx.set(commissionRef, {
+        ...commissionRecord.toFirestore(isCreate: true),
+        if (day != null) 'createdAt': Timestamp.fromDate(day),
+      });
       commissions.add(commissionRecord);
 
       final progressIncrement = item.type == 'SERVICE' ? _lineNet(item) : item.quantity.toDouble();
@@ -1347,11 +1369,11 @@ class SalonFirestore {
         d.id: _double(d.data()?['costPrice']),
     };
     // When live month figures began: an older bill is in its month's `pre`
-    // part, if Reports' past months were ever added. A corrected bill is
-    // always written live, whatever its date.
+    // part, if Reports' past months were ever added. A corrected bill, or
+    // one added later, is always written live, whatever its date.
     final firstLive = await db.collection('monthlyStats').orderBy('liveSince').limit(1).get();
     final liveSince = firstLive.docs.isEmpty ? null : _timestampOf(firstLive.docs.first, 'liveSince');
-    final inPre = opening['replacesId'] == null && (liveSince == null || at.isBefore(liveSince));
+    final inPre = opening['replacesId'] == null && opening['addedLater'] != true && (liveSince == null || at.isBefore(liveSince));
 
     final dayStart = DateTime(at.year, at.month, at.day);
     final customerRef = db.collection('customers').doc(customerId.isEmpty ? '-' : customerId);
@@ -1928,6 +1950,8 @@ class SalonFirestore {
     required String method,
     required String receivedBy,
     String? note,
+    /// When the money came in, if not now (an old bill paid two ways).
+    DateTime? receivedAt,
   }) async {
     if (amount <= 0) throw Exception('Payment amount must be greater than zero');
 
@@ -1963,14 +1987,17 @@ class SalonFirestore {
       final applied = _round2(amount);
       tx.set(
         paymentRef,
-        FSPayment(
-          id: paymentRef.id,
-          billId: billId,
-          amount: applied,
-          method: method,
-          receivedBy: receivedBy,
-          note: note,
-        ).toFirestore(isCreate: true),
+        {
+          ...FSPayment(
+            id: paymentRef.id,
+            billId: billId,
+            amount: applied,
+            method: method,
+            receivedBy: receivedBy,
+            note: note,
+          ).toFirestore(isCreate: true),
+          if (receivedAt != null) 'receivedAt': Timestamp.fromDate(receivedAt),
+        },
       );
       if (customerRef != null) tx.update(customerRef, customerTouch({
         'outstandingBalance': FieldValue.increment(-applied),
@@ -2062,6 +2089,13 @@ class SalonFirestore {
           payments.removeWhere((existing) => existing.id == payment.id);
           payments.add(payment);
         }
+        // An old bill's second part is dated back, behind the watermark.
+        await Future.wait([
+          for (final b in bills)
+            if (b.addedLater &&
+                b.finalAmount - b.amountPaid - (byBill[b.id] ?? const []).fold(0.0, (s, p) => s + p.amount) > 0.009)
+              listPaymentsForBill(b.id).then((p) => byBill[b.id] = p),
+        ]);
         groupQueryWorked = true;
       } catch (e) {
         debugPrint('[Stylux] payments collectionGroup query unavailable, falling back per bill: $e');
@@ -3003,10 +3037,11 @@ class SalonFirestore {
         .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(from))
         .where('createdAt', isLessThan: Timestamp.fromDate(to))
         .get();
-    // Corrected bills are in the live figures already, whatever their date.
+    // Corrected bills, and ones added later, are in the live figures already,
+    // whatever their date.
     final bills = billsSnap.docs
         .map(FSBill.fromFirestore)
-        .where((b) => !b.cancelled && b.replacesId == null)
+        .where((b) => !b.cancelled && b.replacesId == null && !b.addedLater)
         .toList();
     final byBill = <String, List<FSBillItem>>{};
     try {

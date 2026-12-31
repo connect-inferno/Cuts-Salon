@@ -176,7 +176,8 @@ exports.whatsappBillReceipt = onDocumentCreated(
   { document: 'bills/{billId}', secrets: [WHATSAPP_TOKEN] },
   async (event) => {
     const bill = event.data?.data();
-    if (!bill || !bill.customerId) return;
+    // addedLater: an old bill typed in days after the visit.
+    if (!bill || !bill.customerId || bill.addedLater) return;
     const settings = await getSettings();
     if (settings.whatsappEnabled !== true) return;
     if (!core.taskSettings(settings).bill) return;
