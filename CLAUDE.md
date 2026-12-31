@@ -624,6 +624,17 @@ fills in ~10 days, so anything summed from them under-reports.
     reversed in `cancelBill`.**
   - Rules and the index are on every salon (2026-12-17, 273 rules tests
     passed first). Additive, so the app already on Vercel keeps working.
+- **Old bills** (asked 2026-12-31; button over Billing > History, owner only,
+  hidden while the PIN lock is on): pick a day before today, then add bills
+  missed on it one after another (`OwnerBillingTab(oldDay:)`); the day stays
+  until "Change date". `createBill(oldDay:)` dates everything by that day at
+  noon (no time is asked): sales, day and month figures, commission (today
+  instead when that month's slip is already paid), the second part of a split.
+  The client's last visit never moves back. The number is the next one, so it
+  is out of date order. The bill carries `addedLater: true`: such bills are
+  always in the live month figures, never in the backfill's `pre`, and get no
+  automatic WhatsApp receipt. One full reload, on leaving the page. No rules
+  change; the front desk can't (her bills must carry the server's time).
 - **Split / later payment** (New Bill, the third payment choice; stored
   method `PENDING` when nothing is paid): "Cash" and "UPI" boxes for what
   is paid now, the rest owed. Saved as the bigger part on the bill itself

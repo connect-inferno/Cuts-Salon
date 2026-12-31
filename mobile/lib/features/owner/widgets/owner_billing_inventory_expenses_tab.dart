@@ -77,6 +77,10 @@ class OwnerBillingTab extends StatefulWidget {
   final Bill? editing;
   final String? editReason;
 
+  /// Adding missed bills (its own page, owner only): each one saved is dated
+  /// this day, until another is picked there.
+  final DateTime? oldDay;
+
   /// True opens the bill history, false New Bill; null leaves it as it was.
   final bool? showHistory;
 
@@ -88,6 +92,7 @@ class OwnerBillingTab extends StatefulWidget {
     this.onOpenNotifications,
     this.editing,
     this.editReason,
+    this.oldDay,
   });
 
   /// Whether the New Bill under [key] has anything on it yet, so a dashboard
@@ -180,6 +185,11 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
   bool _discountOpen = false, _clientOpen = false;
   // Lines of the bill being corrected that this branch no longer sells.
   List<String> _editDropped = const [];
+  // Old bills: the day they are for, how many so far, and the reload that
+  // waits until they are all in.
+  late DateTime? _oldDay = widget.oldDay;
+  int _oldAdded = 0;
+  Future<void> Function()? _reloadOnLeave;
 
   @override
   void initState() {
@@ -321,8 +331,72 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
     );
   }
 
+  /// Asks for a day before today; null when closed without one.
+  static Future<DateTime?> _pickOldDay(BuildContext context, [DateTime? from]) {
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    return showDatePicker(
+      context: context,
+      helpText: 'Bills from',
+      initialDate: from ?? yesterday,
+      firstDate: DateTime(now.year - 1, now.month, now.day),
+      lastDate: yesterday,
+    );
+  }
+
+  Future<void> _openOldBills(BuildContext context) async {
+    final day = await _pickOldDay(context);
+    if (day == null || !context.mounted) return;
+    openAppSubPage(context, title: 'Old bills', child: OwnerBillingTab(oldDay: day));
+  }
+
+  /// The day the bills go on, above the form, always one tap from another.
+  Widget _oldBanner(BuildContext context, AppData state, DateTime day) {
+    final branch = _buildBranchButton(context, state);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(color: AppTheme.primaryLight, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Bills for ${packageDate(day)}',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.slateDark),
+                    children: [
+                      TextSpan(
+                        text: _oldAdded == 0 ? '\nAdd them one by one' : '\n$_oldAdded added so far',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppTheme.slateMedium),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _submitting
+                    ? null
+                    : () async {
+                        final picked = await _pickOldDay(context, day);
+                        if (picked != null && mounted) setState(() => _oldDay = picked);
+                      },
+                child: const Text('Change date'),
+              ),
+            ],
+          ),
+          if (branch != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: branch),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    unawaited(_reloadOnLeave?.call());
     _partPaymentController.dispose();
     _upiNowController.dispose();
     _discountRupeesController.dispose();
@@ -427,7 +501,15 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       if (!_filledFromBill) _fillFromBill(editing, state);
       return Column(children: [_editBanner(editing), Expanded(child: _buildBody(context, ref, state))]);
     }
+    if (_oldDay case final day?) {
+      return Column(children: [_oldBanner(context, state, day), Expanded(child: _buildBody(context, ref, state))]);
+    }
 
+    // Not on a locked shop device: this changes days already closed.
+    final oldBills = _section == _BillingSection.history && auth.isOwner && !ref.watch(totalsHiddenProvider);
+    final branchButton = auth.isReceptionist ? null : _buildBranchButton(context, state);
+    // On a phone both don't fit beside the title.
+    final branchBelow = oldBills && MediaQuery.sizeOf(context).width < 600;
     final now = DateTime.now();
     final billedToday =
         state.bills.where((b) {
@@ -451,10 +533,16 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
                     : 'No bills yet today',
             showDivider: false,
             // The front desk works one branch only: no branch picker anywhere.
-            trailing: auth.isReceptionist
-                ? null
-                : _buildBranchButton(context, state),
+            trailing: branchBelow ? null : branchButton,
+            below: branchBelow ? branchButton : null,
             actions: [
+              if (oldBills)
+                AppPageAction(
+                  icon: PhosphorIconsBold.calendarPlus,
+                  label: 'Old bills',
+                  tooltip: 'Add bills missed on an earlier day',
+                  onTap: () => _openOldBills(context),
+                ),
               // The bell, like every tab: discount and payment requests
               // used to live behind a "Billing settings" gear here, next to
               // the GST switch, so daily approvals looked like settings.
@@ -1985,7 +2073,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
           (id: p.id, categoryId: null, product: true, amount: (_customRates[p.id]?.price ?? p.price) * quantity),
     ];
     if (widget.editing != null || lines.isEmpty) return const [];
-    final now = DateTime.now();
+    final now = _oldDay ?? DateTime.now();
     return [
       for (final o in state.settings?.offers ?? const <Offer>[])
         if (offerFit(o, lines: lines, client: client, branchId: _selectedBranchId, now: now) case final fit?)
@@ -2257,7 +2345,9 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
         discountReason: discountReason,
         replaces: widget.editing,
         editReason: widget.editReason,
+        oldDay: _oldDay,
       );
+      if (_oldDay != null) _reloadOnLeave = notifier.refreshBehind;
       // shortcut: the second part is its own write after the bill, so the
       // automatic WhatsApp receipt (sent as the bill is created) counts only
       // the first part; move it into createBill's transaction if a WhatsApp
@@ -2273,6 +2363,7 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
             amount: second,
             method: plan.otherMethod!,
             note: 'Paid at billing (split)',
+            receivedAt: _oldDay == null ? null : bill.createdAt,
           );
         } catch (_) {
           splitNote = ' The ${paymentMethodLabel(plan.otherMethod!)} part '
@@ -2299,6 +2390,18 @@ class _OwnerBillingTabState extends State<OwnerBillingTab> {
       final saved = ref.read(appDataProvider).valueOrNull?.bills.where((b) => b.id == bill.id).firstOrNull ?? bill;
 
       if (!context.mounted) return;
+      if (_oldDay case final day?) {
+        // Straight on to the next one: same day, empty form.
+        setState(() {
+          _clearForm();
+          _oldAdded++;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${bill.invoiceNumber} saved for ${packageDate(day)}. $doneMessage'.trim()),
+          backgroundColor: splitNote.isEmpty ? AppTheme.accentGreen : AppTheme.accentRed,
+        ));
+        return;
+      }
       final client = state.customers.where((c) => c.id == bill.customerId).firstOrNull;
       // Done with the form before the next page shows, not after: the side menu
       // can swap that page for another, and then it never reports back.

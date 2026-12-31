@@ -22,6 +22,7 @@ class _RecordingAppData extends AppDataNotifier {
     required double amount,
     required String method,
     String? note,
+    DateTime? receivedAt,
   }) async {
     recordedBillId = billId;
     recordedAmount = amount;

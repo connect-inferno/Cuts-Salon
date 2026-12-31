@@ -1390,8 +1390,17 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     /// first, so its stock and package credit are free for this one.
     Bill? replaces,
     String? editReason,
+    /// Owner only: the earlier day a missed bill belongs to.
+    DateTime? oldDay,
   }) async {
     _requireBiller();
+    // shortcut: no time is asked, so Reports' busy hours counts it at noon.
+    final oldBillAt = oldDay == null ? null : DateTime(oldDay.year, oldDay.month, oldDay.day, 12);
+    if (oldBillAt != null) {
+      _requireOwner();
+      final now = DateTime.now();
+      if (!oldBillAt.isBefore(DateTime(now.year, now.month, now.day))) throw Exception('An old bill must be for a day before today');
+    }
     if (replaces != null) {
       _requireOwner();
       if ((editReason ?? '').trim().isEmpty) throw Exception('Say why the bill is being changed');
@@ -1504,12 +1513,13 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // WhatsApp come-back reminder (the reminder gets the credit).
     final reminderAt = customer?.lastReminderAt;
     final ownReminders = customer?.serviceReminders ?? const <String, ServiceReminder>{};
-    var reminderReturn = reminderAt != null && DateTime.now().difference(reminderAt).inDays <= 30;
+    final visit = replaces?.createdAt ?? oldBillAt ?? DateTime.now();
+    var reminderReturn =
+        reminderAt != null && !reminderAt.isAfter(visit) && visit.difference(reminderAt).inDays <= 30;
     var firstVisit = customer?.visitCount == 0;
     // The come-back reminder's date when a service on this bill has its own
     // gap (the earliest wins); null leaves the client on the salon's general
     // gap. See functions/index.js runDailyMessages.
-    final visit = replaces?.createdAt ?? DateTime.now();
     final served = [for (final d in drafts) if (d.type == 'SERVICE') d.serviceId];
     final ownGap = earliestServiceReminderDays([
       // One this client has their own reminder for goes by that instead.
@@ -1573,6 +1583,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       restartedReminders: restarted,
       settleLater: atDesk,
       discountReason: discountReason?.trim(),
+      oldBillAt: oldBillAt,
       replaces: replaces == null
           ? null
           : (
@@ -1610,7 +1621,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     // The one exception is the bill's own createdAt: that's
     // FieldValue.serverTimestamp(), which only resolves once read back, so
     // this single doc get() stays.
-    final created = billFromFS(await _readBack(createdFS.bill, DateTime.now()), items: createdFS.items);
+    final created = billFromFS(await _readBack(createdFS.bill, visit), items: createdFS.items);
 
     final startOfMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
     final billCountsThisMonth = created.createdAt == null || !created.createdAt!.isBefore(startOfMonth);
@@ -1662,7 +1673,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
           billItemId: c.billItemId,
           amount: c.amount,
           status: c.status,
-          calculatedAt: now,
+          calculatedAt: c.createdAt ?? now,
         ),
       ...latest.commissions,
     ];
@@ -1698,7 +1709,8 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
         for (final p in latest.clientPackages)
           createdFS.packageDraws.containsKey(p.id) ? p.withBalance(p.balance - createdFS.packageDraws[p.id]!) : p,
       ],
-      bills: [created, ...latest.bills],
+      bills: [created, ...latest.bills.where((b) => b.id != created.id)]
+        ..sort((a, b) => (b.createdAt ?? now).compareTo(a.createdAt ?? now)),
       customers: [
         for (final c in latest.customers)
           if (c.id != customerId)
@@ -1717,7 +1729,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
               visitCount: c.visitCount + 1,
               totalSpent: _round2(c.totalSpent + created.finalAmount),
               outstandingBalance: _round2(c.outstandingBalance + created.amountDue),
-              lastVisitAt: created.createdAt ?? DateTime.now(),
+              lastVisitAt: c.lastVisitAt?.isAfter(visit) ?? false ? c.lastVisitAt : created.createdAt ?? visit,
               lastReminderAt: reminderReturn ? null : c.lastReminderAt,
               serviceReminders: reminders,
               birthday: c.birthday,
@@ -1780,8 +1792,10 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
     required double amount,
     required String method,
     String? note,
+    /// Owner only: when it was really paid, for an old bill.
+    DateTime? receivedAt,
   }) async {
-    _requireBiller();
+    receivedAt == null ? _requireBiller() : _requireOwner();
     final auth = ref.read(authControllerProvider);
     final current = state.value;
     if (current == null) throw Exception('Not ready yet - try again in a moment');
@@ -1802,6 +1816,7 @@ class AppDataNotifier extends AsyncNotifier<AppData> {
       method: method,
       receivedBy: auth.userId!,
       note: note,
+      receivedAt: receivedAt,
     );
 
     // The money is saved by now, so a failed read back must not look like a

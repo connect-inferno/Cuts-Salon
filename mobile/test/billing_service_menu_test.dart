@@ -116,6 +116,11 @@ class _Stub extends AppDataNotifier {
   double? discount, credit;
   Bill? saves; // what a save gives back; none = it fails
   String? reason;
+  DateTime? oldDay;
+  int reloads = 0;
+
+  @override
+  Future<void> refreshBehind() async => reloads++;
 
   @override
   Future<AppData> build() async => _data;
@@ -132,7 +137,9 @@ class _Stub extends AppDataNotifier {
     String? discountReason,
     Bill? replaces,
     String? editReason,
+    DateTime? oldDay,
   }) async {
+    this.oldDay = oldDay;
     billed = items;
     client = customerId;
     replaced = replaces;
@@ -454,6 +461,65 @@ void main() {
     expect(find.text('Create bill'), findsOneWidget); // not a spinner
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in const [Size(360, 740), Size(1366, 900)]) {
+    testWidgets('old bills: many in a row on the day picked, at ${size.width}', (tester) async {
+      final stub = _Stub(_data())..saves = _savedBill();
+      await _pumpOwner(tester, size, stub: stub);
+      await _go(tester, 'Billing');
+      expect(find.text('Old bills'), findsNothing); // only over History
+      await _go(tester, 'History');
+      await tester.tap(find.text('Old bills'));
+      await _settle(tester);
+      await tester.tap(find.text('OK')); // yesterday is the first one offered
+      await _settle(tester);
+      final now = DateTime.now();
+      final yesterday = DateTime(now.year, now.month, now.day - 1);
+      expect(find.textContaining('Bills for ${packageDate(yesterday)}'), findsOneWidget);
+
+      final page = find.byWidgetPredicate((w) => w is OwnerBillingTab && w.oldDay != null);
+      Future<void> addOne() async {
+        await tester.tap(find.descendant(of: page, matching: find.textContaining('hoose a client')).first);
+        await _settle(tester);
+        await tester.tap(find.text('Priya').last);
+        await _settle(tester);
+        if (size.width > 900) {
+          await tester.tap(find.descendant(of: page, matching: find.byKey(const Key('tile_1'))));
+        } else {
+          await tester.tap(find.text('Add services'));
+          await _settle(tester);
+          await tester.tap(find.text('Mens Cut').last);
+          await _settle(tester);
+          await tester.tap(find.byKey(const Key('pickerDone')));
+        }
+        await _settle(tester);
+        final create = find.descendant(of: page, matching: find.text('Create bill'));
+        await tester.ensureVisible(create);
+        await tester.pump();
+        await tester.tap(create);
+        await _settle(tester);
+      }
+
+      await addOne();
+      expect(stub.oldDay, yesterday);
+      expect(find.textContaining('1 added so far'), findsOneWidget);
+      expect(find.text('Bill INV-0009 created'), findsNothing); // stays here
+      await tester.tap(find.text('Change date'));
+      await _settle(tester);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await _settle(tester);
+      await tester.tap(find.text('1'));
+      await tester.tap(find.text('OK'));
+      await _settle(tester);
+      await addOne();
+      expect(stub.oldDay, DateTime(yesterday.year, yesterday.month - 1, 1));
+      expect(stub.reloads, 0); // once, on leaving, not per bill
+      Navigator.of(tester.element(page)).pop();
+      await _settle(tester);
+      expect(stub.reloads, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a corrected bill closes its form, then says it was created', (tester) async {
     final bill = Bill(

@@ -277,7 +277,7 @@ void main() {
     expect(find.text('₹58,000'), findsWidgets);
     // The running month compares per day, the same way the Overview does.
     expect(
-      find.textContaining('a day than ${reportMonthName(_lastMonth)}'),
+      find.textContaining(RegExp('(a day than|per day as) ${reportMonthName(_lastMonth)}')), // "Same" on a 31st
       findsOneWidget,
     );
   });
